@@ -16,3 +16,6 @@ __pycache__/
 secrets/
 .DS_Store
 *.log
+
+# dzienniki koordynatora (robocze)
+docs/cos-*.md

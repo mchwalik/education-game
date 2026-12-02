@@ -8,3 +8,5 @@ package-lock.json
 docs/mockup
 pipeline
 .venv
+apps/tts-lab/public/ort
+apps/tts-lab/public/misaki

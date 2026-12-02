@@ -13,6 +13,8 @@ export default tseslint.config(
       '**/playwright-report/**',
       '**/test-results/**',
       '**/.venv/**',
+      '**/public/ort/**',
+      '**/public/misaki/**',
       'docs/mockup/**',
       'pipeline/**',
     ],
@@ -26,6 +28,14 @@ export default tseslint.config(
     // deklaracje środowiska (np. rozszerzanie Env w Cloudflare Workers) bywają puste z założenia
     files: ['**/*.d.ts'],
     rules: { '@typescript-eslint/no-empty-object-type': 'off' },
+  },
+  {
+    rules: {
+      '@typescript-eslint/no-unused-vars': [
+        'error',
+        { argsIgnorePattern: '^_', varsIgnorePattern: '^_', ignoreRestSiblings: true },
+      ],
+    },
   },
   prettier,
 );
