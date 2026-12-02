@@ -1,0 +1,113 @@
+{
+  "pipeline_version": "0.1.0",
+  "book_id": "gutenberg:45",
+  "job_id": null,
+  "mock": false,
+  "chapters_requested": [
+    8
+  ],
+  "chapters_total": 38,
+  "chapters_processed": [
+    8
+  ],
+  "chapters_skipped_ready": [],
+  "chapters_ready": [
+    8
+  ],
+  "counts": {
+    "sentences": 214,
+    "paragraphs_processed": 59,
+    "phrases": 49,
+    "games": {
+      "gap": 7,
+      "scramble": 30,
+      "definition": 7,
+      "substitution": 7
+    }
+  },
+  "chapter_bytes": {
+    "count": 1,
+    "min": 531394,
+    "median": 531394,
+    "max": 531394,
+    "total": 531394,
+    "manifest": 4564,
+    "by_chapter": {
+      "8": 531394
+    }
+  },
+  "schema_validation": {
+    "status": "ok",
+    "errors": []
+  },
+  "timing": {
+    "totals_s": {
+      "fetch": 0.126,
+      "clean": 0.061,
+      "load_models": 4.183,
+      "segment": 18.856,
+      "package": 0.017,
+      "validate": 0.413,
+      "annotate": 0.422,
+      "enrich": 5.146
+    },
+    "calls": {
+      "fetch": 1,
+      "clean": 1,
+      "load_models": 1,
+      "segment": 2,
+      "package": 3,
+      "validate": 3,
+      "annotate": 1,
+      "enrich": 1
+    },
+    "per_chapter_s": {
+      "8": {
+        "segment": 0.0,
+        "annotate": 0.422,
+        "package": 0.017,
+        "validate": 0.352
+      }
+    },
+    "wall_total_s": 30.687
+  },
+  "llm": {
+    "requests": 0,
+    "failed": 0,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0,
+    "total_tokens": 0,
+    "by_stage": {},
+    "mode": "batch",
+    "estimated_cost": null,
+    "cost_note": "nieustalone — brak cen w zmiennych środowiskowych: EG_PRICE_INPUT_PER_MTOK, EG_PRICE_OUTPUT_PER_MTOK; raport pokazuje same tokeny"
+  },
+  "budget": {
+    "limit_tokens": 20000000,
+    "used_tokens": 0
+  },
+  "model": {
+    "name": "claude-sonnet-5-5",
+    "version": "claude-sonnet-5-5"
+  },
+  "prompt_version": "enrich-v2",
+  "warnings": [
+    "g45:c08:s0121: ctx 'też' słowa 'too' nie występuje dosłownie w tłumaczeniu",
+    "g45:c08:s0158: ctx 'przyjaciółkę' słowa 'friend' nie występuje dosłownie w tłumaczeniu",
+    "g45:c08:s0203: ctx 'wyobrazić sobie' słowa 'imagine' nie występuje dosłownie w tłumaczeniu",
+    "c8: brak gry definition dla g45:c08:s0190",
+    "c8: brak gry substitution dla g45:c08:s0190",
+    "c8: brak gry gap dla g45:c08:s0190",
+    "c8: luka g45:c08:s0001 odrzucona przez walidator",
+    "c8: luka g45:c08:s0088 odrzucona przez walidator",
+    "c8: luka g45:c08:s0167 odrzucona przez walidator"
+  ],
+  "cache": {
+    "hits": 19,
+    "writes": 0,
+    "truncated_hits": 0,
+    "dir": "out/book/llm-cache"
+  }
+}
