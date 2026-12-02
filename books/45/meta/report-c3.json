@@ -1,0 +1,108 @@
+{
+  "pipeline_version": "0.1.0",
+  "book_id": "gutenberg:45",
+  "job_id": null,
+  "mock": false,
+  "chapters_requested": [
+    3
+  ],
+  "chapters_total": 38,
+  "chapters_processed": [
+    3
+  ],
+  "chapters_skipped_ready": [],
+  "chapters_ready": [
+    3
+  ],
+  "counts": {
+    "sentences": 185,
+    "paragraphs_processed": 68,
+    "phrases": 44,
+    "games": {
+      "gap": 7,
+      "scramble": 30,
+      "definition": 7,
+      "substitution": 7
+    }
+  },
+  "chapter_bytes": {
+    "count": 1,
+    "min": 405366,
+    "median": 405366,
+    "max": 405366,
+    "total": 405366,
+    "manifest": 4564,
+    "by_chapter": {
+      "3": 405366
+    }
+  },
+  "schema_validation": {
+    "status": "ok",
+    "errors": []
+  },
+  "timing": {
+    "totals_s": {
+      "fetch": 0.614,
+      "clean": 0.061,
+      "load_models": 6.071,
+      "segment": 19.458,
+      "package": 0.013,
+      "validate": 0.354,
+      "annotate": 0.325,
+      "enrich": 7.608
+    },
+    "calls": {
+      "fetch": 1,
+      "clean": 1,
+      "load_models": 1,
+      "segment": 2,
+      "package": 3,
+      "validate": 3,
+      "annotate": 1,
+      "enrich": 1
+    },
+    "per_chapter_s": {
+      "3": {
+        "segment": 0.0,
+        "annotate": 0.325,
+        "package": 0.013,
+        "validate": 0.29
+      }
+    },
+    "wall_total_s": 37.406
+  },
+  "llm": {
+    "requests": 0,
+    "failed": 0,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0,
+    "total_tokens": 0,
+    "by_stage": {},
+    "mode": "batch",
+    "estimated_cost": null,
+    "cost_note": "nieustalone — brak cen w zmiennych środowiskowych: EG_PRICE_INPUT_PER_MTOK, EG_PRICE_OUTPUT_PER_MTOK; raport pokazuje same tokeny"
+  },
+  "budget": {
+    "limit_tokens": 20000000,
+    "used_tokens": 0
+  },
+  "model": {
+    "name": "claude-sonnet-5-5",
+    "version": "claude-sonnet-5-5"
+  },
+  "prompt_version": "enrich-v2",
+  "warnings": [
+    "c3: brak gry definition dla g45:c03:s0141",
+    "c3: brak gry substitution dla g45:c03:s0141",
+    "c3: brak gry gap dla g45:c03:s0141",
+    "c3: luka g45:c03:s0051 odrzucona przez walidator"
+  ],
+  "cache": {
+    "hits": 17,
+    "writes": 0,
+    "truncated_hits": 0,
+    "dir": "out/book/llm-cache"
+  }
+}
