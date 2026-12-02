@@ -1,0 +1,110 @@
+{
+  "pipeline_version": "0.1.0",
+  "book_id": "gutenberg:45",
+  "job_id": null,
+  "mock": false,
+  "chapters_requested": [
+    6
+  ],
+  "chapters_total": 38,
+  "chapters_processed": [
+    6
+  ],
+  "chapters_skipped_ready": [],
+  "chapters_ready": [
+    6
+  ],
+  "counts": {
+    "sentences": 133,
+    "paragraphs_processed": 38,
+    "phrases": 51,
+    "games": {
+      "gap": 8,
+      "scramble": 25,
+      "definition": 8,
+      "substitution": 8
+    }
+  },
+  "chapter_bytes": {
+    "count": 1,
+    "min": 365617,
+    "median": 365617,
+    "max": 365617,
+    "total": 365617,
+    "manifest": 4564,
+    "by_chapter": {
+      "6": 365617
+    }
+  },
+  "schema_validation": {
+    "status": "ok",
+    "errors": []
+  },
+  "timing": {
+    "totals_s": {
+      "fetch": 0.118,
+      "clean": 0.063,
+      "load_models": 5.318,
+      "segment": 21.385,
+      "package": 0.014,
+      "validate": 0.331,
+      "annotate": 0.286,
+      "enrich": 7.287
+    },
+    "calls": {
+      "fetch": 1,
+      "clean": 1,
+      "load_models": 1,
+      "segment": 2,
+      "package": 3,
+      "validate": 3,
+      "annotate": 1,
+      "enrich": 1
+    },
+    "per_chapter_s": {
+      "6": {
+        "segment": 0.0,
+        "annotate": 0.286,
+        "package": 0.014,
+        "validate": 0.257
+      }
+    },
+    "wall_total_s": 36.716
+  },
+  "llm": {
+    "requests": 0,
+    "failed": 0,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0,
+    "total_tokens": 0,
+    "by_stage": {},
+    "mode": "batch",
+    "estimated_cost": null,
+    "cost_note": "nieustalone — brak cen w zmiennych środowiskowych: EG_PRICE_INPUT_PER_MTOK, EG_PRICE_OUTPUT_PER_MTOK; raport pokazuje same tokeny"
+  },
+  "budget": {
+    "limit_tokens": 20000000,
+    "used_tokens": 0
+  },
+  "model": {
+    "name": "claude-sonnet-5-5",
+    "version": "claude-sonnet-5-5"
+  },
+  "prompt_version": "enrich-v2",
+  "warnings": [
+    "g45:c06:s0006: ctx 'spodziewać się' słowa 'expected' nie występuje dosłownie w tłumaczeniu",
+    "c6: luka g45:c06:s0034 odrzucona przez walidator",
+    "c6: luka g45:c06:s0052 odrzucona przez walidator",
+    "c6: luka g45:c06:s0069 odrzucona przez walidator",
+    "c6: luka g45:c06:s0086 odrzucona przez walidator",
+    "c6: luka g45:c06:s0102 odrzucona przez walidator"
+  ],
+  "cache": {
+    "hits": 13,
+    "writes": 0,
+    "truncated_hits": 0,
+    "dir": "out/book/llm-cache"
+  }
+}
