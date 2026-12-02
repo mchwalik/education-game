@@ -4,6 +4,14 @@
 name = "eg-api"
 main = "src/index.ts"
 compatibility_date = "2026-12-01"
+account_id = "073a5cd59dda7b7378ad677170c52f33"
+workers_dev = true
+
+# PWA serwowana z tego samego Workera (jeden host = brak CORS); /v1/* idzie do kodu API.
+[assets]
+directory = "../../apps/web/dist"
+not_found_handling = "single-page-application"
+run_worker_first = ["/v1/*"]
 
 # Obsluga lokalna (wrangler dev --local) nie potrzebuje konta Cloudflare.
 
@@ -19,7 +27,7 @@ bucket_name = "eg-bucket"
 
 [vars]
 # Pelny origin aplikacji (PWA) - jedyna domena dopuszczona w CORS. Pusty = brak CORS (ten sam origin).
-APP_ORIGIN = "https://eg.example.invalid"
+APP_ORIGIN = ""
 # Limity aplikacji (nasze decyzje projektowe, nie limity Cloudflare). Wartosci jako tekst.
 MAX_EVENTS_PER_BATCH = "100"
 MAX_EVENTS_BODY_BYTES = "524288"
