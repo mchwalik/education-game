@@ -1,0 +1,30 @@
+{
+  "name": "@eg/tts",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Synteza mowy Kokoro-82M w przeglądarce (Web Worker, WebGPU/WASM) ze znacznikami czasu słów, cache i kolejką prefetchu",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./worker": "./src/worker/worker.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit --allowImportingTsExtensions -p tsconfig.json"
+  },
+  "dependencies": {
+    "@eg/contracts": "*",
+    "@huggingface/transformers": "^3.8.1",
+    "misaki-js": "^0.2.0",
+    "phonemizer": "^1.2.1"
+  },
+  "devDependencies": {
+    "fake-indexeddb": "^6.0.0",
+    "kokoro-js": "^1.2.1",
+    "tsx": "^4.23.15",
+    "typescript": "^5.6.0",
+    "vitest": "^3.0.0"
+  }
+}
