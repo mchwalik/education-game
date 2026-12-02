@@ -8,7 +8,10 @@ name: book
 # stoi za Cloudflare Access — CF_ACCESS_CLIENT_ID i CF_ACCESS_CLIENT_SECRET (service token Access, oba albo żaden).
 # Zmienne repozytorium (Variables): EG_LLM_MODEL (model — decyzja Marcina) i opcjonalnie pozostałe EG_* z pipeline/README.md
 # (EG_LLM_MODE sync|batch, EG_SENTENCES_PER_REQUEST, EG_LLM_MAX_TOKENS, EG_GAMES_PER_CHAPTER, EG_TOKEN_BUDGET,
-# EG_PRICE_INPUT_PER_MTOK, EG_PRICE_OUTPUT_PER_MTOK, EG_BATCH_DISCOUNT, EG_BATCH_POLL_SECONDS, EG_BATCH_TIMEOUT_SECONDS).
+# EG_PRICE_INPUT_PER_MTOK, EG_PRICE_OUTPUT_PER_MTOK, EG_BATCH_DISCOUNT, EG_BATCH_POLL_SECONDS, EG_BATCH_TIMEOUT_SECONDS,
+# EG_CHAPTERS_PER_WAVE, EG_RUN_DEADLINE_SECONDS, EG_FIT_MODEL).
+# Kod wyjścia 3 z pipeline'u = „do wznowienia” (limit czasu / anulowana partia): krok kończy się sukcesem z ostrzeżeniem,
+# a cache odpowiedzi modelu (out/book/llm-cache) jest zapisywany zawsze, więc kolejny przebieg nie płaci drugi raz.
 # Puste/nieustawione zmienne = wartości domyślne z pipeline/eg_pipeline/config.py.
 
 on:
@@ -36,24 +39,65 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: book-${{ github.event.client_payload.book_id || inputs.book_id }}
-  cancel-in-progress: false
-
 jobs:
+  # Normalizacja numeru książki (gutenberg:45 -> 45) w osobnym jobie: wyrażenia GitHuba nie mają replace, a grupa
+  # współbieżności joba `build` musi znać już znormalizowany numer.
+  params:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      num: ${{ steps.params.outputs.num }}
+      mock: ${{ steps.params.outputs.mock }}
+      upload: ${{ steps.params.outputs.upload }}
+      job_id: ${{ steps.params.outputs.job_id }}
+    env:
+      RAW_BOOK_ID: ${{ github.event.client_payload.book_id || inputs.book_id }}
+      RAW_JOB_ID: ${{ github.event.client_payload.job_id }}
+      IS_DISPATCH: ${{ github.event_name == 'repository_dispatch' }}
+      INPUT_MOCK: ${{ inputs.mock }}
+      INPUT_UPLOAD: ${{ inputs.upload }}
+    steps:
+      - name: Ustal numer książki, tryb i job_id
+        id: params
+        run: |
+          set -euo pipefail
+          num="${RAW_BOOK_ID#gutenberg:}"
+          if ! [[ "$num" =~ ^[1-9][0-9]*$ ]]; then
+            echo "Niepoprawny book_id: '$RAW_BOOK_ID' (oczekiwano gutenberg:<liczba>)" >&2
+            exit 1
+          fi
+          # job_id z payloadu Workera (UUID); przy ręcznym uruchomieniu pusty
+          job_id=""
+          if [ -n "${RAW_JOB_ID:-}" ]; then
+            if ! [[ "$RAW_JOB_ID" =~ ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$ ]]; then
+              echo "Niepoprawny job_id w payloadzie (oczekiwano UUID)" >&2
+              exit 1
+            fi
+            job_id="$RAW_JOB_ID"
+          fi
+          # repository_dispatch = zawsze prawdziwy przebieg z uploadem; ręczny = wg pól formularza
+          if [ "$IS_DISPATCH" = "true" ]; then mock=false; upload=true; else mock="$INPUT_MOCK"; upload="$INPUT_UPLOAD"; fi
+          {
+            echo "num=$num"
+            echo "mock=$mock"
+            echo "upload=$upload"
+            echo "job_id=$job_id"
+          } >> "$GITHUB_OUTPUT"
+
   build:
+    needs: params
     runs-on: ubuntu-latest
     timeout-minutes: 240
+    # jedna książka = jeden przebieg naraz (45 i gutenberg:45 to ta sama grupa)
+    concurrency:
+      group: book-${{ needs.params.outputs.num }}
+      cancel-in-progress: false
     defaults:
       run:
         working-directory: pipeline
     env:
       # Wartości z zewnątrz trafiają do powłoki wyłącznie przez zmienne środowiskowe (nie przez ${{ }} w skrypcie).
-      RAW_BOOK_ID: ${{ github.event.client_payload.book_id || inputs.book_id }}
       CHAPTERS: ${{ inputs.chapters }}
-      IS_DISPATCH: ${{ github.event_name == 'repository_dispatch' }}
-      INPUT_MOCK: ${{ inputs.mock }}
-      INPUT_UPLOAD: ${{ inputs.upload }}
       EG_LLM_MODEL: ${{ vars.EG_LLM_MODEL }}
       EG_LLM_MODE: ${{ vars.EG_LLM_MODE || 'batch' }}
       EG_SENTENCES_PER_REQUEST: ${{ vars.EG_SENTENCES_PER_REQUEST }}
@@ -66,26 +110,13 @@ jobs:
       EG_BATCH_DISCOUNT: ${{ vars.EG_BATCH_DISCOUNT || '0.5' }}
       EG_BATCH_POLL_SECONDS: ${{ vars.EG_BATCH_POLL_SECONDS }}
       EG_BATCH_TIMEOUT_SECONDS: ${{ vars.EG_BATCH_TIMEOUT_SECONDS }}
+      EG_CHAPTERS_PER_WAVE: ${{ vars.EG_CHAPTERS_PER_WAVE }}
+      # musi być mniejszy niż timeout-minutes (240 min = 14400 s) z zapasem na upload i podsumowanie; pusty = 13200 z config.py
+      EG_RUN_DEADLINE_SECONDS: ${{ vars.EG_RUN_DEADLINE_SECONDS }}
+      # validators.py czyta tę zmienną bez traktowania pustego tekstu jako braku, stąd wartość domyślna jak w kodzie
+      EG_FIT_MODEL: ${{ vars.EG_FIT_MODEL || 'distilbert/distilgpt2' }}
       # Sekretów celowo NIE ma w env zadania: dostają je wyłącznie kroki „Pipeline” i „Zgłoś błąd” (nie pip install, nie pytest).
     steps:
-      - name: Ustal numer książki i tryb
-        id: params
-        working-directory: .
-        run: |
-          set -euo pipefail
-          num="${RAW_BOOK_ID#gutenberg:}"
-          if ! [[ "$num" =~ ^[1-9][0-9]*$ ]]; then
-            echo "Niepoprawny book_id: '$RAW_BOOK_ID' (oczekiwano gutenberg:<liczba>)" >&2
-            exit 1
-          fi
-          # repository_dispatch = zawsze prawdziwy przebieg z uploadem; ręczny = wg pól formularza
-          if [ "$IS_DISPATCH" = "true" ]; then mock=false; upload=true; else mock="$INPUT_MOCK"; upload="$INPUT_UPLOAD"; fi
-          {
-            echo "num=$num"
-            echo "mock=$mock"
-            echo "upload=$upload"
-          } >> "$GITHUB_OUTPUT"
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -109,6 +140,12 @@ jobs:
           path: ~/.cache/stanza
           key: stanza-en-tokenize-${{ runner.os }}-stanza1.15.1
 
+      - name: Cache modelu gry 4 (Hugging Face)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/huggingface
+          key: huggingface-${{ runner.os }}-${{ env.EG_FIT_MODEL }}
+
       - name: Model stanza (tylko gdy brak w cache)
         if: steps.stanza-cache.outputs.cache-hit != 'true'
         run: python -m eg_pipeline models
@@ -116,11 +153,20 @@ jobs:
       - name: Testy (atrapa, bez sieci poza instalacją)
         run: python -m pytest
 
+      - name: Przywróć cache odpowiedzi modelu
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: pipeline/out/book/llm-cache
+          key: llm-cache-${{ needs.params.outputs.num }}-${{ github.run_id }}
+          restore-keys: llm-cache-${{ needs.params.outputs.num }}-
+
       - name: Pipeline
+        id: pipeline
         env:
-          NUM: ${{ steps.params.outputs.num }}
-          MOCK: ${{ steps.params.outputs.mock }}
-          UPLOAD: ${{ steps.params.outputs.upload }}
+          NUM: ${{ needs.params.outputs.num }}
+          MOCK: ${{ needs.params.outputs.mock }}
+          UPLOAD: ${{ needs.params.outputs.upload }}
+          EG_JOB_ID: ${{ needs.params.outputs.job_id }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           PIPELINE_TOKEN: ${{ secrets.PIPELINE_TOKEN }}
           API_BASE_URL: ${{ secrets.API_BASE_URL }}
@@ -132,7 +178,23 @@ jobs:
           [ "$MOCK" = "true" ] && args+=(--mock)
           [ "$UPLOAD" = "true" ] && args+=(--upload)
           [ -n "$CHAPTERS" ] && args+=(--chapters "$CHAPTERS")
-          python -m eg_pipeline "${args[@]}"
+          rc=0
+          python -m eg_pipeline "${args[@]}" || rc=$?
+          if [ "$rc" -eq 3 ]; then
+            # „do wznowienia”: nie błąd — cache zapisze się w kolejnym kroku, kolejny przebieg podejmie pracę
+            echo "incomplete=true" >> "$GITHUB_OUTPUT"
+            echo "::warning title=Przebieg do wznowienia::Pipeline przerwany (limit czasu / anulowana partia, kod 3). Uruchom workflow ponownie dla książki $NUM."
+            echo "### Przebieg do wznowienia (kod 3)" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          exit "$rc"
+
+      - name: Zapisz cache odpowiedzi modelu (także po błędzie)
+        if: always()
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: pipeline/out/book/llm-cache
+          key: llm-cache-${{ needs.params.outputs.num }}-${{ github.run_id }}
 
       - name: Podsumowanie (czas, tokeny, koszt)
         if: always()
@@ -154,8 +216,8 @@ jobs:
       - name: Zgłoś błąd do API (gdy pipeline nie zdążył sam)
         if: failure() || cancelled()
         env:
-          NUM: ${{ steps.params.outputs.num }}
-          UPLOAD: ${{ steps.params.outputs.upload }}
+          NUM: ${{ needs.params.outputs.num }}
+          UPLOAD: ${{ needs.params.outputs.upload }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           PIPELINE_TOKEN: ${{ secrets.PIPELINE_TOKEN }}
           API_BASE_URL: ${{ secrets.API_BASE_URL }}
@@ -177,7 +239,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: book-${{ steps.params.outputs.num || 'unknown' }}-${{ github.run_id }}
+          name: book-${{ needs.params.outputs.num || 'unknown' }}-${{ github.run_id }}
           path: |
             pipeline/out/book/manifest.json
             pipeline/out/book/chapters/*.json

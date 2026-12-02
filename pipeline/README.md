@@ -165,18 +165,18 @@ Walidacja jest per rozdział (schemat + spójność + kontrola krzyżowa z manif
 
 Po stronie Workera dispatch wymaga `GITHUB_DISPATCH_TOKEN` i `GITHUB_REPO` (patrz `services/api`).
 
-## Zmiany potrzebne w `.github/workflows/book.yml` (poza zakresem agenta PIPELINE — do wdrożenia przez koordynatora)
+## `.github/workflows/book.yml` — wdrożone (02.12.2026)
 
-1. `env`: przekazać `EG_CHAPTERS_PER_WAVE`, `EG_RUN_DEADLINE_SECONDS`, `EG_FIT_MODEL` z `vars.*` (test `test_workflow` ma je na liście „jeszcze nie w workflow”);
-   ustawić `EG_TOKEN_BUDGET` (bez niego prawdziwy przebieg odmawia startu).
-2. Cache odpowiedzi modelu między przebiegami: `actions/cache` na `out/book/llm-cache`, klucz `llm-cache-<book>-${{ github.run_id }}`,
-   `restore-keys: llm-cache-<book>-`, zapis także po błędzie (`if: always()`); wpisy są adresowane treścią, więc przestarzałe są nieszkodliwe.
-   Katalog nie jest ukryty, więc trafia też do artefaktu (`upload-artifact` pomija katalogi zaczynające się od kropki).
-3. Cache `~/.cache/huggingface` (model gry 4) obok cache `~/.cache/stanza`; `pip install -r requirements.txt` instaluje już `nltk` i `transformers`.
-4. `timeout-minutes` zostaje 240; `EG_RUN_DEADLINE_SECONDS` (domyślnie 13200) musi być od niego mniejszy z zapasem na upload i podsumowanie.
-5. Kod wyjścia 3 = „do wznowienia”: krok pipeline'u powinien go traktować jako sukces warunkowy i (opcjonalnie) uruchomić workflow ponownie;
-   krok „Zgłoś błąd do API” nie powinien nadpisywać statusu (plik `.error_reported` już jest zapisywany).
-6. Grupa współbieżności po znormalizowanym numerze książki (`45`, nie `gutenberg:45`) i przekazanie `job_id` — patrz recenzja B4.
+1. `env`: `EG_CHAPTERS_PER_WAVE`, `EG_RUN_DEADLINE_SECONDS`, `EG_FIT_MODEL` (domyślnie `distilbert/distilgpt2`), `EG_TOKEN_BUDGET`
+   i `EG_LLM_MODEL` z `vars.*` (test `test_workflow` wymaga już wszystkich zmiennych z tabeli konfiguracji).
+2. Cache odpowiedzi modelu: `actions/cache/restore` przed krokiem „Pipeline” i `actions/cache/save` z `if: always()` po nim,
+   ścieżka `pipeline/out/book/llm-cache`, klucz `llm-cache-<numer>-${{ github.run_id }}`, `restore-keys: llm-cache-<numer>-`.
+3. Cache `~/.cache/huggingface` (model gry 4) obok cache `~/.cache/stanza`.
+4. `timeout-minutes: 240` bez zmian; `EG_RUN_DEADLINE_SECONDS` (domyślnie 13200) musi być od niego mniejszy.
+5. Kod wyjścia 3 = „do wznowienia”: krok „Pipeline” kończy się sukcesem z ostrzeżeniem i wpisem w podsumowaniu, więc krok
+   „Zgłoś błąd do API” się nie uruchamia; ponowne uruchomienie workflow jest ręczne (albo z Workera).
+6. Job `params` normalizuje numer książki (`gutenberg:45` → `45`) i waliduje `job_id` (UUID); job `build` ma grupę współbieżności
+   `book-<numer>`, a `job_id` dostaje krok „Pipeline” w zmiennej `EG_JOB_ID` (pipeline jeszcze jej nie czyta).
 
 ## Do decyzji Marcina (świadomie nierozstrzygnięte)
 

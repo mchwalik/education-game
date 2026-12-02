@@ -41,12 +41,7 @@ def test_config_variables_from_readme_are_passed():
     )
     env = load()["jobs"]["build"]["env"]
     assert names, "nie znaleziono zmiennych EG_* w README"
-    # Zmienne dodane w rundzie 2, których `book.yml` (poza zakresem agenta PIPELINE) jeszcze nie przekazuje — do dopisania przez
-    # koordynatora (patrz raport rundy 2). Jeśli są w workflow, muszą pochodzić z `vars.*`.
-    pending = {"EG_CHAPTERS_PER_WAVE", "EG_RUN_DEADLINE_SECONDS", "EG_FIT_MODEL"}
     for n in sorted(names):
-        if n in pending and n not in env:
-            continue
         assert n in env and f"vars.{n}" in str(env[n]), n
 
 
