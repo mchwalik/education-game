@@ -155,7 +155,7 @@ def run(
             rep["llm"] = client.usage.report(cfg, client.mode, mock)
             rep["budget"] = {"limit_tokens": cfg.token_budget, "used_tokens": client.usage.total}
         if cache is not None:
-            rep["cache"] = {"hits": cache.hits, "writes": cache.writes, "dir": str(cache.dir)}
+            rep["cache"] = {"hits": cache.hits, "writes": cache.writes, "truncated_hits": cache.truncated_hits, "dir": str(cache.dir)}
         return rep
 
     try:
@@ -334,7 +334,7 @@ def run(
             "warnings": warnings,
         }
         if cache is not None:
-            report["cache"] = {"hits": cache.hits, "writes": cache.writes, "dir": str(cache.dir)}
+            report["cache"] = {"hits": cache.hits, "writes": cache.writes, "truncated_hits": cache.truncated_hits, "dir": str(cache.dir)}
         (out_dir / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
         return RunResult(manifest, report, out_dir)
     except Exception as e:

@@ -40,6 +40,15 @@ class StopWithPartial(LLMError):
         self.partial: dict[str, LLMResponse] = partial or {}
 
 
+TRUNCATED_ERROR = "odpowiedź ucięta (max_tokens)"
+
+
+def _keep_partial(r: "LLMResponse") -> bool:
+    """Do `partial` trafiają odpowiedzi poprawne ORAZ ucięte na max_tokens — te drugie po to, by wywołujący zapamiętał fakt ucięcia
+    (wznowienie dzieli takie żądanie od razu, zamiast płacić drugi raz za tę samą uciętą odpowiedź)."""
+    return not r.error or "max_tokens" in r.error
+
+
 class BudgetExceeded(StopWithPartial):
     """Twarde zatrzymanie: następne wywołanie mogłoby przekroczyć budżet tokenów. Nic nie zostało wysłane po tym punkcie."""
 
@@ -145,29 +154,44 @@ class Usage:
     def total(self) -> int:
         return self.input_tokens + self.output_tokens
 
-    def report(self, cfg: LLMConfig, mode: str, is_mock: bool) -> dict:
-        cost: Any = "nieustalone (ustaw EG_PRICE_INPUT_PER_MTOK i EG_PRICE_OUTPUT_PER_MTOK)"
+    def cost(self, cfg: LLMConfig, mode: str, is_mock: bool) -> tuple[float | None, str]:
+        """(koszt albo None, opis). Ceny WYŁĄCZNIE ze zmiennych EG_PRICE_* — żadnych stawek wpisanych w kod. Każda kategoria tokenów,
+        która w przebiegu wystąpiła, musi mieć swoją cenę; brak którejkolwiek = koszt nieliczony (raport pokazuje same tokeny)."""
         if is_mock:
-            cost = "nie dotyczy (tryb mock, brak wywołań API)"
-        elif cfg.price_input_per_mtok is not None and cfg.price_output_per_mtok is not None:
-            # Uproszczenie: tokeny cache liczone po cenie wejścia (patrz README).
-            raw = (
-                (self.input_tokens + self.cache_read_tokens + self.cache_write_tokens) * cfg.price_input_per_mtok
-                + self.output_tokens * cfg.price_output_per_mtok
-            ) / 1e6
-            cost = round(raw * ((1 - cfg.batch_discount) if mode == "batch" else 1.0), 4)
-        return {
+            return None, "nie dotyczy (tryb mock, brak wywołań API)"
+        parts = [  # (tokeny, cena, zmienna)
+            (self.input_tokens, cfg.price_input_per_mtok, "EG_PRICE_INPUT_PER_MTOK"),
+            (self.output_tokens, cfg.price_output_per_mtok, "EG_PRICE_OUTPUT_PER_MTOK"),
+            (self.cache_read_tokens, cfg.price_cache_read_per_mtok, "EG_PRICE_CACHE_READ_PER_MTOK"),
+            (self.cache_write_tokens, cfg.price_cache_write_per_mtok, "EG_PRICE_CACHE_WRITE_PER_MTOK"),
+        ]
+        required = parts[:2] + [p for p in parts[2:] if p[0] > 0]
+        missing = [var for _n, price, var in required if price is None]
+        if missing:
+            return None, "nieustalone — brak cen w zmiennych środowiskowych: " + ", ".join(missing) + "; raport pokazuje same tokeny"
+        raw = sum(n * price for n, price, _v in required) / 1e6
+        disc = (1 - cfg.batch_discount) if mode == "batch" else 1.0
+        note = "ceny z EG_PRICE_*" + (f"; zniżka batch {cfg.batch_discount:g} (EG_BATCH_DISCOUNT)" if mode == "batch" else "")
+        return round(raw * disc, 4), note
+
+    def report(self, cfg: LLMConfig, mode: str, is_mock: bool) -> dict:
+        cost, note = self.cost(cfg, mode, is_mock)
+        rep = {
             "requests": self.requests,
             "failed": self.failed,
             "input_tokens": self.input_tokens,
             "output_tokens": self.output_tokens,
             "cache_read_tokens": self.cache_read_tokens,
             "cache_write_tokens": self.cache_write_tokens,
+            "total_tokens": self.total + self.cache_read_tokens + self.cache_write_tokens,
             "by_stage": self.by_stage,
             "mode": mode,
             "estimated_cost": cost,
-            "cost_unit": "waluta cen z konfiguracji (EG_PRICE_*)",
+            "cost_note": note,
         }
+        if cost is not None:
+            rep["cost_unit"] = "waluta cen z konfiguracji (EG_PRICE_*)"
+        return rep
 
 
 class LLMClient(Protocol):
@@ -231,7 +255,7 @@ class AnthropicSyncClient:
     def complete(self, requests: list[LLMRequest]) -> list[LLMResponse]:
         out: list[LLMResponse] = []
         for rq in requests:
-            partial = {r.custom_id: r for r in out if not r.error}
+            partial = {r.custom_id: r for r in out if _keep_partial(r)}
             if self.deadline is not None and time.monotonic() > self.deadline:
                 raise DeadlineReached("limit czasu przebiegu — przerwano przed kolejnym żądaniem (wznów przebieg)", partial)
             _check_budget(self.usage, self.cfg, [rq], partial)
@@ -244,7 +268,7 @@ class AnthropicSyncClient:
                 )
                 self.model_version = getattr(msg, "model", "") or self.model_version
                 text = _text_of(msg)
-                err = "odpowiedź ucięta (max_tokens)" if getattr(msg, "stop_reason", "") == "max_tokens" else None
+                err = TRUNCATED_ERROR if getattr(msg, "stop_reason", "") == "max_tokens" else None
                 r = LLMResponse(rq.custom_id, text, err, **_usage_of(msg))
             except Exception as e:  # noqa: BLE001 — błąd API nie zatrzymuje całego rozdziału od razu
                 r = LLMResponse(rq.custom_id, None, f"{type(e).__name__}: {e}")
@@ -303,7 +327,7 @@ class AnthropicBatchClient:
             res = entry.result
             if res.type == "succeeded":
                 self.model_version = getattr(res.message, "model", "") or self.model_version
-                err = "odpowiedź ucięta (max_tokens)" if getattr(res.message, "stop_reason", "") == "max_tokens" else None
+                err = TRUNCATED_ERROR if getattr(res.message, "stop_reason", "") == "max_tokens" else None
                 r = LLMResponse(entry.custom_id, _text_of(res.message), err, **_usage_of(res.message))
             else:
                 detail = getattr(getattr(res, "error", None), "error", None)
@@ -372,7 +396,7 @@ class AnthropicBatchClient:
                 break
             if time.monotonic() > limit:
                 got = self._cancel(batch.id, requests)
-                partial = {k: v for k, v in got.items() if not v.error}
+                partial = {k: v for k, v in got.items() if _keep_partial(v)}
                 self._account(requests, got)  # rozliczone zużycie tego, co zdążyło się policzyć
                 if state_path and got:
                     state_path.unlink(missing_ok=True)

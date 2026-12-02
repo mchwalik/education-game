@@ -204,13 +204,53 @@ def test_cost_report_unknown_without_prices_and_with_prices():
     c = AnthropicSyncClient(cfg(), client=NS(messages=FakeMessages([msg("{}", 1_000_000, 500_000)])))
     c.complete([LLMRequest("a", "s", "u", 1)])
     rep = c.usage.report(cfg(), "sync", False)
-    assert rep["input_tokens"] == 1_000_000 and rep["estimated_cost"].startswith("nieustalone")
-    priced = cfg(price_input_per_mtok=2.0, price_output_per_mtok=10.0)
-    # wejście: 1 000 000 + cache 3 (uproszczenie) — sprawdzamy rząd wielkości i zniżkę batch
+    # bez cen: same tokeny, koszt null, notka wymienia brakujące zmienne (także cache, bo przebieg miał tokeny cache 1 i 2)
+    assert rep["input_tokens"] == 1_000_000 and rep["estimated_cost"] is None and "cost_unit" not in rep
+    assert rep["total_tokens"] == 1_000_000 + 500_000 + 1 + 2
+    for var in ("EG_PRICE_INPUT_PER_MTOK", "EG_PRICE_OUTPUT_PER_MTOK", "EG_PRICE_CACHE_READ_PER_MTOK", "EG_PRICE_CACHE_WRITE_PER_MTOK"):
+        assert var in rep["cost_note"]
+    # ceny wejścia/wyjścia bez cen cache: nadal null — tokenów cache NIE wyceniamy „po cenie wejścia” (to byłoby założenie)
+    half = cfg(price_input_per_mtok=2.0, price_output_per_mtok=10.0)
+    r_half = c.usage.report(half, "sync", False)
+    assert r_half["estimated_cost"] is None and "EG_PRICE_CACHE_READ_PER_MTOK" in r_half["cost_note"]
+    assert "EG_PRICE_INPUT_PER_MTOK" not in r_half["cost_note"]
+    priced = cfg(price_input_per_mtok=2.0, price_output_per_mtok=10.0, price_cache_read_per_mtok=1_000_000.0,
+                 price_cache_write_per_mtok=500_000.0)
     sync = c.usage.report(priced, "sync", False)["estimated_cost"]
     batch = c.usage.report(priced, "batch", False)["estimated_cost"]
-    assert sync == pytest.approx(7.0, abs=0.01) and batch == pytest.approx(sync * 0.5, abs=0.01)
-    assert "mock" in c.usage.report(priced, "mock", True)["estimated_cost"]
+    # 1e6*2 + 5e5*10 + 1*1e6 + 2*5e5 = 2e6 + 5e6 + 1e6 + 1e6 → /1e6 = 9.0
+    assert sync == pytest.approx(9.0) and batch == pytest.approx(4.5)
+    assert c.usage.report(priced, "mock", True)["estimated_cost"] is None
+    assert "mock" in c.usage.report(priced, "mock", True)["cost_note"]
+
+
+def test_cost_without_cache_tokens_needs_only_input_output_prices():
+    c = AnthropicSyncClient(cfg(), client=NS(messages=FakeMessages([NS(content=[NS(type="text", text="{}")],
+        usage=NS(input_tokens=1_000_000, output_tokens=1_000_000, cache_read_input_tokens=0, cache_creation_input_tokens=0),
+        model="m", stop_reason="end_turn")])))
+    c.complete([LLMRequest("a", "s", "u", 1)])
+    assert c.usage.report(cfg(price_input_per_mtok=1.0, price_output_per_mtok=3.0), "sync", False)["estimated_cost"] == pytest.approx(4.0)
+
+
+def test_env_prices_are_read_from_environment(monkeypatch):
+    monkeypatch.setenv("EG_PRICE_CACHE_READ_PER_MTOK", "0.25")
+    monkeypatch.setenv("EG_PRICE_CACHE_WRITE_PER_MTOK", "")
+    c = LLMConfig()
+    assert c.price_cache_read_per_mtok == 0.25 and c.price_cache_write_per_mtok is None
+
+
+def test_truncated_response_kept_in_partial_on_stop(monkeypatch):
+    """Przerwa w środku wywołania sync: odpowiedź ucięta trafia do `partial` (żeby wywołujący zapamiętał ucięcie), błąd API nie."""
+    import eg_pipeline.llm as llm_mod
+
+    fake = NS(messages=FakeMessages([msg("{", stop="max_tokens"), RuntimeError("boom")]))
+    c = AnthropicSyncClient(cfg(), client=fake)
+    clock = iter([0.0, 0.0, 10.0])  # trzecie żądanie zastaje przekroczony limit czasu przebiegu
+    monkeypatch.setattr(llm_mod.time, "monotonic", lambda: next(clock))
+    c.deadline = 5.0
+    with pytest.raises(DeadlineReached) as ei:
+        c.complete([LLMRequest("a", "s", "u", 1), LLMRequest("b", "s", "u", 1), LLMRequest("c", "s", "u", 1)])
+    assert set(ei.value.partial) == {"a"} and "max_tokens" in ei.value.partial["a"].error
 
 
 def test_mock_is_deterministic_and_offline():

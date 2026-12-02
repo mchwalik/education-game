@@ -26,6 +26,7 @@ class ResponseCache:
         self.salt = salt
         self.hits = 0
         self.writes = 0
+        self.truncated_hits = 0  # żądania od razu dzielone, bo w poprzednim przebiegu odpowiedź była ucięta (max_tokens)
 
     def key(self, rq: LLMRequest) -> str:
         return request_key(self.model, rq, self.salt)
@@ -53,3 +54,21 @@ class ResponseCache:
         tmp.write_text(json.dumps(entry, ensure_ascii=False), encoding="utf-8")
         os.replace(tmp, p)
         self.writes += 1
+
+    # --- znacznik „odpowiedź ucięta na max_tokens” ---------------------------------------------------------------------
+    # Ucięta odpowiedź nie nadaje się do zapisu (nie da się jej sparsować), ale sam FAKT ucięcia jest wiedzą wartą zachowania:
+    # to samo żądanie (ten sam klucz = ta sama treść, prompt, model i max_tokens) zostałoby ucięte znowu. Przy wznowieniu
+    # `enrich.run_json` dzieli takie żądanie od razu, zamiast płacić drugi raz za odpowiedź, która i tak będzie ucięta.
+    def _trunc_path(self, rq: LLMRequest) -> Path:
+        return self.dir / f"{self.key(rq)}.truncated.json"
+
+    def is_truncated(self, rq: LLMRequest) -> bool:
+        return self._trunc_path(rq).exists()
+
+    def mark_truncated(self, rq: LLMRequest, r: LLMResponse | None = None) -> None:
+        p = self._trunc_path(rq)
+        tmp = p.with_suffix(".tmp")
+        entry = {"custom_id": rq.custom_id, "max_tokens": rq.max_tokens,
+                 "usage": {"input_tokens": getattr(r, "input_tokens", 0), "output_tokens": getattr(r, "output_tokens", 0)}}
+        tmp.write_text(json.dumps(entry, ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, p)

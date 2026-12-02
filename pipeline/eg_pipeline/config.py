@@ -46,6 +46,10 @@ class LLMConfig:
     # Ceny za milion tokenów — wyłącznie z konfiguracji (nie wpisujemy ich z pamięci). Brak = koszt „nieustalony”.
     price_input_per_mtok: float | None = field(default_factory=lambda: _float_or_none("EG_PRICE_INPUT_PER_MTOK"))
     price_output_per_mtok: float | None = field(default_factory=lambda: _float_or_none("EG_PRICE_OUTPUT_PER_MTOK"))
+    # Tokeny promptu czytane z / zapisywane do cache promptów API (cache_control) mają w cenniku osobne stawki — też tylko z konfiguracji.
+    # Potrzebne wyłącznie wtedy, gdy przebieg miał takie tokeny; bez nich koszt NIE jest liczony (żadnych założeń o stawkach).
+    price_cache_read_per_mtok: float | None = field(default_factory=lambda: _float_or_none("EG_PRICE_CACHE_READ_PER_MTOK"))
+    price_cache_write_per_mtok: float | None = field(default_factory=lambda: _float_or_none("EG_PRICE_CACHE_WRITE_PER_MTOK"))
     # Zniżka Batch API: dokumentacja Anthropic (FAQ „How does the Message Batches API affect pricing?")
     # podaje 50 procent; wartość można nadpisać.
     batch_discount: float = field(default_factory=lambda: float(os.environ.get("EG_BATCH_DISCOUNT", "0.5")))

@@ -230,6 +230,63 @@ def test_split_keeps_cache_keys_of_other_requests(sents, tmp_path):
     cache2 = ResponseCache(tmp_path, "mock-model", salt="t")
     jobs2 = [ChapterJob(1, sents, BookState(), {s.sentence_id: s for s in sents})]
     enrich_wave(jobs2, llm2, cfg, cache2)
-    # drugi przebieg: oryginalne porcje dalej są ucinane (nie ma ich w cache), ale części i niepodzielone żądania są brane z cache
+    # drugi przebieg: części i niepodzielone żądania są brane z cache, a oryginalne porcje 3-zdaniowe NIE są wysyłane ponownie
+    # (fakt ucięcia jest zapamiętany w cache) — do modelu nie idzie nic
     assert first_writes > 0 and cache2.hits == first_writes
-    assert all(i.count("-") == 2 for i, _ in llm2.seen)  # do modelu idą tylko oryginalne porcje 3-zdaniowe (ucięte)
+    assert llm2.seen == [] and cache2.truncated_hits > 0
+    assert all(s.pl.startswith("[PL] ") for s in jobs2[0].sents)
+
+
+class StopOnSplitLLM(TruncatingLLM):
+    """Ucina porcje > `max_sents` zdań, a przy KOLEJNYM wywołaniu (podział) zatrzymuje przebieg jak budżet/limit czasu."""
+
+    def __init__(self, max_sents):
+        super().__init__(max_sents=max_sents)
+        self.calls = 0
+
+    def complete(self, requests):
+        from eg_pipeline.llm import DeadlineReached
+
+        self.calls += 1
+        if self.calls > 1:
+            raise DeadlineReached("limit czasu (test)")
+        return super().complete(requests)
+
+
+def test_truncated_chunk_remembered_before_split_is_not_resent_on_resume(sents, tmp_path):
+    from eg_pipeline.cache import ResponseCache
+    from eg_pipeline.llm import DeadlineReached
+
+    cfg = LLMConfig(sentences_per_request=4, max_tokens=8000)
+    first = StopOnSplitLLM(max_sents=2)
+    with pytest.raises(DeadlineReached):
+        enrich_sentences(sents, 1, first, cfg, BookState(), ResponseCache(tmp_path, "mock-model", salt="t"))
+    sent_first = {i for i, _ in first.seen}
+    assert "s-c01-0000" in sent_first  # porcja 4-zdaniowa wysłana raz i ucięta, potem przerwa przed podziałem
+    assert list(tmp_path.glob("*.truncated.json")), "fakt ucięcia nie został zapamiętany"
+    second = TruncatingLLM(max_sents=2)
+    cache2 = ResponseCache(tmp_path, "mock-model", salt="t")
+    enrich_sentences(sents, 1, second, cfg, BookState(), cache2)
+    ids = [i for i, _ in second.seen]
+    assert "s-c01-0000" not in ids and "s-c01-0000-a" in ids  # wznowienie: od razu połówki, bez drugiej płatnej próby całości
+    assert cache2.truncated_hits >= 1 and all(s.pl.startswith("[PL] ") for s in sents)
+
+
+def test_truncated_response_inside_interrupted_call_is_remembered(sents, tmp_path):
+    """Ucięta odpowiedź, która przyszła w tym samym wywołaniu co przerwa (partial), też trafia do cache jako ucięta."""
+    from eg_pipeline.cache import ResponseCache
+    from eg_pipeline.llm import DeadlineReached, LLMRequest
+    from eg_pipeline.enrich import run_json
+
+    rq = LLMRequest("x", "s", "u", 10)
+
+    class Interrupting:
+        model_version = ""
+
+        def complete(self, requests):
+            raise DeadlineReached("stop", {"x": LLMResponse("x", None, "odpowiedź ucięta (max_tokens)")})
+
+    cache = ResponseCache(tmp_path, "m")
+    with pytest.raises(DeadlineReached):
+        run_json(Interrupting(), [rq], lambda q, d: d, cache=cache, split=lambda q: None)
+    assert cache.is_truncated(rq) and cache.get(rq) is None
