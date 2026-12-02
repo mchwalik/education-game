@@ -50,13 +50,21 @@ jobs:
       mock: ${{ steps.params.outputs.mock }}
       upload: ${{ steps.params.outputs.upload }}
       job_id: ${{ steps.params.outputs.job_id }}
+      chapters: ${{ steps.chapters.outputs.list }}
     env:
       RAW_BOOK_ID: ${{ github.event.client_payload.book_id || inputs.book_id }}
       RAW_JOB_ID: ${{ github.event.client_payload.job_id }}
       IS_DISPATCH: ${{ github.event_name == 'repository_dispatch' }}
       INPUT_MOCK: ${{ inputs.mock }}
       INPUT_UPLOAD: ${{ inputs.upload }}
+      INPUT_CHAPTERS: ${{ inputs.chapters }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: pipeline/eg_pipeline/canonical.json
+          sparse-checkout-cone-mode: false
+
       - name: Ustal numer książki, tryb i job_id
         id: params
         run: |
@@ -84,20 +92,58 @@ jobs:
             echo "job_id=$job_id"
           } >> "$GITHUB_OUTPUT"
 
+      # Lista rozdziałów dla macierzy (jeden job = jeden rozdział): z pola „chapters” (np. 1-3,7) albo z liczb kanonicznych
+      # książki; książka spoza canonical.json -> jeden job na całość ("all"), jak przed 02.12.2026.
+      - name: Lista rozdziałów (macierz)
+        id: chapters
+        env:
+          NUM: ${{ steps.params.outputs.num }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os, re
+          num, raw = os.environ["NUM"], (os.environ.get("INPUT_CHAPTERS") or "").strip()
+          out = []
+          if raw:
+              for part in raw.split(","):
+                  part = part.strip()
+                  if re.fullmatch(r"\d+-\d+", part):
+                      a, b = map(int, part.split("-")); out += list(range(a, b + 1))
+                  elif re.fullmatch(r"\d+", part):
+                      out.append(int(part))
+                  else:
+                      raise SystemExit(f"Niepoprawny zakres rozdziałów: {raw!r}")
+          else:
+              canon = json.load(open("pipeline/eg_pipeline/canonical.json"))
+              n = (canon.get(num) or {}).get("chapters")
+              out = list(range(1, n + 1)) if n else ["all"]
+          seen = []
+          [seen.append(x) for x in out if x not in seen]
+          print("list=" + json.dumps(seen))
+          PY
+
   build:
     needs: params
     runs-on: ubuntu-latest
     timeout-minutes: 240
-    # jedna książka = jeden przebieg naraz (45 i gutenberg:45 to ta sama grupa)
+    # od 02.12.2026: jeden job = jeden rozdział — błąd jednego rozdziału nie zatrzymuje reszty, a pierwsze rozdziały są
+    # gotowe po kilku minutach. Rozdziały idą od początku książki, po kilka naraz (limit zapytań API).
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        chapter: ${{ fromJSON(needs.params.outputs.chapters) }}
+    name: rozdział ${{ matrix.chapter }}
+    # ten sam rozdział tej samej książki liczy się raz naraz (45 i gutenberg:45 to ta sama grupa)
     concurrency:
-      group: book-${{ needs.params.outputs.num }}
+      group: book-${{ needs.params.outputs.num }}-c${{ matrix.chapter }}
       cancel-in-progress: false
     defaults:
       run:
         working-directory: pipeline
     env:
       # Wartości z zewnątrz trafiają do powłoki wyłącznie przez zmienne środowiskowe (nie przez ${{ }} w skrypcie).
-      CHAPTERS: ${{ inputs.chapters }}
+      CHAPTER: ${{ matrix.chapter }}
       EG_LLM_MODEL: ${{ vars.EG_LLM_MODEL }}
       EG_LLM_MODE: ${{ vars.EG_LLM_MODE || 'batch' }}
       EG_SENTENCES_PER_REQUEST: ${{ vars.EG_SENTENCES_PER_REQUEST }}
@@ -152,15 +198,19 @@ jobs:
         if: steps.stanza-cache.outputs.cache-hit != 'true'
         run: python -m eg_pipeline models
 
-      - name: Testy (atrapa, bez sieci poza instalacją)
+      - name: Testy (atrapa, bez sieci poza instalacją; tylko w jobie pierwszego rozdziału)
+        if: matrix.chapter == fromJSON(needs.params.outputs.chapters)[0]
         run: python -m pytest
 
       - name: Przywróć cache odpowiedzi modelu
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: pipeline/out/book/llm-cache
-          key: llm-cache-${{ needs.params.outputs.num }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: llm-cache-${{ needs.params.outputs.num }}-
+          key: llm-chcache-${{ needs.params.outputs.num }}-c${{ matrix.chapter }}-${{ github.run_id }}-${{ github.run_attempt }}
+          # najpierw cache tego rozdziału, potem ostatni cache całej książki (przebiegi sprzed podziału na rozdziały)
+          restore-keys: |
+            llm-chcache-${{ needs.params.outputs.num }}-c${{ matrix.chapter }}-
+            llm-cache-${{ needs.params.outputs.num }}-
 
       - name: Pipeline
         id: pipeline
@@ -179,13 +229,13 @@ jobs:
           args=(run --book "$NUM" --out out/book)
           [ "$MOCK" = "true" ] && args+=(--mock)
           [ "$UPLOAD" = "true" ] && args+=(--upload)
-          [ -n "$CHAPTERS" ] && args+=(--chapters "$CHAPTERS")
+          [ "$CHAPTER" != "all" ] && args+=(--chapters "$CHAPTER")
           rc=0
           python -m eg_pipeline "${args[@]}" || rc=$?
           if [ "$rc" -eq 3 ]; then
             # „do wznowienia”: nie błąd — cache zapisze się w kolejnym kroku, kolejny przebieg podejmie pracę
             echo "incomplete=true" >> "$GITHUB_OUTPUT"
-            echo "::warning title=Przebieg do wznowienia::Pipeline przerwany (limit czasu / anulowana partia, kod 3). Uruchom workflow ponownie dla książki $NUM."
+            echo "::warning title=Przebieg do wznowienia::Pipeline przerwany (limit czasu / anulowana partia, kod 3). Uruchom workflow ponownie dla książki $NUM, rozdział $CHAPTER."
             echo "### Przebieg do wznowienia (kod 3)" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
@@ -197,7 +247,7 @@ jobs:
         with:
           path: pipeline/out/book/llm-cache
           # run_attempt w kluczu: ponowne uruchomienie tego samego przebiegu („Re-run”) też zapisuje swój cache
-          key: llm-cache-${{ needs.params.outputs.num }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: llm-chcache-${{ needs.params.outputs.num }}-c${{ matrix.chapter }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Podsumowanie (czas, tokeny, koszt)
         if: always()
@@ -242,7 +292,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: book-${{ needs.params.outputs.num || 'unknown' }}-${{ github.run_id }}
+          name: book-${{ needs.params.outputs.num || 'unknown' }}-${{ github.run_id }}-c${{ matrix.chapter }}
           path: |
             pipeline/out/book/manifest.json
             pipeline/out/book/chapters/*.json
