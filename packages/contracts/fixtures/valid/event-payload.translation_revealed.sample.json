@@ -1,7 +1,7 @@
 {
   "context": "game",
   "sentence_id": "g45:c01:s0001",
-  "item_id": "en:brook:noun#1",
+  "item_id": "en:brook#1",
   "game": 3,
   "before_verdict": true
 }

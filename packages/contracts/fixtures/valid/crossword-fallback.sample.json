@@ -1,0 +1,54 @@
+{
+  "schema_version": "1.0",
+  "source": "docs/mockup/utrwalanie.html, DATA.cw (przeniesione dosłownie)",
+  "tasks": [
+    {
+      "rows": 5,
+      "cols": 3,
+      "e": [
+        {
+          "n": 3,
+          "d": "A",
+          "r": 1,
+          "c": 0,
+          "en": "tea",
+          "pl": "herbata",
+          "ctx": "If you'll get me a cup of tea I'll be thankful.",
+          "ch": 38
+        },
+        {
+          "n": 4,
+          "d": "A",
+          "r": 4,
+          "c": 0,
+          "en": "cry",
+          "pl": "płakać",
+          "ctx": "\"Nonsense,\" said Marilla, vexed at herself for having made the child cry.",
+          "ch": 12
+        },
+        {
+          "n": 1,
+          "d": "D",
+          "r": 0,
+          "c": 0,
+          "en": "attic",
+          "pl": "strych",
+          "ctx": "\"I feel just like studying with might and main,\" she declared as she brought her books down from the attic.",
+          "ch": 31
+        },
+        {
+          "n": 2,
+          "d": "D",
+          "r": 0,
+          "c": 2,
+          "en": "happy",
+          "pl": "szczęśliwy",
+          "ctx": "I can't feel exactly perfectly happy because--well, what color would you call this?\"",
+          "ch": 2
+        }
+      ],
+      "dis": ["tired", "braid"],
+      "x": 4
+    }
+  ]
+}

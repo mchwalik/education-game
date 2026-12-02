@@ -66,18 +66,32 @@ export type { Static, TSchema };
 export const BOOK_ID_PATTERN = '^gutenberg:[1-9][0-9]*$';
 /** `g45:c04:s0072` = lektura 45, rozdział 4, zdanie 72 w rozdziale (numeracja per rozdział). */
 export const SENTENCE_ID_PATTERN = '^g[1-9][0-9]*:c[0-9]{2,}:s[0-9]{4,}$';
+/** Części mowy leksykonu i materiałów gier (NIE część klucza hasła). */
 export const LEMMA_POS_VALUES = ['noun', 'verb', 'adj', 'adv', 'num', 'intj', 'pron'] as const;
-/** Odpowiednik „części mowy” w kluczu: słowa mają `LEMMA_POS_VALUES`, frazy `phrase`, pary `pv`. */
-export const KEY_POS_VALUES = [...LEMMA_POS_VALUES, 'phrase', 'pv'] as const;
-const KEY_POS_ALT = KEY_POS_VALUES.join('|');
-/** Fragment lematu w kluczu: bez `:` i `#`, bez spacji na brzegach. */
-const LEMMA_PART = '[^:#\\s](?:[^:#]*[^:#\\s])?';
-export const LEMMA_KEY_PATTERN = `^en:${LEMMA_PART}:(?:${KEY_POS_ALT})$`;
-export const ITEM_ID_PATTERN = `^en:${LEMMA_PART}:(?:${KEY_POS_ALT})#[1-9][0-9]*$`;
+/**
+ * Tożsamość hasła (decyzja D1): sam lemat, BEZ części mowy (jak w mockupie: klucz zapisu = lemat).
+ *   słowo             `en:<lemat>`                  `en:brook`            (lemat bez spacji, `:`, `#`, `+`)
+ *   fraza             `en:phrase:<klucz frazy>`     `en:phrase:keep a sharp eye on`
+ *   czasownik frazowy `en:<czasownik>+<cząstka>`    `en:grow+up`          (kolejne cząstki też po `+`)
+ * `item_id` = `<lemma_key>#<epoka>`. Części mowy (`pos`) są atrybutem leksykonu i materiałów gier, nie kluczem.
+ */
+const WORD_PART = '[^:#+\\s]+';
+/** Klucz frazy: dowolne spacje wewnątrz, bez `:` i `#`, bez spacji na brzegach. */
+const PHRASE_PART = '[^:#\\s](?:[^:#]*[^:#\\s])?';
+const LEMMA_KEY_BODY = `en:(?:phrase:${PHRASE_PART}|${WORD_PART}(?:\\+${WORD_PART})*)`;
+export const LEMMA_KEY_PATTERN = `^${LEMMA_KEY_BODY}$`;
+export const ITEM_ID_PATTERN = `^${LEMMA_KEY_BODY}#[1-9][0-9]*$`;
 export const UUID_V7_PATTERN =
   '^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$';
 export const UUID_PATTERN =
   '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$';
+/**
+ * Znacznik czasu zdarzenia dziennika (decyzja D5): ZAWSZE UTC (`Z`) i dokładnie 3 cyfry ułamka (ms),
+ * np. `2026-12-02T08:00:01.000Z` (= wynik `Date#toISOString()`). Stała szerokość sprawia, że porządek
+ * tekstowy = porządek chronologiczny.
+ */
+export const EVENT_TS_PATTERN =
+  '^[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]\\.[0-9]{3}Z$';
 export const ISO_TS_PATTERN =
   '^[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]{1,9})?(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$';
 export const SHA256_PATTERN = '^[0-9a-f]{64}$';
@@ -100,15 +114,20 @@ export const SentenceId = Type.String({
 });
 export const LemmaKey = Type.String({
   pattern: LEMMA_KEY_PATTERN,
-  description: 'Klucz hasła bez epoki: `en:<lemat>:<pos>`.',
+  description:
+    'Klucz hasła bez epoki i bez części mowy: `en:<lemat>`, fraza `en:phrase:<klucz>`, czasownik frazowy `en:<czasownik>+<cząstka>`.',
 });
 export const ItemId = Type.String({
   pattern: ITEM_ID_PATTERN,
-  description: 'Tożsamość karty: `<lemma_key>#<epoka>`, np. `en:brook:noun#1`.',
+  description: 'Tożsamość karty: `<lemma_key>#<epoka>`, np. `en:brook#1`.',
 });
 export const EventId = Type.String({
   pattern: UUID_V7_PATTERN,
   description: 'UUID v7 (czasowo uporządkowany), nadawany przez urządzenie.',
+});
+export const EventTimestamp = Type.String({
+  pattern: EVENT_TS_PATTERN,
+  description: 'Czas zdarzenia: UTC z `Z` i milisekundami, np. `2026-12-02T08:00:01.000Z`.',
 });
 export const Uuid = Type.String({ pattern: UUID_PATTERN });
 export const IsoTimestamp = Type.String({
@@ -118,7 +137,8 @@ export const IsoTimestamp = Type.String({
 export const Sha256Hex = Type.String({ pattern: SHA256_PATTERN });
 export const DeviceId = Type.String({
   pattern: DEVICE_ID_PATTERN,
-  description: 'Identyfikator urządzenia; zarezerwowane: `server`, `pipeline`.',
+  description:
+    'Identyfikator urządzenia; zarezerwowane: `server` (zdarzenia Workera) — klient go nie używa.',
 });
 export const Cursor = Type.String({
   pattern: CURSOR_PATTERN,
@@ -137,7 +157,6 @@ export const BookSchemaVersion = Type.String({
 });
 
 export const LemmaPos = strEnum(LEMMA_POS_VALUES);
-export const KeyPos = strEnum(KEY_POS_VALUES);
 export const NonEmptyString = Type.String({ minLength: 1 });
 export const Grade = strEnum(['Good', 'Hard', 'Again'] as const, {
   description: 'Ocena zadania dla harmonogramu powtórek (FSRS): Good / Hard / Again.',

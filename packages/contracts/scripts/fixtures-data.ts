@@ -3,6 +3,8 @@
  * Paczka książki jest konwertowana z 3 pierwszych zdań mockupu czytania.html.
  */
 import { createHash } from 'node:crypto';
+import { CROSSWORD_FALLBACK_VERSION } from '../src/crossword.ts';
+import { loadGames } from './mockup.ts';
 import { itemId, lemmaKey, makeSentenceId, normalizeLemma, uuidv7 } from '../src/ids.ts';
 import { plainText } from '../src/text.ts';
 import { coreOf } from '../src/text.ts';
@@ -300,7 +302,7 @@ const SID = (n: number) => makeSentenceId(45, 1, n);
 
 export function buildEventFixtures(): Record<string, Record<string, unknown>> {
   resetFixtureCounter();
-  const brook = itemId(lemmaKey('brook', 'noun'), 1);
+  const brook = itemId(lemmaKey('word', 'brook'), 1);
   const common = (sec: number, device = 'dev-phone-01') => ({
     event_id: fixtureUuid(),
     ts: ISO(sec),
@@ -337,11 +339,14 @@ export function buildEventFixtures(): Record<string, Record<string, unknown>> {
     word_removed: e('word_removed', 2, { item_id: brook }),
     removal_undone: e('removal_undone', 3, { item_id: brook, removed_event_id: fixtureUuid() }),
     rating: e('rating', 4, {
-      item_id: brook,
       game: 3,
+      item_id: brook,
+      target_lemma: 'brook',
+      outcome: 'correct',
       grade: 'Good',
-      solved: true,
       task_id: fixtureUuid(),
+      hint_used: false,
+      translation_revealed: false,
     }),
     reading_position: e('reading_position', 5, { sentence_id: SID(2), chapter: 1, index: 1 }),
     book_added: e('book_added', 6, {
@@ -461,8 +466,8 @@ export function buildMiscFixtures(): Record<string, unknown> {
   };
   return {
     'collection-entry.word': entry({
-      item_id: 'en:brook:noun#1',
-      lemma_key: 'en:brook:noun',
+      item_id: 'en:brook#1',
+      lemma_key: 'en:brook',
       epoch: 1,
       kind: 'word',
       pos: 'noun',
@@ -471,8 +476,8 @@ export function buildMiscFixtures(): Record<string, unknown> {
       gloss: 'strumień, potok',
     }),
     'collection-entry.phrase': entry({
-      item_id: 'en:keep a sharp eye on:phrase#1',
-      lemma_key: 'en:keep a sharp eye on:phrase',
+      item_id: 'en:phrase:keep a sharp eye on#1',
+      lemma_key: 'en:phrase:keep a sharp eye on',
       epoch: 1,
       kind: 'phrase',
       word: 'keeping a sharp eye on',
@@ -482,8 +487,8 @@ export function buildMiscFixtures(): Record<string, unknown> {
       state: 'review',
     }),
     'collection-entry.pair': entry({
-      item_id: 'en:grow up:pv#2',
-      lemma_key: 'en:grow up:pv',
+      item_id: 'en:grow+up#2',
+      lemma_key: 'en:grow+up',
       epoch: 2,
       kind: 'pair',
       word: 'grow up',
@@ -494,6 +499,43 @@ export function buildMiscFixtures(): Record<string, unknown> {
       accepted_answers: ['dorastać'],
       phrase_only: false,
     }),
+    'crossword-fallback.sample': {
+      schema_version: CROSSWORD_FALLBACK_VERSION,
+      source: 'docs/mockup/utrwalanie.html, DATA.cw (przeniesione dosłownie)',
+      tasks: [loadGames().DATA.cw[0]],
+    },
+    'event-payload.rating.dunno': {
+      game: 3,
+      item_id: 'en:brook#1',
+      target_lemma: 'brook',
+      outcome: 'dunno',
+      grade: 'Again',
+      task_id: '0b3f4a52-6c1e-4f0a-9d63-7a1f2f9c0e12',
+      hint_used: true,
+      translation_revealed: false,
+    },
+    'event-payload.rating.outside-collection': {
+      game: 1,
+      item_id: null,
+      target_lemma: 'cottage',
+      outcome: 'wrong',
+      grade: 'Again',
+      task_id: '0b3f4a52-6c1e-4f0a-9d63-7a1f2f9c0e13',
+      hint_used: false,
+      translation_revealed: true,
+    },
+    'event-payload.rating.scramble': {
+      game: 2,
+      item_id: null,
+      target_lemma: null,
+      outcome: 'correct',
+      grade: 'Hard',
+      task_id: '0b3f4a52-6c1e-4f0a-9d63-7a1f2f9c0e14',
+      hint_used: false,
+      translation_revealed: false,
+      sentence_id: 'g45:c01:s0002',
+      item_ids: ['en:brook#1', 'en:phrase:keep a sharp eye on#1'],
+    },
     'import-job.running': jobRunning,
     'import-job.done': jobDone,
     'import-job.error': jobError,
@@ -552,7 +594,7 @@ export function buildMiscFixtures(): Record<string, unknown> {
       ts: ISO(4),
       device_id: 'dev-phone.01',
       book_id: null,
-      payload: { item_id: 'en:cottage:noun#1', grade: 'Good', extra_field_from_newer_client: 1 },
+      payload: { item_id: 'en:cottage#1', grade: 'Good', extra_field_from_newer_client: 1 },
     },
     'api.post-events.request': {
       events: [events.word_saved, events.rating, events.reading_position],

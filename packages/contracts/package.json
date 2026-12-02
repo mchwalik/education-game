@@ -7,12 +7,14 @@
   "exports": {
     ".": "./src/index.ts",
     "./schemas/*": "./schemas/*",
-    "./fixtures/*": "./fixtures/*"
+    "./fixtures/*": "./fixtures/*",
+    "./data/*": "./data/*"
   },
   "files": [
     "src",
     "schemas",
     "fixtures",
+    "data",
     "python"
   ],
   "scripts": {

@@ -21,7 +21,7 @@ import {
   EventId,
   Grade,
   GameNumber,
-  IsoTimestamp,
+  EventTimestamp,
   ItemId,
   NonEmptyString,
   SaveSource,
@@ -30,21 +30,32 @@ import {
   Uuid,
   BookSchemaVersion,
   DEVICE_ID_PATTERN,
+  EVENT_TS_PATTERN,
   type Static,
   type TSchema,
 } from './common.ts';
 import { ImportStage } from './import-job.ts';
+import { itemIdMatchesLemma } from './ids.ts';
 
 /**
  * `device_id` w dzienniku. Wzorzec jak w API (wzorzec kształtów HTTP): 1–64 znaki, dopuszcza kropkę.
- * Zarezerwowane: `server` (zdarzenia generowane przez Worker), `pipeline`.
+ * Zarezerwowane: `server` (zdarzenia generowane przez Worker) — klient go nie używa.
  */
 export const EVENT_DEVICE_ID_PATTERN = DEVICE_ID_PATTERN;
 export const SERVER_DEVICE_ID = 'server';
+/** `device_id`, których klient nie może podawać (API odrzuca je w `POST /v1/events`). */
+export const RESERVED_DEVICE_IDS: readonly string[] = [SERVER_DEVICE_ID];
 export const EventDeviceId = Type.String({
   pattern: EVENT_DEVICE_ID_PATTERN,
   description: 'Identyfikator urządzenia; `server` = zdarzenie wygenerowane przez Worker.',
 });
+
+/** Wynik zadania (D3): `dunno` = „Nie wiem” (osobny ślad; zawsze z oceną Again). */
+export const RATING_OUTCOME_VALUES = ['correct', 'wrong', 'dunno'] as const;
+export const RatingOutcome = strEnum(RATING_OUTCOME_VALUES, {
+  description: 'correct = rozwiązane, wrong = błąd / niepoprawne, dunno = „Nie wiem” (gave up).',
+});
+export type RatingOutcomeValue = (typeof RATING_OUTCOME_VALUES)[number];
 
 const kindEnum = strEnum(['word', 'phrase', 'pair'] as const, {
   description:
@@ -89,20 +100,35 @@ export const PAYLOADS = {
   ),
   rating: obj(
     {
-      item_id: ItemId,
       game: GameNumber,
+      item_id: nullable(ItemId),
+      target_lemma: nullable(NonEmptyString),
+      outcome: RatingOutcome,
       grade: Grade,
-      solved: Type.Boolean({
-        description: 'Zadanie rozwiązane poprawnie (mockup: `finish(S, grade, solved)`).',
-      }),
       task_id: Uuid,
-      hint_used: opt(Type.Boolean()),
-      translation_revealed: opt(Type.Boolean()),
+      hint_used: Type.Boolean(),
+      translation_revealed: Type.Boolean(),
+      sentence_id: opt(SentenceId),
+      item_ids: opt(
+        Type.Array(ItemId, {
+          minItems: 1,
+          uniqueItems: true,
+          description:
+            'Tylko Rozsypanka (gra 2): słówka z kolekcji występujące w zdaniu — każde dostaje tę samą ocenę.',
+        }),
+      ),
     },
     {
       description:
-        'Ocena zadania. Zadania wielohasłowe (Krzyżówka, Pary) generują po jednym zdarzeniu na hasło ' +
-        'ze wspólnym `task_id` i tą samą oceną.',
+        'Ocena zadania (D2/D3). Podmiot = słówko z kolekcji, którego dotyczy zadanie: `item_id` (z epoką). ' +
+        'Zadanie o słowie spoza kolekcji (gry 1–4 losują stałą pulę): `item_id: null` + `target_lemma` — ' +
+        'zdarzenie jest tylko śladem i NIE wpływa na harmonogram FSRS. ' +
+        'Rozsypanka (gra 2): `item_id: null`, `target_lemma: null`, `sentence_id` + `item_ids` (słówka z kolekcji ' +
+        'w zdaniu; brak `item_ids` = bez wpływu na harmonogram). ' +
+        'Krzyżówka i Pary: po jednym zdarzeniu na hasło ze wspólnym `task_id` i tą samą oceną. ' +
+        '`outcome: dunno` („Nie wiem”) zawsze z `grade: Again`. ' +
+        '`hint_used` / `translation_revealed`: czy w tym zadaniu użyto podpowiedzi / odsłonięto tłumaczenie. ' +
+        'Spójność pól sprawdza `checkRatingPayload`.',
     },
   ),
   reading_position: obj(
@@ -174,7 +200,7 @@ export const PAYLOADS = {
   ),
   hint_used: obj({
     game: GameNumber,
-    item_id: opt(ItemId),
+    item_id: opt(nullable(ItemId)),
     hint: strEnum(['gloss_pl'] as const, {
       description: 'Rodzaj podpowiedzi; `gloss_pl` = polskie znaczenie (Luka).',
     }),
@@ -183,7 +209,7 @@ export const PAYLOADS = {
     {
       context: strEnum(['reading', 'game'] as const),
       sentence_id: opt(SentenceId),
-      item_id: opt(ItemId),
+      item_id: opt(nullable(ItemId)),
       game: opt(GameNumber),
       before_verdict: opt(
         Type.Boolean({ description: 'Odsłonięte przed odpowiedzią — kara w ocenie.' }),
@@ -198,6 +224,32 @@ export const PAYLOADS = {
 export type EventType = keyof typeof PAYLOADS;
 export const EVENT_TYPES = Object.keys(PAYLOADS) as EventType[];
 
+/**
+ * Typy zdarzeń generowane WYŁĄCZNIE przez serwer (`device_id: server`). Klient nie może ich wysłać —
+ * API odrzuca je w `POST /v1/events` (egzekwuje agent API, kontrakt tylko je wskazuje).
+ */
+export const SERVER_ONLY_EVENT_TYPES = [
+  'import_started',
+  'import_chapter_ready',
+  'import_done',
+  'import_error',
+] as const satisfies readonly EventType[];
+export type ServerOnlyEventType = (typeof SERVER_ONLY_EVENT_TYPES)[number];
+export type ClientEventType = Exclude<EventType, ServerOnlyEventType>;
+export const CLIENT_EVENT_TYPES = EVENT_TYPES.filter(
+  (t): t is ClientEventType => !(SERVER_ONLY_EVENT_TYPES as readonly string[]).includes(t),
+);
+
+/** Powód odrzucenia koperty od klienta (typ serwerowy albo zarezerwowany `device_id`); `null` = wolno. */
+export function clientEventViolation(e: {
+  type: string;
+  device_id: string;
+}): 'server_only_type' | 'reserved_device_id' | null {
+  if ((SERVER_ONLY_EVENT_TYPES as readonly string[]).includes(e.type)) return 'server_only_type';
+  if (RESERVED_DEVICE_IDS.includes(e.device_id)) return 'reserved_device_id';
+  return null;
+}
+
 /** Typy, dla których koperta MUSI zawierać `book_id`. */
 export const BOOK_REQUIRED_TYPES: readonly EventType[] = [
   'reading_position',
@@ -210,7 +262,7 @@ export const BOOK_REQUIRED_TYPES: readonly EventType[] = [
 
 const base = {
   event_id: EventId,
-  ts: IsoTimestamp,
+  ts: EventTimestamp,
   device_id: EventDeviceId,
 };
 
@@ -277,7 +329,7 @@ export const EventEnvelope = obj(
   {
     event_id: EventId,
     type: strEnum(EVENT_TYPES),
-    ts: IsoTimestamp,
+    ts: EventTimestamp,
     device_id: EventDeviceId,
     book_id: opt(nullable(BookId)),
     payload: opt(dict(Type.Unknown())),
@@ -292,7 +344,7 @@ export const StoredEvent = obj(
     seq: int({ minimum: 1, description: 'Kursor serwera (rosnący; mogą być luki).' }),
     event_id: EventId,
     type: strEnum(EVENT_TYPES),
-    ts: IsoTimestamp,
+    ts: EventTimestamp,
     device_id: EventDeviceId,
     book_id: nullable(BookId),
     payload: dict(Type.Unknown()),
@@ -300,3 +352,83 @@ export const StoredEvent = obj(
   { title: 'StoredEvent' },
 );
 export type StoredEvent = Static<typeof StoredEvent>;
+
+// ---------------------------------------------------------------------------------------------
+// Kolejność zdarzeń (D5) i spójność payloadu `rating`
+// ---------------------------------------------------------------------------------------------
+
+const EVENT_TS_RE = new RegExp(EVENT_TS_PATTERN);
+export const isEventTs = (s: unknown): s is string => typeof s === 'string' && EVENT_TS_RE.test(s);
+
+/** Bieżący (albo podany) czas jako `ts` zdarzenia: UTC, `Z`, milisekundy. */
+export function eventTs(date: Date = new Date()): string {
+  const t = date.getTime();
+  if (!Number.isFinite(t)) throw new RangeError('niepoprawna data');
+  const ts = date.toISOString();
+  if (!isEventTs(ts)) throw new RangeError(`data poza zakresem 4-cyfrowego roku: ${ts}`);
+  return ts;
+}
+
+const cmpStr = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+/**
+ * Deterministyczna kolejność zdarzeń przy składaniu stanu (D5): po `(ts, device_id, event_id)`,
+ * porównanie kodami znaków (bez locale). NIGDY po `seq` serwera (to kolejność przyjęcia). Ta sama funkcja
+ * działa na zdarzeniach lokalnych (niewysłanych) i pobranych — wynik nie zależy od kolejności dostarczenia.
+ * `ts` ma stałą szerokość UTC, więc porównanie tekstowe jest chronologiczne.
+ */
+export function compareEvents(
+  a: Pick<EventEnvelope, 'ts' | 'device_id' | 'event_id'>,
+  b: Pick<EventEnvelope, 'ts' | 'device_id' | 'event_id'>,
+): number {
+  return cmpStr(a.ts, b.ts) || cmpStr(a.device_id, b.device_id) || cmpStr(a.event_id, b.event_id);
+}
+
+/** Kopia posortowana wg `compareEvents`. */
+export function sortEvents<T extends Pick<EventEnvelope, 'ts' | 'device_id' | 'event_id'>>(
+  events: readonly T[],
+): T[] {
+  return [...events].sort(compareEvents);
+}
+
+export interface RatingIssue {
+  code:
+    | 'dunno_grade'
+    | 'item_ids_game'
+    | 'scramble_subject'
+    | 'target_lemma_missing'
+    | 'item_lemma_mismatch';
+  message: string;
+}
+
+/**
+ * Reguły spójności `rating`, których nie wyrazi JSON Schema:
+ *  - `dunno` ⇒ `grade: Again`;
+ *  - `item_ids` tylko w grze 2, a gra 2 nie ma `item_id` ani `target_lemma`;
+ *  - gry ≠ 2: `target_lemma` wymagane; gdy `item_id` ≠ null, jego lemat = `target_lemma`.
+ */
+export function checkRatingPayload(p: EventPayload<'rating'>): RatingIssue[] {
+  const out: RatingIssue[] = [];
+  const add = (code: RatingIssue['code'], message: string) => out.push({ code, message });
+  if (p.outcome === 'dunno' && p.grade !== 'Again') {
+    add('dunno_grade', '`outcome: dunno` wymaga `grade: Again`');
+  }
+  if (p.item_ids !== undefined && p.game !== 2) {
+    add('item_ids_game', '`item_ids` dotyczy wyłącznie Rozsypanki (gra 2)');
+  }
+  if (p.game === 2) {
+    if (p.item_id !== null || p.target_lemma !== null) {
+      add(
+        'scramble_subject',
+        'Rozsypanka: `item_id` i `target_lemma` muszą być null (podmiot = zdanie)',
+      );
+    }
+  } else {
+    if (p.target_lemma === null)
+      add('target_lemma_missing', '`target_lemma` jest wymagane poza grą 2');
+    else if (p.item_id !== null && !itemIdMatchesLemma(p.item_id, p.target_lemma)) {
+      add('item_lemma_mismatch', '`item_id` nie odpowiada `target_lemma`');
+    }
+  }
+  return out;
+}

@@ -138,7 +138,7 @@ describe('tabela mapowania wskazuje istniejące pola kontraktu', () => {
     for (const m of MOCKUP_FIELD_MAP) {
       if (!['same', 'renamed', 'changed'].includes(m.how)) continue;
       const pattern =
-        /^(book-manifest|chapter-package|collection-entry|event [a-z_]+) › ([A-Za-z_.[\]]+)/.exec(
+        /^(book-manifest|chapter-package|collection-entry|crossword-fallback|event [a-z_]+) › ([A-Za-z_.[\]]+)/.exec(
           m.contract,
         );
       if (!pattern) continue;

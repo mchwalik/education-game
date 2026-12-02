@@ -6,6 +6,7 @@ import type { TSchema } from './common.ts';
 import { JSON_SCHEMA_DIALECT, SCHEMA_ID_PREFIX } from './common.ts';
 import { BookManifest, ChapterPackage } from './book.ts';
 import { CollectionEntry } from './collection.ts';
+import { CrosswordFallback } from './crossword.ts';
 import { Event, EventEnvelope, PAYLOADS, type EventType } from './events.ts';
 import { BookJob } from './import-job.ts';
 import { AudioMeta } from './tts.ts';
@@ -42,6 +43,7 @@ export const SCHEMAS = {
   'event-envelope': EventEnvelope,
   ...payloadSchemas,
   'collection-entry': CollectionEntry,
+  'crossword-fallback': CrosswordFallback,
   'import-job': BookJob,
   'audio-meta': AudioMeta,
   'api.error': ApiError,

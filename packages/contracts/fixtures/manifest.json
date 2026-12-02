@@ -62,6 +62,13 @@
     { "schema": "collection-entry", "file": "valid/collection-entry.word.json" },
     { "schema": "collection-entry", "file": "valid/collection-entry.phrase.json" },
     { "schema": "collection-entry", "file": "valid/collection-entry.pair.json" },
+    { "schema": "crossword-fallback", "file": "valid/crossword-fallback.sample.json" },
+    { "schema": "event-payload.rating", "file": "valid/event-payload.rating.dunno.json" },
+    {
+      "schema": "event-payload.rating",
+      "file": "valid/event-payload.rating.outside-collection.json"
+    },
+    { "schema": "event-payload.rating", "file": "valid/event-payload.rating.scramble.json" },
     { "schema": "import-job", "file": "valid/import-job.running.json" },
     { "schema": "import-job", "file": "valid/import-job.done.json" },
     { "schema": "import-job", "file": "valid/import-job.error.json" },
@@ -413,7 +420,7 @@
       "id": "event.item-id-without-epoch",
       "schema": "event",
       "base": "valid/event.word_saved.json",
-      "patch": [{ "op": "replace", "path": "/payload/item_id", "value": "en:brook:noun" }],
+      "patch": [{ "op": "replace", "path": "/payload/item_id", "value": "en:brook" }],
       "schema_valid": false
     },
     {
@@ -423,6 +430,55 @@
       "patch": [
         { "op": "replace", "path": "/event_id", "value": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d" }
       ],
+      "schema_valid": false
+    },
+    {
+      "id": "event.ts-offset-not-utc",
+      "schema": "event",
+      "base": "valid/event.word_saved.json",
+      "patch": [{ "op": "replace", "path": "/ts", "value": "2026-12-02T10:00:01.000+02:00" }],
+      "schema_valid": false
+    },
+    {
+      "id": "event.ts-without-milliseconds",
+      "schema": "event",
+      "base": "valid/event.word_saved.json",
+      "patch": [{ "op": "replace", "path": "/ts", "value": "2026-12-02T08:00:01Z" }],
+      "schema_valid": false
+    },
+    {
+      "id": "event.item-id-with-pos-suffix",
+      "schema": "event",
+      "base": "valid/event.word_saved.json",
+      "patch": [{ "op": "replace", "path": "/payload/item_id", "value": "en:brook:noun#1" }],
+      "schema_valid": false
+    },
+    {
+      "id": "event.rating-without-outcome",
+      "schema": "event",
+      "base": "valid/event.rating.json",
+      "patch": [{ "op": "remove", "path": "/payload/outcome" }],
+      "schema_valid": false
+    },
+    {
+      "id": "event.rating-outcome-unknown",
+      "schema": "event",
+      "base": "valid/event.rating.json",
+      "patch": [{ "op": "replace", "path": "/payload/outcome", "value": "skipped" }],
+      "schema_valid": false
+    },
+    {
+      "id": "event.rating-without-target-lemma",
+      "schema": "event",
+      "base": "valid/event.rating.json",
+      "patch": [{ "op": "remove", "path": "/payload/target_lemma" }],
+      "schema_valid": false
+    },
+    {
+      "id": "event.rating-legacy-solved",
+      "schema": "event",
+      "base": "valid/event.rating.json",
+      "patch": [{ "op": "add", "path": "/payload/solved", "value": true }],
       "schema_valid": false
     },
     {
@@ -478,7 +534,7 @@
       "id": "event.payload-of-other-type",
       "schema": "event",
       "base": "valid/event.rating.json",
-      "patch": [{ "op": "replace", "path": "/payload", "value": { "item_id": "en:brook:noun#1" } }],
+      "patch": [{ "op": "replace", "path": "/payload", "value": { "item_id": "en:brook#1" } }],
       "schema_valid": false
     },
     {

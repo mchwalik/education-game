@@ -2,30 +2,62 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:education-game:schema:event-payload.rating:v1",
   "additionalProperties": false,
-  "description": "Ocena zadania. Zadania wielohasłowe (Krzyżówka, Pary) generują po jednym zdarzeniu na hasło ze wspólnym `task_id` i tą samą oceną.",
+  "description": "Ocena zadania (D2/D3). Podmiot = słówko z kolekcji, którego dotyczy zadanie: `item_id` (z epoką). Zadanie o słowie spoza kolekcji (gry 1–4 losują stałą pulę): `item_id: null` + `target_lemma` — zdarzenie jest tylko śladem i NIE wpływa na harmonogram FSRS. Rozsypanka (gra 2): `item_id: null`, `target_lemma: null`, `sentence_id` + `item_ids` (słówka z kolekcji w zdaniu; brak `item_ids` = bez wpływu na harmonogram). Krzyżówka i Pary: po jednym zdarzeniu na hasło ze wspólnym `task_id` i tą samą oceną. `outcome: dunno` („Nie wiem”) zawsze z `grade: Again`. `hint_used` / `translation_revealed`: czy w tym zadaniu użyto podpowiedzi / odsłonięto tłumaczenie. Spójność pól sprawdza `checkRatingPayload`.",
   "type": "object",
-  "required": ["item_id", "game", "grade", "solved", "task_id"],
+  "required": [
+    "game",
+    "item_id",
+    "target_lemma",
+    "outcome",
+    "grade",
+    "task_id",
+    "hint_used",
+    "translation_revealed"
+  ],
   "properties": {
-    "item_id": {
-      "pattern": "^en:[^:#\\s](?:[^:#]*[^:#\\s])?:(?:noun|verb|adj|adv|num|intj|pron|phrase|pv)#[1-9][0-9]*$",
-      "description": "Tożsamość karty: `<lemma_key>#<epoka>`, np. `en:brook:noun#1`.",
-      "type": "string"
-    },
     "game": { "minimum": 1, "maximum": 6, "type": "integer" },
+    "item_id": {
+      "anyOf": [
+        {
+          "pattern": "^en:(?:phrase:[^:#\\s](?:[^:#]*[^:#\\s])?|[^:#+\\s]+(?:\\+[^:#+\\s]+)*)#[1-9][0-9]*$",
+          "description": "Tożsamość karty: `<lemma_key>#<epoka>`, np. `en:brook#1`.",
+          "type": "string"
+        },
+        { "type": "null" }
+      ]
+    },
+    "target_lemma": { "anyOf": [{ "minLength": 1, "type": "string" }, { "type": "null" }] },
+    "outcome": {
+      "description": "correct = rozwiązane, wrong = błąd / niepoprawne, dunno = „Nie wiem” (gave up).",
+      "type": "string",
+      "enum": ["correct", "wrong", "dunno"]
+    },
     "grade": {
       "description": "Ocena zadania dla harmonogramu powtórek (FSRS): Good / Hard / Again.",
       "type": "string",
       "enum": ["Good", "Hard", "Again"]
-    },
-    "solved": {
-      "description": "Zadanie rozwiązane poprawnie (mockup: `finish(S, grade, solved)`).",
-      "type": "boolean"
     },
     "task_id": {
       "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
       "type": "string"
     },
     "hint_used": { "type": "boolean" },
-    "translation_revealed": { "type": "boolean" }
+    "translation_revealed": { "type": "boolean" },
+    "sentence_id": {
+      "pattern": "^g[1-9][0-9]*:c[0-9]{2,}:s[0-9]{4,}$",
+      "description": "Identyfikator zdania, np. `g45:c04:s0072`; nadawany raz, nigdy nie odtwarzany.",
+      "type": "string"
+    },
+    "item_ids": {
+      "minItems": 1,
+      "uniqueItems": true,
+      "description": "Tylko Rozsypanka (gra 2): słówka z kolekcji występujące w zdaniu — każde dostaje tę samą ocenę.",
+      "type": "array",
+      "items": {
+        "pattern": "^en:(?:phrase:[^:#\\s](?:[^:#]*[^:#\\s])?|[^:#+\\s]+(?:\\+[^:#+\\s]+)*)#[1-9][0-9]*$",
+        "description": "Tożsamość karty: `<lemma_key>#<epoka>`, np. `en:brook#1`.",
+        "type": "string"
+      }
+    }
   }
 }

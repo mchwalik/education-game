@@ -1,0 +1,10 @@
+{
+  "game": 1,
+  "item_id": null,
+  "target_lemma": "cottage",
+  "outcome": "wrong",
+  "grade": "Again",
+  "task_id": "0b3f4a52-6c1e-4f0a-9d63-7a1f2f9c0e13",
+  "hint_used": false,
+  "translation_revealed": true
+}

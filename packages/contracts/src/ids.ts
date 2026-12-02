@@ -3,7 +3,9 @@
  *
  *  book_id     = `gutenberg:45`
  *  sentence_id = `g45:c04:s0072`   (lektura + rozdział + numer zdania W ROZDZIALE; 1-based)
- *  lemma_key   = `en:<lemat>:<pos>`          pos ∈ noun|verb|adj|adv|num|intj|pron|phrase|pv
+ *  lemma_key   = `en:<lemat>`                słowo (D1: sam lemat, BEZ części mowy)
+ *                `en:phrase:<klucz frazy>`   fraza
+ *                `en:<czasownik>+<cząstka>`  czasownik frazowy (np. `en:grow+up`)
  *  item_id     = `<lemma_key>#<epoka>`       epoka ≥ 1
  */
 import {
@@ -16,7 +18,6 @@ import {
 } from './common.ts';
 
 export type LemmaPosValue = (typeof LEMMA_POS_VALUES)[number];
-export type KeyPosValue = LemmaPosValue | 'phrase' | 'pv';
 export type EntryKind = 'word' | 'phrase' | 'pair';
 
 const BOOK_ID_RE = new RegExp(BOOK_ID_PATTERN);
@@ -73,19 +74,23 @@ export function normalizeLemma(lemma: string): string {
   return lemma.normalize('NFC').toLowerCase().replace(/[‘’ʼ]/g, "'").replace(/\s+/g, ' ').trim();
 }
 
-export function lemmaKey(lemma: string, pos: KeyPosValue): string {
+/**
+ * Klucz hasła zależny od rodzaju wpisu (D1): słowo → `en:<lemat>`, fraza → `en:phrase:<klucz>`,
+ * czasownik frazowy → `en:<czasownik>+<cząstka>` (lemat „grow up” → `en:grow+up`).
+ * Lemat jest normalizowany (`normalizeLemma`). Rzuca `RangeError`, gdy wynik nie jest poprawnym kluczem
+ * (np. słowo ze spacją — to powinna być fraza; para z jednego wyrazu).
+ */
+export function lemmaKey(kind: EntryKind, lemma: string): string {
   const l = normalizeLemma(lemma);
-  const key = `en:${l}:${pos}`;
+  let key: string;
+  if (kind === 'phrase') key = `en:phrase:${l}`;
+  else if (kind === 'pair') {
+    const parts = l.split(' ');
+    if (parts.length < 2) throw new RangeError('czasownik frazowy wymaga czasownika i cząstki');
+    key = `en:${parts.join('+')}`;
+  } else key = `en:${l}`;
   if (!isLemmaKey(key)) throw new RangeError(`niepoprawny klucz hasła: ${JSON.stringify(key)}`);
   return key;
-}
-
-/** Klucz zależny od rodzaju wpisu: słowo → pos słowa, fraza → `phrase`, para → `pv`. */
-export function lemmaKeyFor(kind: EntryKind, lemma: string, pos?: LemmaPosValue): string {
-  if (kind === 'phrase') return lemmaKey(lemma, 'phrase');
-  if (kind === 'pair') return lemmaKey(lemma, 'pv');
-  if (!pos) throw new TypeError('słowo wymaga `pos`');
-  return lemmaKey(lemma, pos);
 }
 
 export function itemId(key: string, epoch: number): string {
@@ -96,22 +101,34 @@ export function itemId(key: string, epoch: number): string {
 
 export interface ParsedItemId {
   lemmaKey: string;
+  /** Lemat w postaci znormalizowanej (para: czasownik i cząstka rozdzielone spacją). */
   lemma: string;
-  pos: KeyPosValue;
   epoch: number;
   kind: EntryKind;
+}
+
+export function parseLemmaKey(key: string): Omit<ParsedItemId, 'epoch'> | null {
+  if (!isLemmaKey(key)) return null;
+  const body = key.slice('en:'.length);
+  if (body.startsWith('phrase:')) {
+    return { lemmaKey: key, lemma: body.slice('phrase:'.length), kind: 'phrase' };
+  }
+  if (body.includes('+')) return { lemmaKey: key, lemma: body.split('+').join(' '), kind: 'pair' };
+  return { lemmaKey: key, lemma: body, kind: 'word' };
 }
 
 export function parseItemId(id: string): ParsedItemId | null {
   if (!isItemId(id)) return null;
   const hash = id.lastIndexOf('#');
-  const key = id.slice(0, hash);
-  const epoch = Number(id.slice(hash + 1));
-  const m = /^en:(.+):([a-z]+)$/.exec(key);
-  if (!m) return null;
-  const pos = m[2] as KeyPosValue;
-  const kind: EntryKind = pos === 'phrase' ? 'phrase' : pos === 'pv' ? 'pair' : 'word';
-  return { lemmaKey: key, lemma: m[1] as string, pos, epoch, kind };
+  const parsed = parseLemmaKey(id.slice(0, hash));
+  if (!parsed) return null;
+  return { ...parsed, epoch: Number(id.slice(hash + 1)) };
+}
+
+/** Czy `item_id` odpowiada podanemu lematowi (do kontroli spójności `rating.target_lemma` ↔ `item_id`). */
+export function itemIdMatchesLemma(id: string, lemma: string): boolean {
+  const p = parseItemId(id);
+  return p !== null && p.lemma === normalizeLemma(lemma);
 }
 
 /**

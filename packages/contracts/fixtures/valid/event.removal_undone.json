@@ -4,8 +4,5 @@
   "device_id": "dev-phone-01",
   "type": "removal_undone",
   "book_id": "gutenberg:45",
-  "payload": {
-    "item_id": "en:brook:noun#1",
-    "removed_event_id": "01a235c4-8bb8-73d4-a5f6-0718293a4b5c"
-  }
+  "payload": { "item_id": "en:brook#1", "removed_event_id": "01a235c4-8bb8-73d4-a5f6-0718293a4b5c" }
 }

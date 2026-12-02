@@ -4,5 +4,5 @@
   "device_id": "dev-phone-01",
   "type": "word_removed",
   "book_id": "gutenberg:45",
-  "payload": { "item_id": "en:brook:noun#1" }
+  "payload": { "item_id": "en:brook#1" }
 }

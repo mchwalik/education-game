@@ -11,7 +11,7 @@
  * `render` zwraca HTML jako tekst (tak jak w mockupie); wartości wstawiane do HTML muszą być escapowane.
  */
 import type { GradeValue, GameNumberValue } from './common.ts';
-import type { LemmaPosValue } from './ids.ts';
+import type { EntryKind } from './ids.ts';
 
 /** Nazwy gier w kolejności zakładek 1..6 (mockup: Luka, Rozsypanka, Definicja, Podstawienie, Krzyżówka, Pary). */
 export const GAME_KEYS = [
@@ -136,7 +136,8 @@ export interface EmptyTask {
 /** Wskazanie hasła, które ocenia zadanie (do zdarzeń `rating`). */
 export interface SubjectRef {
   readonly lemma: string;
-  readonly pos: LemmaPosValue | 'phrase' | 'pv';
+  /** Rodzaj wpisu → `lemmaKey(kind, lemma)` (D1: tożsamość = sam lemat, bez części mowy). */
+  readonly kind: EntryKind;
 }
 
 /** Silnik zadań udostępniany grze (w mockupie: globalne `finish`, `ev`, `render`, `newTask`). */

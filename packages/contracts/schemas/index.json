@@ -84,6 +84,11 @@
       "$id": "urn:education-game:schema:collection-entry:v1"
     },
     {
+      "name": "crossword-fallback",
+      "file": "crossword-fallback.schema.json",
+      "$id": "urn:education-game:schema:crossword-fallback:v1"
+    },
+    {
       "name": "import-job",
       "file": "import-job.schema.json",
       "$id": "urn:education-game:schema:import-job:v1"

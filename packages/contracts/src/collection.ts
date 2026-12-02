@@ -56,9 +56,11 @@ export const CollectionEntry = obj(
     contexts: Type.Array(EntryContext),
     accepted_answers: Type.Array(NonEmptyString, {
       description:
-        'Uznane odpowiedzi użytkownika (mockup: `acc`). UWAGA: uznawanie odpowiedzi usunięto z gier (uwagi #36, #39, #40), ' +
-        'ale zamrożony kolekcja.html nadal pokazuje „Twoje uznane odpowiedzi” i filtruje po `acc` — dlatego pole zostaje; ' +
-        'żadne zdarzenie go nie zasila, więc zawsze `[]`. Do decyzji koordynatora (zmiana mockupu), nie kontraktów.',
+        'Uznane odpowiedzi użytkownika (mockup: `acc`). Zamrożony kolekcja.html je WYŚWIETLA: sekcja ' +
+        '„Twoje uznane odpowiedzi” z przyciskiem „Usuń”, a `acc` wchodzi też do tekstu wyszukiwarki. ' +
+        'Uznawanie odpowiedzi usunięto jednak z gier (uwagi #36, #39, #40), więc żadne zdarzenie nie zasila pola — ' +
+        'zawsze `[]`. Zostaje w kontrakcie wyłącznie dla zgodności z kolekcja.html; usunięcie to decyzja koordynatora ' +
+        '(zmiana mockupu), nie kontraktów.',
     }),
   },
   { title: 'CollectionEntry' },

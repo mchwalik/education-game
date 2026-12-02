@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:education-game:schema:crossword-fallback:v1",
+  "additionalProperties": false,
+  "title": "CrosswordFallback",
+  "description": "Stała pula zapasowa Krzyżówki, gdy kolekcja ma < 5 słów 3–7 liter (D4). Przeniesiona dosłownie z `DATA.cw`.",
+  "type": "object",
+  "required": ["schema_version", "source", "tasks"],
+  "properties": {
+    "schema_version": { "const": "1.0", "type": "string" },
+    "source": {
+      "description": "Skąd przeniesiono (mockup: utrwalanie.html, `DATA.cw`).",
+      "type": "string"
+    },
+    "tasks": {
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["rows", "cols", "e", "dis"],
+        "properties": {
+          "rows": { "minimum": 1, "type": "integer" },
+          "cols": { "minimum": 1, "type": "integer" },
+          "e": {
+            "minItems": 2,
+            "type": "array",
+            "items": {
+              "additionalProperties": false,
+              "type": "object",
+              "required": ["n", "d", "r", "c", "en", "pl", "ctx", "ch"],
+              "properties": {
+                "n": {
+                  "minimum": 1,
+                  "description": "Numer hasła w kratce startowej.",
+                  "type": "integer"
+                },
+                "d": {
+                  "description": "A = poziomo, D = pionowo.",
+                  "type": "string",
+                  "enum": ["A", "D"]
+                },
+                "r": {
+                  "minimum": 0,
+                  "description": "Wiersz pierwszej litery (od 0).",
+                  "type": "integer"
+                },
+                "c": {
+                  "minimum": 0,
+                  "description": "Kolumna pierwszej litery (od 0).",
+                  "type": "integer"
+                },
+                "en": {
+                  "pattern": "^[a-z]+$",
+                  "description": "Angielskie słowo (małe litery).",
+                  "type": "string"
+                },
+                "pl": { "minLength": 1, "type": "string" },
+                "ctx": {
+                  "minLength": 1,
+                  "description": "Zdanie kontekstowe z lektury.",
+                  "type": "string"
+                },
+                "ch": {
+                  "minimum": 1,
+                  "description": "Numer rozdziału źródłowego (mockup: `ch`).",
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "dis": {
+            "description": "Słowa-zmyłki w banku obok haseł.",
+            "type": "array",
+            "items": { "pattern": "^[a-z]+$", "type": "string" }
+          },
+          "x": {
+            "minimum": 0,
+            "description": "Pole `x` z mockupu przeniesione dosłownie; mockup go nie odczytuje (znaczenie nieustalone).",
+            "type": "integer"
+          }
+        }
+      }
+    }
+  }
+}

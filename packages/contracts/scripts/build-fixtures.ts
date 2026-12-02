@@ -14,6 +14,8 @@ import {
   buildMiscFixtures,
 } from './fixtures-data.ts';
 import type { PatchOp } from './patch.ts';
+import { loadGames } from './mockup.ts';
+import { CROSSWORD_FALLBACK_VERSION } from '../src/crossword.ts';
 
 const check = process.argv.includes('--check');
 const dir = join(PKG_DIR, 'fixtures');
@@ -243,12 +245,21 @@ lax(
 
 // ---- zdarzenia ----
 bad('event.unknown-type', 'event', EV('word_saved'), [r('/type', 'word_deleted')]);
-bad('event.item-id-without-epoch', 'event', EV('word_saved'), [
-  r('/payload/item_id', 'en:brook:noun'),
-]);
+bad('event.item-id-without-epoch', 'event', EV('word_saved'), [r('/payload/item_id', 'en:brook')]);
 bad('event.event-id-is-uuid-v4', 'event', EV('word_saved'), [
   r('/event_id', 'a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d'),
 ]);
+bad('event.ts-offset-not-utc', 'event', EV('word_saved'), [
+  r('/ts', '2026-12-02T10:00:01.000+02:00'),
+]);
+bad('event.ts-without-milliseconds', 'event', EV('word_saved'), [r('/ts', '2026-12-02T08:00:01Z')]);
+bad('event.item-id-with-pos-suffix', 'event', EV('word_saved'), [
+  r('/payload/item_id', 'en:brook:noun#1'),
+]);
+bad('event.rating-without-outcome', 'event', EV('rating'), [rm('/payload/outcome')]);
+bad('event.rating-outcome-unknown', 'event', EV('rating'), [r('/payload/outcome', 'skipped')]);
+bad('event.rating-without-target-lemma', 'event', EV('rating'), [rm('/payload/target_lemma')]);
+bad('event.rating-legacy-solved', 'event', EV('rating'), [ad('/payload/solved', true)]);
 bad('event.ts-without-zone', 'event', EV('word_saved'), [r('/ts', '2026-12-02T08:00:01')]);
 bad('event.unknown-payload-field', 'event', EV('word_saved'), [ad('/payload/extra', 1)]);
 bad('event.source-mockup-value', 'event', EV('word_saved'), [r('/payload/source', 'czytanie')]);
@@ -257,7 +268,7 @@ bad('event.rating-grade-easy', 'event', EV('rating'), [r('/payload/grade', 'Easy
 bad('event.rating-game-7', 'event', EV('rating'), [r('/payload/game', 7)]);
 bad('event.rating-without-task-id', 'event', EV('rating'), [rm('/payload/task_id')]);
 bad('event.payload-of-other-type', 'event', EV('rating'), [
-  r('/payload', { item_id: 'en:brook:noun#1' }),
+  r('/payload', { item_id: 'en:brook#1' }),
 ]);
 bad(
   'event-payload.word-saved-without-gloss',
@@ -416,6 +427,16 @@ bad(
 );
 
 const outputs: Output[] = [];
+// D4: pula zapasowa Krzyżówki przeniesiona dosłownie z mockupu (DATA.cw) — plik danych w kontraktach.
+const crosswordPath = join(PKG_DIR, 'data', 'crossword-fallback.json');
+outputs.push({
+  path: crosswordPath,
+  content: await formatJson(crosswordPath, {
+    schema_version: CROSSWORD_FALLBACK_VERSION,
+    source: 'docs/mockup/utrwalanie.html, DATA.cw (przeniesione dosłownie)',
+    tasks: loadGames().DATA.cw,
+  }),
+});
 for (const f of files) {
   const path = join(dir, f.rel);
   outputs.push({ path, content: await formatJson(path, f.data) });

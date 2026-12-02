@@ -6,7 +6,7 @@ import {
   isSentenceId,
   itemId,
   lemmaKey,
-  lemmaKeyFor,
+  itemIdMatchesLemma,
   makeSentenceId,
   normalizeLemma,
   parseItemId,
@@ -37,41 +37,62 @@ describe('sentence_id', () => {
   });
 });
 
-describe('lemma_key i item_id', () => {
-  it('przykłady z BRIEF', () => {
-    expect(lemmaKey('Brook', 'noun')).toBe('en:brook:noun');
-    expect(itemId('en:brook:noun', 1)).toBe('en:brook:noun#1');
+describe('lemma_key i item_id (D1: sam lemat, bez części mowy)', () => {
+  it('słowo: en:<lemat>, epoka w item_id', () => {
+    expect(lemmaKey('word', 'Brook')).toBe('en:brook');
+    expect(itemId('en:brook', 1)).toBe('en:brook#1');
   });
-  it('fraza i para mają własne „pos”', () => {
-    expect(lemmaKeyFor('phrase', 'Keep a sharp eye on')).toBe('en:keep a sharp eye on:phrase');
-    expect(lemmaKeyFor('pair', 'grow  up')).toBe('en:grow up:pv');
-    expect(() => lemmaKeyFor('word', 'brook')).toThrow();
+  it('to samo słowo z czytania i z gry daje ten sam klucz (brak pos w kluczu)', () => {
+    expect(lemmaKey('word', 'light')).toBe(lemmaKey('word', ' Light '));
+  });
+  it('fraza: en:phrase:<klucz>; czasownik frazowy: en:<czasownik>+<cząstka>', () => {
+    expect(lemmaKey('phrase', 'Keep a sharp eye on')).toBe('en:phrase:keep a sharp eye on');
+    expect(lemmaKey('pair', 'grow  up')).toBe('en:grow+up');
+    expect(lemmaKey('pair', 'put up with')).toBe('en:put+up+with');
+    expect(() => lemmaKey('word', 'grow up')).toThrow();
+    expect(() => lemmaKey('pair', 'grow')).toThrow();
+  });
+  it('słowo „phrase” nie myli się z prefiksem frazy', () => {
+    expect(lemmaKey('word', 'phrase')).toBe('en:phrase');
+    expect(parseItemId('en:phrase#1')?.kind).toBe('word');
+    expect(parseItemId('en:phrase:by dint of#1')?.kind).toBe('phrase');
   });
   it('normalizuje apostrofy typograficzne i białe znaki', () => {
     expect(normalizeLemma('  Ladies’  Eardrops ')).toBe("ladies' eardrops");
   });
   it('parseItemId rozbija i rozpoznaje rodzaj', () => {
-    expect(parseItemId('en:grow up:pv#2')).toEqual({
-      lemmaKey: 'en:grow up:pv',
+    expect(parseItemId('en:grow+up#2')).toEqual({
+      lemmaKey: 'en:grow+up',
       lemma: 'grow up',
-      pos: 'pv',
       epoch: 2,
       kind: 'pair',
     });
-    expect(parseItemId('en:brook:noun#1')?.kind).toBe('word');
-    expect(parseItemId('en:keep a sharp eye on:phrase#1')?.kind).toBe('phrase');
+    expect(parseItemId('en:brook#1')?.kind).toBe('word');
+    expect(parseItemId('en:phrase:keep a sharp eye on#1')).toMatchObject({
+      kind: 'phrase',
+      lemma: 'keep a sharp eye on',
+    });
   });
-  it('odrzuca epokę 0, brak epoki, dwukropek w lemacie i nieznane pos', () => {
+  it('itemIdMatchesLemma porównuje lemat znormalizowany', () => {
+    expect(itemIdMatchesLemma('en:brook#1', 'Brook')).toBe(true);
+    expect(itemIdMatchesLemma('en:grow+up#1', 'grow up')).toBe(true);
+    expect(itemIdMatchesLemma('en:brook#1', 'creek')).toBe(false);
+  });
+  it('odrzuca epokę 0, brak epoki, stary format z pos, dwukropek w lemacie', () => {
     for (const bad of [
-      'en:brook:noun#0',
-      'en:brook:noun',
-      'en:a:b:noun#1',
-      'en:brook:noun phrase#1',
-      'pl:brook:noun#1',
+      'en:brook#0',
+      'en:brook',
+      'en:brook:noun#1',
+      'en:a:b#1',
+      'en:grow up#1',
+      'en:+up#1',
+      'pl:brook#1',
     ]) {
       expect(isItemId(bad), bad).toBe(false);
     }
-    expect(isLemmaKey('en:brook:noun#1')).toBe(false);
+    expect(isLemmaKey('en:brook#1')).toBe(false);
+    expect(isLemmaKey('en:brook:noun')).toBe(false);
+    expect(isLemmaKey('en:brook')).toBe(true);
   });
 });
 

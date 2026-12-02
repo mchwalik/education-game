@@ -20,13 +20,13 @@
   ],
   "properties": {
     "item_id": {
-      "pattern": "^en:[^:#\\s](?:[^:#]*[^:#\\s])?:(?:noun|verb|adj|adv|num|intj|pron|phrase|pv)#[1-9][0-9]*$",
-      "description": "Tożsamość karty: `<lemma_key>#<epoka>`, np. `en:brook:noun#1`.",
+      "pattern": "^en:(?:phrase:[^:#\\s](?:[^:#]*[^:#\\s])?|[^:#+\\s]+(?:\\+[^:#+\\s]+)*)#[1-9][0-9]*$",
+      "description": "Tożsamość karty: `<lemma_key>#<epoka>`, np. `en:brook#1`.",
       "type": "string"
     },
     "lemma_key": {
-      "pattern": "^en:[^:#\\s](?:[^:#]*[^:#\\s])?:(?:noun|verb|adj|adv|num|intj|pron|phrase|pv)$",
-      "description": "Klucz hasła bez epoki: `en:<lemat>:<pos>`.",
+      "pattern": "^en:(?:phrase:[^:#\\s](?:[^:#]*[^:#\\s])?|[^:#+\\s]+(?:\\+[^:#+\\s]+)*)$",
+      "description": "Klucz hasła bez epoki i bez części mowy: `en:<lemat>`, fraza `en:phrase:<klucz>`, czasownik frazowy `en:<czasownik>+<cząstka>`.",
       "type": "string"
     },
     "epoch": { "minimum": 1, "type": "integer" },
@@ -89,7 +89,7 @@
       }
     },
     "accepted_answers": {
-      "description": "Uznane odpowiedzi użytkownika (mockup: `acc`). UWAGA: uznawanie odpowiedzi usunięto z gier (uwagi #36, #39, #40), ale zamrożony kolekcja.html nadal pokazuje „Twoje uznane odpowiedzi” i filtruje po `acc` — dlatego pole zostaje; żadne zdarzenie go nie zasila, więc zawsze `[]`. Do decyzji koordynatora (zmiana mockupu), nie kontraktów.",
+      "description": "Uznane odpowiedzi użytkownika (mockup: `acc`). Zamrożony kolekcja.html je WYŚWIETLA: sekcja „Twoje uznane odpowiedzi” z przyciskiem „Usuń”, a `acc` wchodzi też do tekstu wyszukiwarki. Uznawanie odpowiedzi usunięto jednak z gier (uwagi #36, #39, #40), więc żadne zdarzenie nie zasila pola — zawsze `[]`. Zostaje w kontrakcie wyłącznie dla zgodności z kolekcja.html; usunięcie to decyzja koordynatora (zmiana mockupu), nie kontraktów.",
       "type": "array",
       "items": { "minLength": 1, "type": "string" }
     }

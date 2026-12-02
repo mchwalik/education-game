@@ -4,6 +4,7 @@ export * from './ids.ts';
 export * from './text.ts';
 export * from './book.ts';
 export * from './game-materials.ts';
+export * from './crossword.ts';
 export * from './events.ts';
 export * from './collection.ts';
 export * from './import-job.ts';

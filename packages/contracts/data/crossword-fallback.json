@@ -1,0 +1,470 @@
+{
+  "schema_version": "1.0",
+  "source": "docs/mockup/utrwalanie.html, DATA.cw (przeniesione dosłownie)",
+  "tasks": [
+    {
+      "rows": 5,
+      "cols": 3,
+      "e": [
+        {
+          "n": 3,
+          "d": "A",
+          "r": 1,
+          "c": 0,
+          "en": "tea",
+          "pl": "herbata",
+          "ctx": "If you'll get me a cup of tea I'll be thankful.",
+          "ch": 38
+        },
+        {
+          "n": 4,
+          "d": "A",
+          "r": 4,
+          "c": 0,
+          "en": "cry",
+          "pl": "płakać",
+          "ctx": "\"Nonsense,\" said Marilla, vexed at herself for having made the child cry.",
+          "ch": 12
+        },
+        {
+          "n": 1,
+          "d": "D",
+          "r": 0,
+          "c": 0,
+          "en": "attic",
+          "pl": "strych",
+          "ctx": "\"I feel just like studying with might and main,\" she declared as she brought her books down from the attic.",
+          "ch": 31
+        },
+        {
+          "n": 2,
+          "d": "D",
+          "r": 0,
+          "c": 2,
+          "en": "happy",
+          "pl": "szczęśliwy",
+          "ctx": "I can't feel exactly perfectly happy because--well, what color would you call this?\"",
+          "ch": 2
+        }
+      ],
+      "dis": ["tired", "braid"],
+      "x": 4
+    },
+    {
+      "rows": 7,
+      "cols": 6,
+      "e": [
+        {
+          "n": 2,
+          "d": "A",
+          "r": 1,
+          "c": 0,
+          "en": "dress",
+          "pl": "sukienka",
+          "ctx": "But I do hope that some day I shall have a white dress.",
+          "ch": 2
+        },
+        {
+          "n": 4,
+          "d": "A",
+          "r": 3,
+          "c": 1,
+          "en": "plum",
+          "pl": "śliwka",
+          "ctx": "Here and there a wild plum leaned out from the bank like a white-clad girl tip-toeing to her own reflection.",
+          "ch": 2
+        },
+        {
+          "n": 5,
+          "d": "A",
+          "r": 5,
+          "c": 1,
+          "en": "cruel",
+          "pl": "okrutny",
+          "ctx": "\"Oh, Marilla, how can you be so cruel?\" sobbed Anne.",
+          "ch": 20
+        },
+        {
+          "n": 1,
+          "d": "D",
+          "r": 0,
+          "c": 2,
+          "en": "cellar",
+          "pl": "piwnica",
+          "ctx": "And then shall I run down the cellar and get some russets, Matthew?",
+          "ch": 18
+        },
+        {
+          "n": 3,
+          "d": "D",
+          "r": 1,
+          "c": 4,
+          "en": "summer",
+          "pl": "lato",
+          "ctx": "I really think the woods are just as lovely in winter as in summer.",
+          "ch": 26
+        }
+      ],
+      "dis": ["river", "clever"],
+      "x": 6
+    },
+    {
+      "rows": 8,
+      "cols": 7,
+      "e": [
+        {
+          "n": 2,
+          "d": "A",
+          "r": 1,
+          "c": 0,
+          "en": "forget",
+          "pl": "zapominać",
+          "ctx": "And I said it over and over so that I wouldn't forget it.",
+          "ch": 14
+        },
+        {
+          "n": 4,
+          "d": "A",
+          "r": 4,
+          "c": 1,
+          "en": "church",
+          "pl": "kościół",
+          "ctx": "To the west a dark church spire rose up against a marigold sky.",
+          "ch": 2
+        },
+        {
+          "n": 5,
+          "d": "A",
+          "r": 6,
+          "c": 1,
+          "en": "prayer",
+          "pl": "modlitwa",
+          "ctx": "Now, sit down in the corner and learn that prayer off by heart.\"",
+          "ch": 8
+        },
+        {
+          "n": 1,
+          "d": "D",
+          "r": 0,
+          "c": 2,
+          "en": "brother",
+          "pl": "brat",
+          "ctx": "He'd always been such a good, kind brother to me--but God knows best.\"",
+          "ch": 37
+        },
+        {
+          "n": 3,
+          "d": "D",
+          "r": 1,
+          "c": 5,
+          "en": "teacher",
+          "pl": "nauczyciel",
+          "ctx": "I don't think a teacher should take such a mean advantage, do you?",
+          "ch": 18
+        }
+      ],
+      "dis": ["brooch", "golden"],
+      "x": 6
+    },
+    {
+      "rows": 8,
+      "cols": 6,
+      "e": [
+        {
+          "n": 2,
+          "d": "A",
+          "r": 2,
+          "c": 1,
+          "en": "sugar",
+          "pl": "cukier",
+          "ctx": "It's not good sugar, either--it's coarse and dark--William Blair doesn't usually keep sugar like that.\"",
+          "ch": 25
+        },
+        {
+          "n": 3,
+          "d": "A",
+          "r": 4,
+          "c": 0,
+          "en": "wreath",
+          "pl": "wieniec",
+          "ctx": "Diana, turning pale with pity, plucked the wreath from Anne's hair and squeezed her hand.",
+          "ch": 15
+        },
+        {
+          "n": 5,
+          "d": "A",
+          "r": 7,
+          "c": 0,
+          "en": "kettle",
+          "pl": "czajnik",
+          "ctx": "Flora Jane, go out and put the kettle on.",
+          "ch": 6
+        },
+        {
+          "n": 1,
+          "d": "D",
+          "r": 0,
+          "c": 5,
+          "en": "birch",
+          "pl": "brzoza",
+          "ctx": "Diana and I are going to build a playhouse in Mr. William Bell's birch grove tomorrow.",
+          "ch": 12
+        },
+        {
+          "n": 2,
+          "d": "D",
+          "r": 2,
+          "c": 1,
+          "en": "spruce",
+          "pl": "świerk",
+          "ctx": "\"The spruce wood over the brook,\" said Anne in a whisper.",
+          "ch": 20
+        },
+        {
+          "n": 4,
+          "d": "D",
+          "r": 4,
+          "c": 3,
+          "en": "aunt",
+          "pl": "ciotka",
+          "ctx": "\"I've never had an aunt or any relation at all--not even a grandmother.",
+          "ch": 8
+        }
+      ],
+      "dis": ["goose", "sister"],
+      "x": 7
+    },
+    {
+      "rows": 4,
+      "cols": 6,
+      "e": [
+        {
+          "n": 1,
+          "d": "A",
+          "r": 0,
+          "c": 2,
+          "en": "lily",
+          "pl": "lilia",
+          "ctx": "A white lily was not obtainable just then, but the effect of a tall blue iris placed in one of Anne's folded hands was all that could be desired.",
+          "ch": 28
+        },
+        {
+          "n": 3,
+          "d": "A",
+          "r": 1,
+          "c": 0,
+          "en": "sea",
+          "pl": "morze",
+          "ctx": "\"Isn't the sea wonderful?\" said Anne, rousing from a long, wide-eyed silence.",
+          "ch": 5
+        },
+        {
+          "n": 4,
+          "d": "A",
+          "r": 3,
+          "c": 2,
+          "en": "poor",
+          "pl": "biedny",
+          "ctx": "Well, I'm sorry for that poor young one and no mistake.",
+          "ch": 1
+        },
+        {
+          "n": 1,
+          "d": "D",
+          "r": 0,
+          "c": 2,
+          "en": "lamp",
+          "pl": "lampa",
+          "ctx": "\"Well, I guess I'll light the lamp and get to work,\" said Marilla.",
+          "ch": 30
+        },
+        {
+          "n": 2,
+          "d": "D",
+          "r": 0,
+          "c": 5,
+          "en": "year",
+          "pl": "rok",
+          "ctx": "\"Are you going to be back next year, Miss Stacy?\" asked Josie Pye.",
+          "ch": 30
+        }
+      ],
+      "dis": ["boat", "moon"],
+      "x": 5
+    },
+    {
+      "rows": 6,
+      "cols": 8,
+      "e": [
+        {
+          "n": 3,
+          "d": "A",
+          "r": 1,
+          "c": 1,
+          "en": "leaf",
+          "pl": "liść",
+          "ctx": "A huge cherry-tree grew outside, so close that its boughs tapped against the house, and it was so thick-set with blossoms that hardly a leaf was to be seen.",
+          "ch": 4
+        },
+        {
+          "n": 5,
+          "d": "A",
+          "r": 3,
+          "c": 0,
+          "en": "doctor",
+          "pl": "lekarz",
+          "ctx": "You must just imagine my relief, doctor, because I can't express it in words.",
+          "ch": 18
+        },
+        {
+          "n": 6,
+          "d": "A",
+          "r": 5,
+          "c": 2,
+          "en": "letter",
+          "pl": "list",
+          "ctx": "Mrs. Allan left the letter for me at the post office.",
+          "ch": 22
+        },
+        {
+          "n": 1,
+          "d": "D",
+          "r": 0,
+          "c": 2,
+          "en": "pencil",
+          "pl": "ołówek",
+          "ctx": "Anne drew a long breath of happiness as she sharpened her pencil and arranged her picture cards in her desk.",
+          "ch": 24
+        },
+        {
+          "n": 2,
+          "d": "D",
+          "r": 0,
+          "c": 7,
+          "en": "winter",
+          "pl": "zima",
+          "ctx": "Anne came dancing home in the purple winter twilight across the snowy places.",
+          "ch": 18
+        },
+        {
+          "n": 4,
+          "d": "D",
+          "r": 1,
+          "c": 4,
+          "en": "frost",
+          "pl": "mróz",
+          "ctx": "A bright fire was glowing in the old-fashioned Waterloo stove and blue-white frost crystals were shining on the windowpanes.",
+          "ch": 18
+        }
+      ],
+      "dis": ["cherry", "sermon"],
+      "x": 7
+    },
+    {
+      "rows": 5,
+      "cols": 4,
+      "e": [
+        {
+          "n": 2,
+          "d": "A",
+          "r": 1,
+          "c": 0,
+          "en": "warm",
+          "pl": "ciepły",
+          "ctx": "It was pleasantly warm and dimly lighted by the embers of a fire in the grate.",
+          "ch": 19
+        },
+        {
+          "n": 3,
+          "d": "A",
+          "r": 4,
+          "c": 0,
+          "en": "knee",
+          "pl": "kolano",
+          "ctx": "Anne knelt at Marilla's knee and looked up gravely.",
+          "ch": 7
+        },
+        {
+          "n": 1,
+          "d": "D",
+          "r": 0,
+          "c": 2,
+          "en": "prize",
+          "pl": "nagroda",
+          "ctx": "Josie Pye took first prize for knitted lace.",
+          "ch": 29
+        },
+        {
+          "n": 2,
+          "d": "D",
+          "r": 1,
+          "c": 0,
+          "en": "week",
+          "pl": "tydzień",
+          "ctx": "A week after the tea at the manse Diana Barry gave a party.",
+          "ch": 23
+        }
+      ],
+      "dis": ["gold", "cheek"],
+      "x": 4
+    },
+    {
+      "rows": 7,
+      "cols": 7,
+      "e": [
+        {
+          "n": 2,
+          "d": "A",
+          "r": 1,
+          "c": 0,
+          "en": "sleeves",
+          "pl": "rękawy",
+          "ctx": "Anne felt that life was really not worth living without puffed sleeves.",
+          "ch": 11
+        },
+        {
+          "n": 4,
+          "d": "A",
+          "r": 4,
+          "c": 1,
+          "en": "hill",
+          "pl": "wzgórze",
+          "ctx": "When they had driven up the further hill and around a corner Matthew said:",
+          "ch": 2
+        },
+        {
+          "n": 5,
+          "d": "A",
+          "r": 6,
+          "c": 0,
+          "en": "night",
+          "pl": "noc",
+          "ctx": "Anne always remembered the silvery, peaceful beauty and fragrant calm of that night.",
+          "ch": 36
+        },
+        {
+          "n": 1,
+          "d": "D",
+          "r": 0,
+          "c": 2,
+          "en": "wedding",
+          "pl": "ślub",
+          "ctx": "It's so much more romantic to end a story up with a funeral than a wedding.",
+          "ch": 26
+        },
+        {
+          "n": 3,
+          "d": "D",
+          "r": 1,
+          "c": 4,
+          "en": "violet",
+          "pl": "fioletowy",
+          "ctx": "I can imagine that I have a beautiful rose-leaf complexion and lovely starry violet eyes.",
+          "ch": 2
+        }
+      ],
+      "dis": ["concert", "book"],
+      "x": 6
+    }
+  ]
+}

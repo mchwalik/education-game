@@ -4,5 +4,5 @@
   "device_id": "dev-phone-01",
   "type": "hint_used",
   "book_id": "gutenberg:45",
-  "payload": { "game": 1, "item_id": "en:brook:noun#1", "hint": "gloss_pl" }
+  "payload": { "game": 1, "item_id": "en:brook#1", "hint": "gloss_pl" }
 }
