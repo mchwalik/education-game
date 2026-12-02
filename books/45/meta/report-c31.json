@@ -1,0 +1,107 @@
+{
+  "pipeline_version": "0.1.0",
+  "book_id": "gutenberg:45",
+  "job_id": null,
+  "mock": false,
+  "chapters_requested": [
+    31
+  ],
+  "chapters_total": 38,
+  "chapters_processed": [
+    31
+  ],
+  "chapters_skipped_ready": [],
+  "chapters_ready": [
+    31
+  ],
+  "counts": {
+    "sentences": 142,
+    "paragraphs_processed": 32,
+    "phrases": 59,
+    "games": {
+      "gap": 8,
+      "scramble": 27,
+      "definition": 8,
+      "substitution": 8
+    }
+  },
+  "chapter_bytes": {
+    "count": 1,
+    "min": 427952,
+    "median": 427952,
+    "max": 427952,
+    "total": 427952,
+    "manifest": 4564,
+    "by_chapter": {
+      "31": 427952
+    }
+  },
+  "schema_validation": {
+    "status": "ok",
+    "errors": []
+  },
+  "timing": {
+    "totals_s": {
+      "fetch": 0.543,
+      "clean": 0.095,
+      "load_models": 5.101,
+      "segment": 18.812,
+      "package": 0.013,
+      "validate": 0.356,
+      "annotate": 0.349,
+      "enrich": 5.311
+    },
+    "calls": {
+      "fetch": 1,
+      "clean": 1,
+      "load_models": 1,
+      "segment": 2,
+      "package": 3,
+      "validate": 3,
+      "annotate": 1,
+      "enrich": 1
+    },
+    "per_chapter_s": {
+      "31": {
+        "segment": 0.0,
+        "annotate": 0.349,
+        "package": 0.013,
+        "validate": 0.293
+      }
+    },
+    "wall_total_s": 32.311
+  },
+  "llm": {
+    "requests": 0,
+    "failed": 0,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0,
+    "total_tokens": 0,
+    "by_stage": {},
+    "mode": "batch",
+    "estimated_cost": null,
+    "cost_note": "nieustalone — brak cen w zmiennych środowiskowych: EG_PRICE_INPUT_PER_MTOK, EG_PRICE_OUTPUT_PER_MTOK; raport pokazuje same tokeny"
+  },
+  "budget": {
+    "limit_tokens": 20000000,
+    "used_tokens": 0
+  },
+  "model": {
+    "name": "claude-sonnet-5-5",
+    "version": "claude-sonnet-5-5"
+  },
+  "prompt_version": "enrich-v2",
+  "warnings": [
+    "g45:c31:s0015: ctx 'zabrać się' słowa 'turn' nie występuje dosłownie w tłumaczeniu",
+    "g45:c31:s0059: ctx 'cieszę się' słowa 'glad' nie występuje dosłownie w tłumaczeniu",
+    "g45:c31:s0074: ctx 'szerokich horyzontach' słowa 'broadminded' nie występuje dosłownie w tłumaczeniu"
+  ],
+  "cache": {
+    "hits": 14,
+    "writes": 0,
+    "truncated_hits": 1,
+    "dir": "out/book/llm-cache"
+  }
+}
