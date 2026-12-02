@@ -76,10 +76,12 @@ def run_json(llm: LLMClient, requests: list[LLMRequest], parse, attempts: int = 
     `split(rq)` (opcjonalnie): odpowiedź UCIĘTA na limicie `max_tokens` nie jest ponawiana identycznie (musiałaby paść tak samo),
     tylko zastępowana mniejszymi żądaniami: lista par (żądanie, parser albo None = parser oryginału) albo None = poddaj się.
     Wyniki części są scalane pod `custom_id` oryginału, więc wywołujący nie widzi podziału. Pozostałe żądania są niezmienione,
-    więc ich klucze w cache też (podział nie unieważnia zapisanych odpowiedzi)."""
+    więc ich klucze w cache też (podział nie unieważnia zapisanych odpowiedzi). Fakt ucięcia trafia do cache (`mark_truncated`),
+    więc wznowiony przebieg dzieli takie żądanie od razu, zamiast wysyłać je drugi raz w całości."""
     results: dict = {}
     errors: dict[str, str] = {}
     pending: list[LLMRequest] = []
+    pre_truncated: list[LLMRequest] = []
     for rq in requests:
         hit = cache.get(rq) if cache else None
         if hit:
@@ -91,6 +93,12 @@ def run_json(llm: LLMClient, requests: list[LLMRequest], parse, attempts: int = 
                 continue
             except _PARSE_ERRORS:
                 pass  # uszkodzony wpis: traktuj jak brak
+        if cache and split is not None and cache.is_truncated(rq):
+            # w poprzednim (przerwanym) przebiegu ta sama odpowiedź została ucięta: od razu do podziału, bez drugiej płatnej próby
+            errors[rq.custom_id] = "odpowiedź ucięta (max_tokens) w poprzednim przebiegu — z cache"
+            pre_truncated.append(rq)
+            cache.truncated_hits += 1
+            continue
         pending.append(rq)
 
     def accept(rq: LLMRequest, r: LLMResponse) -> bool:
@@ -105,7 +113,13 @@ def run_json(llm: LLMClient, requests: list[LLMRequest], parse, attempts: int = 
             cache.put(rq, r, getattr(llm, "model_version", ""))
         return True
 
-    truncated: list[LLMRequest] = []
+    truncated: list[LLMRequest] = list(pre_truncated)
+
+    def note_truncated(rq: LLMRequest, r: LLMResponse) -> None:
+        truncated.append(rq)
+        if cache:
+            cache.mark_truncated(rq, r)  # zapamiętane PRZED podziałem: wznowienie po przerwie nie wyśle tego żądania drugi raz
+
     for _ in range(attempts):
         if not pending:
             break
@@ -114,14 +128,17 @@ def run_json(llm: LLMClient, requests: list[LLMRequest], parse, attempts: int = 
         except StopWithPartial as stop:
             for rq in pending:
                 r = stop.partial.get(rq.custom_id)
-                if r is not None:
-                    accept(rq, r)
+                if r is not None and not accept(rq, r) and split is not None and _truncated(r) and cache:
+                    cache.mark_truncated(rq, r)
             raise
         nxt = []
         for rq, r in zip(pending, resps):
             if accept(rq, r):
                 continue
-            (truncated if split is not None and _truncated(r) else nxt).append(rq)
+            if split is not None and _truncated(r):
+                note_truncated(rq, r)
+            else:
+                nxt.append(rq)
         pending = nxt
     if pending:
         raise EnrichError("model nie zwrócił poprawnej odpowiedzi dla: " + "; ".join(f"{rq.custom_id} ({errors[rq.custom_id]})" for rq in pending))

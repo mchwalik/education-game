@@ -74,15 +74,19 @@ nagłówki, ponowienia, zgłoszenie błędu; CLI).
 | `EG_CHAPTERS_PER_WAVE` | ile rozdziałów w jednym wywołaniu modelu (fala); tryb batch: jedna partia na falę | batch: wszystkie wybrane; sync: 1 |
 | `EG_RUN_DEADLINE_SECONDS` | limit czasu przebiegu; po nim anulowanie partii i wyjście „do wznowienia” (kod 3); 0 = bez limitu; musi być mniejszy niż `timeout-minutes` w `book.yml` | 13200 |
 | `EG_FIT_MODEL` | model językowy oceny dopasowania podstawienia (gra 4, `validators.py`); `off` = bez modelu (podstawienia pokrewne odrzucane) | `distilbert/distilgpt2` |
-| `EG_PRICE_INPUT_PER_MTOK`, `EG_PRICE_OUTPUT_PER_MTOK` | ceny za milion tokenów do raportu kosztu | brak → koszt „nieustalony” |
+| `EG_PRICE_INPUT_PER_MTOK`, `EG_PRICE_OUTPUT_PER_MTOK` | ceny za milion tokenów do raportu kosztu (wejście / wyjście) | brak → `estimated_cost: null`, raport pokazuje same tokeny |
+| `EG_PRICE_CACHE_READ_PER_MTOK`, `EG_PRICE_CACHE_WRITE_PER_MTOK` | ceny za milion tokenów promptu czytanych z / zapisywanych do cache promptów API; wymagane tylko, gdy przebieg miał takie tokeny | brak (przy niezerowych tokenach cache) → `estimated_cost: null` |
 | `EG_BATCH_DISCOUNT` | zniżka Batch API w szacunku kosztu | 0.5 (z dokumentacji, patrz niżej) |
 | `EG_BATCH_POLL_SECONDS`, `EG_BATCH_TIMEOUT_SECONDS` | odpytywanie partii | 30 s, 7200 s |
 | `ANTHROPIC_API_KEY` | klucz API — czyta go pakiet `anthropic`; nigdy w kodzie ani logach | — |
 | `API_BASE_URL`, `PIPELINE_TOKEN` | adres Workera i token pipeline'u (upload) | — |
 | `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET` | service token Cloudflare Access (nagłówki `CF-Access-Client-Id` / `CF-Access-Client-Secret`); wymagane, gdy Worker stoi za Access; oba albo żaden; nie trafiają do logów ani `repr()` | — |
 
-Ceny nie są wpisane w kod (zasada: żadnych liczb z pamięci) — raport kosztu pokazuje tokeny, a kwotę dopiero po ustawieniu cen z
-aktualnego cennika Anthropic.
+Ceny nie są wpisane w kod (zasada: żadnych liczb z pamięci) — raport kosztu pokazuje tokeny (`input_tokens`, `output_tokens`,
+`cache_read_tokens`, `cache_write_tokens`, `total_tokens`), a kwotę (`estimated_cost`) dopiero po ustawieniu cen z aktualnego cennika
+Anthropic w zmiennych `EG_PRICE_*`. Każda kategoria tokenów, która w przebiegu wystąpiła, musi mieć swoją cenę; gdy którejś brakuje,
+`estimated_cost` = `null`, a `cost_note` wymienia brakujące zmienne (wcześniej tokeny cache liczono po cenie wejścia — to było założenie o
+stawkach, więc zostało usunięte).
 
 ## Claude API: sposób wywołania (źródła pobrane 02.12.2026)
 
@@ -104,6 +108,8 @@ aktualnego cennika Anthropic.
 - **Ucięta odpowiedź** (`stop_reason = max_tokens`): żądanie nie jest ponawiane identycznie, tylko dzielone — porcja zdań na dwie
   połówki (rekurencyjnie, aż do jednego zdania), pojedyncze zdanie lub żądanie gier raz z dwa razy większym `max_tokens`
   (identyfikatory z przyrostkami `-a`/`-b`/`-x2`). Pozostałe żądania i ich klucze w cache się nie zmieniają.
+  Fakt ucięcia jest zapisywany w cache (`<klucz>.truncated.json`) zaraz po odebraniu odpowiedzi, przed podziałem — wznowiony przebieg
+  (po budżecie / limicie czasu w trakcie podziału) dzieli takie żądanie od razu, zamiast wysyłać je drugi raz w całości (`cache.truncated_hits` w raporcie).
 - **Limit czasu**: partia po przekroczeniu `EG_BATCH_TIMEOUT_SECONDS` albo `EG_RUN_DEADLINE_SECONDS` jest **anulowana** (`batches.cancel`),
   odbierane są wyniki, które zdążyły się policzyć (zapis do cache), a przebieg kończy się kodem 3 („do wznowienia”) i zgłoszeniem `error` do API
   (`PRZERWANO DO WZNOWIENIA …`). Partia w toku jest zapamiętana (`llm-cache/batches/`): ponowny przebieg DOŁĄCZA do niej zamiast tworzyć drugą.
@@ -164,7 +170,7 @@ Walidacja jest per rozdział (schemat + spójność + kontrola krzyżowa z manif
 | secret | `PIPELINE_TOKEN` | ta sama wartość co sekret `PIPELINE_TOKEN` Workera (`wrangler secret put PIPELINE_TOKEN`) |
 | secret | `API_BASE_URL` | adres wdrożonego Workera, bez końcowego `/` |
 | variable | `EG_LLM_MODEL` | **decyzja Marcina** (patrz niżej) |
-| variable (opcjonalnie) | `EG_LLM_MODE`, `EG_TOKEN_BUDGET`, `EG_PRICE_INPUT_PER_MTOK`, `EG_PRICE_OUTPUT_PER_MTOK` | — |
+| variable (opcjonalnie) | `EG_LLM_MODE`, `EG_TOKEN_BUDGET`, `EG_PRICE_INPUT_PER_MTOK`, `EG_PRICE_OUTPUT_PER_MTOK`, `EG_PRICE_CACHE_READ_PER_MTOK`, `EG_PRICE_CACHE_WRITE_PER_MTOK` | — |
 
 Po stronie Workera dispatch wymaga `GITHUB_DISPATCH_TOKEN` i `GITHUB_REPO` (patrz `services/api`).
 
