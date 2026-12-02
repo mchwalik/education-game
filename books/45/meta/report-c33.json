@@ -1,0 +1,111 @@
+{
+  "pipeline_version": "0.1.0",
+  "book_id": "gutenberg:45",
+  "job_id": null,
+  "mock": false,
+  "chapters_requested": [
+    33
+  ],
+  "chapters_total": 38,
+  "chapters_processed": [
+    33
+  ],
+  "chapters_skipped_ready": [],
+  "chapters_ready": [
+    33
+  ],
+  "counts": {
+    "sentences": 187,
+    "paragraphs_processed": 48,
+    "phrases": 49,
+    "games": {
+      "gap": 7,
+      "scramble": 27,
+      "definition": 7,
+      "substitution": 7
+    }
+  },
+  "chapter_bytes": {
+    "count": 1,
+    "min": 613051,
+    "median": 613051,
+    "max": 613051,
+    "total": 613051,
+    "manifest": 4564,
+    "by_chapter": {
+      "33": 613051
+    }
+  },
+  "schema_validation": {
+    "status": "ok",
+    "errors": []
+  },
+  "timing": {
+    "totals_s": {
+      "fetch": 0.13,
+      "clean": 0.032,
+      "load_models": 3.07,
+      "segment": 9.781,
+      "package": 0.012,
+      "validate": 0.222,
+      "annotate": 0.305,
+      "enrich": 4.33
+    },
+    "calls": {
+      "fetch": 1,
+      "clean": 1,
+      "load_models": 1,
+      "segment": 2,
+      "package": 3,
+      "validate": 3,
+      "annotate": 1,
+      "enrich": 1
+    },
+    "per_chapter_s": {
+      "33": {
+        "segment": 0.0,
+        "annotate": 0.305,
+        "package": 0.012,
+        "validate": 0.184
+      }
+    },
+    "wall_total_s": 19.902
+  },
+  "llm": {
+    "requests": 0,
+    "failed": 0,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0,
+    "total_tokens": 0,
+    "by_stage": {},
+    "mode": "batch",
+    "estimated_cost": null,
+    "cost_note": "nieustalone — brak cen w zmiennych środowiskowych: EG_PRICE_INPUT_PER_MTOK, EG_PRICE_OUTPUT_PER_MTOK; raport pokazuje same tokeny"
+  },
+  "budget": {
+    "limit_tokens": 20000000,
+    "used_tokens": 0
+  },
+  "model": {
+    "name": "claude-sonnet-5-5",
+    "version": "claude-sonnet-5-5"
+  },
+  "prompt_version": "enrich-v2",
+  "warnings": [
+    "g45:c33:s0086: ctx 'śmiać się' słowa 'laughed' nie występuje dosłownie w tłumaczeniu",
+    "g45:c33:s0130: ctx 'śmiać się' słowa 'laugh' nie występuje dosłownie w tłumaczeniu",
+    "g45:c33:s0144: ctx 'która' słowa 'who' nie występuje dosłownie w tłumaczeniu",
+    "c33: brak gry definition dla g45:c33:s0165",
+    "c33: brak gry substitution dla g45:c33:s0165",
+    "c33: brak gry gap dla g45:c33:s0165",
+    "c33: luka g45:c33:s0023 odrzucona przez walidator"
+  ],
+  "cache": {
+    "hits": 20,
+    "writes": 0,
+    "truncated_hits": 3,
+    "dir": "out/book/llm-cache"
+  }
+}
