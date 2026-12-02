@@ -1,0 +1,26 @@
+{
+  "name": "@eg/tts-lab",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Strona testowa TTS (Kokoro-82M w przeglądarce) – narzędzie pomiaru na telefonie",
+  "type": "module",
+  "scripts": {
+    "predev": "node scripts/copy-assets.mjs",
+    "dev": "vite --host",
+    "prebuild": "node scripts/copy-assets.mjs",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host",
+    "typecheck": "tsc --noEmit",
+    "test": "echo \"Testy jednostkowe są w packages/tts; test E2E: npm run test:e2e -w @eg/tts-lab\"",
+    "test:e2e": "node scripts/copy-assets.mjs && playwright test",
+    "measure": "node scripts/measure.mjs"
+  },
+  "dependencies": {
+    "@eg/tts": "*"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.50.0",
+    "@types/node": "^22.0.0",
+    "vite": "^6.0.0"
+  }
+}

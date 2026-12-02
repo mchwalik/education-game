@@ -1,0 +1,178 @@
+{
+  "name": "wasm-fp16",
+  "cfg": {
+    "backend": "wasm",
+    "dtype": "fp16",
+    "threads": 1,
+    "misaki": "local"
+  },
+  "isolated": true,
+  "gpuFlags": false,
+  "ids": ["c1s06"],
+  "loadavg": [1.33, 2.35, 3.23],
+  "cpus": 2,
+  "chrome": "158.0.8127.88",
+  "when": "2026-12-02T13:38:12.616Z",
+  "cold": {
+    "label": "cold",
+    "wallMs": 10603,
+    "load": {
+      "backend": "wasm",
+      "dtype": "fp16",
+      "numThreads": 1,
+      "loadMs": 10274,
+      "breakdownMs": {
+        "model": 7863,
+        "g2p": 2269,
+        "voice": 138
+      },
+      "downloadWallMs": 10590,
+      "downloadedBytes": 163236430,
+      "notes": []
+    },
+    "notes": "",
+    "errors": [
+      "warning: No available adapters.",
+      "warning: Unable to determine content-length from response headers. Will expand buffer when needed.",
+      "warning: No available adapters."
+    ],
+    "run": {
+      "wallMs": 10717.235000000335,
+      "sentences": [
+        {
+          "id": "c1s01",
+          "notGenerated": true
+        },
+        {
+          "id": "c1s02",
+          "notGenerated": true
+        },
+        {
+          "id": "c1s03",
+          "notGenerated": true
+        },
+        {
+          "id": "c1s04",
+          "notGenerated": true
+        },
+        {
+          "id": "c1s05",
+          "notGenerated": true
+        },
+        {
+          "id": "c1s06",
+          "tokens": 9,
+          "audioSec": 2.85,
+          "genMs": 10696,
+          "g2pMs": 9,
+          "inferMs": 10682,
+          "rtf": 3.753,
+          "segments": 1,
+          "modelTokens": 51,
+          "wordsWithTiming": 9,
+          "wordsOffered": 6,
+          "minConfidence": 0.5,
+          "words": [
+            {
+              "i": 0,
+              "t": "She",
+              "s": 0.075,
+              "e": 0.15,
+              "c": 0.5,
+              "a": "exact",
+              "ph": 3
+            },
+            {
+              "i": 1,
+              "t": "was",
+              "s": 0.175,
+              "e": 0.25,
+              "c": 0.5,
+              "a": "exact",
+              "ph": 3
+            },
+            {
+              "i": 2,
+              "t": "sitting",
+              "s": 0.3,
+              "e": 0.5,
+              "c": 1,
+              "a": "exact",
+              "ph": 6
+            },
+            {
+              "i": 3,
+              "t": "there",
+              "s": 0.55,
+              "e": 0.7,
+              "c": 1,
+              "a": "exact",
+              "ph": 3
+            },
+            {
+              "i": 4,
+              "t": "one",
+              "s": 0.775,
+              "e": 0.95,
+              "c": 1,
+              "a": "exact",
+              "ph": 4
+            },
+            {
+              "i": 5,
+              "t": "afternoon",
+              "s": 1,
+              "e": 1.625,
+              "c": 1,
+              "a": "exact",
+              "ph": 10
+            },
+            {
+              "i": 6,
+              "t": "in",
+              "s": 1.7,
+              "e": 1.75,
+              "c": 0.5,
+              "a": "exact",
+              "ph": 2
+            },
+            {
+              "i": 7,
+              "t": "early",
+              "s": 1.8,
+              "e": 2.025,
+              "c": 1,
+              "a": "exact",
+              "ph": 5
+            },
+            {
+              "i": 8,
+              "t": "June.",
+              "s": 2.1,
+              "e": 2.675,
+              "c": 1,
+              "a": "exact",
+              "ph": 4
+            }
+          ]
+        },
+        {
+          "id": "c1s07",
+          "notGenerated": true
+        },
+        {
+          "id": "c1s08",
+          "notGenerated": true
+        },
+        {
+          "id": "c1s09",
+          "notGenerated": true
+        },
+        {
+          "id": "c1s10",
+          "notGenerated": true
+        }
+      ]
+    }
+  }
+}

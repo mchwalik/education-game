@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>TTS Lab — Kokoro w przeglądarce</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <main>
+      <h1>TTS Lab <small>Kokoro-82M w przeglądarce</small></h1>
+      <p class="muted">
+        Narzędzie pomiaru na prawdziwym telefonie. Wszystko liczy się na tym urządzeniu — nic nie
+        jest wysyłane na serwer (poza pobraniem modelu).
+      </p>
+
+      <section id="env">
+        <h2>Środowisko</h2>
+        <div id="envTable" class="kv"></div>
+      </section>
+
+      <section>
+        <h2>1. Ustawienia</h2>
+        <div class="grid">
+          <label
+            >Backend
+            <select id="backend">
+              <option value="auto">auto (WebGPU jeśli jest)</option>
+              <option value="wasm">WASM (CPU)</option>
+              <option value="webgpu">WebGPU</option>
+            </select></label
+          >
+          <label
+            >Kwantyzacja
+            <select id="dtype">
+              <option value="auto">auto (webgpu: fp32, wasm: q8)</option>
+              <option value="q8">q8 — 92,4 MB</option>
+              <option value="q8f16" disabled>q8f16 (niewspierane w kokoro-js)</option>
+              <option value="q4f16">q4f16 — 154,6 MB</option>
+              <option value="fp16">fp16 — 163,2 MB</option>
+              <option value="q4">q4 — 305,2 MB</option>
+              <option value="fp32">fp32 — 325,5 MB</option>
+            </select></label
+          >
+          <label
+            >Wątki WASM
+            <select id="threads">
+              <option value="0">auto</option>
+              <option value="1">1</option>
+              <option value="2">2</option>
+              <option value="3">3</option>
+              <option value="4">4</option>
+            </select></label
+          >
+          <label
+            >Głos
+            <select id="voice">
+              <option>af_heart</option>
+              <option>af_bella</option>
+              <option>af_nicole</option>
+              <option>am_michael</option>
+              <option>bf_emma</option>
+            </select></label
+          >
+          <label
+            >Próg pewności słowa
+            <input id="thr" type="number" min="0" max="1" step="0.05" value="0.7"
+          /></label>
+          <label
+            >Słowniki misaki
+            <select id="misaki">
+              <option value="local">z tej strony (./misaki/)</option>
+              <option value="cdn">jsDelivr</option>
+            </select></label
+          >
+        </div>
+        <p class="muted">
+          Rozmiary: z listy plików modelu na Hugging Face
+          (<code>onnx-community/Kokoro-82M-v1.0-ONNX-timestamped</code>).
+        </p>
+      </section>
+
+      <section>
+        <h2>2. Model</h2>
+        <button id="btnLoad" class="primary">Pobierz model</button>
+        <div id="progressBox" hidden>
+          <div class="bar"><div id="barFill"></div></div>
+          <div id="progressText" class="mono"></div>
+          <div id="progressFiles" class="mono muted"></div>
+        </div>
+        <div id="loadInfo" class="kv"></div>
+        <div id="notes" class="warn"></div>
+      </section>
+
+      <section>
+        <h2>3. Generowanie 10 zdań („Anne of Green Gables”)</h2>
+        <div class="row">
+          <button id="btnRun" disabled>Generuj 10 zdań</button>
+          <button id="btnStop" disabled>Stop</button>
+        </div>
+        <div id="runStatus" class="muted"></div>
+        <div id="sentences"></div>
+      </section>
+
+      <section>
+        <h2>4. Homografy (wymowa)</h2>
+        <p class="muted">
+          Porównanie: wymowa automatyczna (misaki-js, wg kontekstu zdania) i ręczna (fonemy podane
+          przez nas). Odsłuchaj i oceń uchem.
+        </p>
+        <div class="row"><button id="btnHom" disabled>Generuj homografy</button></div>
+        <div id="homographs"></div>
+      </section>
+
+      <section>
+        <h2>5. Wyniki</h2>
+        <div class="row">
+          <button id="btnCopy" disabled>Kopiuj wyniki (JSON)</button>
+          <button id="btnClear">Wyczyść cache audio</button>
+          <button id="btnWipe">Usuń model z pamięci przeglądarki</button>
+        </div>
+        <div id="cacheInfo" class="muted"></div>
+        <textarea
+          id="out"
+          rows="8"
+          readonly
+          placeholder="Tu pojawi się JSON, gdyby schowek był zablokowany"
+        ></textarea>
+      </section>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,179 @@
+{
+  "name": "wasm-fp32",
+  "cfg": {
+    "backend": "wasm",
+    "dtype": "fp32",
+    "threads": 1,
+    "misaki": "local"
+  },
+  "isolated": true,
+  "gpuFlags": false,
+  "ids": ["c1s06"],
+  "loadavg": [1.08, 2.48, 3.32],
+  "cpus": 2,
+  "chrome": "158.0.8127.88",
+  "when": "2026-12-02T13:37:20.626Z",
+  "cold": {
+    "label": "cold",
+    "wallMs": 12128,
+    "load": {
+      "backend": "wasm",
+      "dtype": "fp32",
+      "numThreads": 1,
+      "loadMs": 11848,
+      "breakdownMs": {
+        "model": 9960,
+        "g2p": 1779,
+        "voice": 107
+      },
+      "downloadWallMs": 12125,
+      "downloadedBytes": 325535825,
+      "notes": []
+    },
+    "notes": "",
+    "errors": [
+      "warning: No available adapters.",
+      "warning: Unable to determine content-length from response headers. Will expand buffer when needed.",
+      "warning: Unable to add response to browser cache: UnknownError: Failed to execute 'put' on 'Cache': Unexpected internal error..",
+      "warning: No available adapters."
+    ],
+    "run": {
+      "wallMs": 8708.125,
+      "sentences": [
+        {
+          "id": "c1s01",
+          "notGenerated": true
+        },
+        {
+          "id": "c1s02",
+          "notGenerated": true
+        },
+        {
+          "id": "c1s03",
+          "notGenerated": true
+        },
+        {
+          "id": "c1s04",
+          "notGenerated": true
+        },
+        {
+          "id": "c1s05",
+          "notGenerated": true
+        },
+        {
+          "id": "c1s06",
+          "tokens": 9,
+          "audioSec": 2.825,
+          "genMs": 8684,
+          "g2pMs": 7,
+          "inferMs": 8671,
+          "rtf": 3.0738,
+          "segments": 1,
+          "modelTokens": 51,
+          "wordsWithTiming": 9,
+          "wordsOffered": 6,
+          "minConfidence": 0.5,
+          "words": [
+            {
+              "i": 0,
+              "t": "She",
+              "s": 0.075,
+              "e": 0.15,
+              "c": 0.5,
+              "a": "exact",
+              "ph": 3
+            },
+            {
+              "i": 1,
+              "t": "was",
+              "s": 0.175,
+              "e": 0.25,
+              "c": 0.5,
+              "a": "exact",
+              "ph": 3
+            },
+            {
+              "i": 2,
+              "t": "sitting",
+              "s": 0.3,
+              "e": 0.5,
+              "c": 1,
+              "a": "exact",
+              "ph": 6
+            },
+            {
+              "i": 3,
+              "t": "there",
+              "s": 0.55,
+              "e": 0.7,
+              "c": 1,
+              "a": "exact",
+              "ph": 3
+            },
+            {
+              "i": 4,
+              "t": "one",
+              "s": 0.775,
+              "e": 0.925,
+              "c": 1,
+              "a": "exact",
+              "ph": 4
+            },
+            {
+              "i": 5,
+              "t": "afternoon",
+              "s": 0.975,
+              "e": 1.6,
+              "c": 1,
+              "a": "exact",
+              "ph": 10
+            },
+            {
+              "i": 6,
+              "t": "in",
+              "s": 1.675,
+              "e": 1.725,
+              "c": 0.5,
+              "a": "exact",
+              "ph": 2
+            },
+            {
+              "i": 7,
+              "t": "early",
+              "s": 1.775,
+              "e": 2,
+              "c": 1,
+              "a": "exact",
+              "ph": 5
+            },
+            {
+              "i": 8,
+              "t": "June.",
+              "s": 2.075,
+              "e": 2.65,
+              "c": 1,
+              "a": "exact",
+              "ph": 4
+            }
+          ]
+        },
+        {
+          "id": "c1s07",
+          "notGenerated": true
+        },
+        {
+          "id": "c1s08",
+          "notGenerated": true
+        },
+        {
+          "id": "c1s09",
+          "notGenerated": true
+        },
+        {
+          "id": "c1s10",
+          "notGenerated": true
+        }
+      ]
+    }
+  }
+}

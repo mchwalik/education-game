@@ -1,0 +1,4 @@
+# Cloudflare Pages: izolacja => SharedArrayBuffer => wielowątkowy WASM (ONNX Runtime Web)
+/*
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
