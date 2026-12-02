@@ -320,4 +320,12 @@ say ""
 say "Gotowe. Sprawdzenie (tylko nazwy, bez wartosci):"
 say "  gh secret list --repo $REPO"
 say "  (cd services/api && npx wrangler secret list)"
-say "Zmienna repozytorium EG_LLM_MODEL (decyzja o modelu) NIE jest sekretem - ustawia ja Claude w panelu GitHub."
+say ""
+say "Zmienne repozytorium (nietajne): model i limit tokenow na przebieg"
+if [ "$DRY_RUN" -eq 1 ]; then
+  say "  [dry-run] gh variable set EG_LLM_MODEL / EG_TOKEN_BUDGET"
+else
+  gh variable set EG_LLM_MODEL --repo "$REPO" --body "${EG_LLM_MODEL:-claude-sonnet-5-5}" >/dev/null || die "gh variable set EG_LLM_MODEL"
+  gh variable set EG_TOKEN_BUDGET --repo "$REPO" --body "${EG_TOKEN_BUDGET:-20000000}" >/dev/null || die "gh variable set EG_TOKEN_BUDGET"
+  say "  EG_LLM_MODEL=${EG_LLM_MODEL:-claude-sonnet-5-5}, EG_TOKEN_BUDGET=${EG_TOKEN_BUDGET:-20000000}"
+fi
