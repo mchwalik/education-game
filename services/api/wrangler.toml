@@ -10,7 +10,7 @@ compatibility_date = "2026-12-01"
 [[d1_databases]]
 binding = "DB"
 database_name = "eg-db"
-database_id = "00000000-0000-0000-0000-000000000000"  # ZASTEPCZY - podmien po `wrangler d1 create eg-db`
+database_id = "c03684ea-59ac-4ffa-a893-7a08f5d6a04b"
 migrations_dir = "migrations"
 
 [[r2_buckets]]
