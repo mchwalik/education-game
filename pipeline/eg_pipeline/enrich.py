@@ -199,11 +199,37 @@ def _parse_sentences(chunk: list[ASentence]):
     return parse
 
 
+_BRACKETS = re.compile(r"\s*[\(\[][^\)\]]*[\)\]]")
+
+
+def clean_ctx(ctx: str) -> str:
+    """`ctx` ma być dokładnie słowem/słowami z tłumaczenia: zdejmuje komentarze w nawiasach („zatrzymała (się)”, „dom [tu: …]”),
+    puste nawiasy i interpunkcję na brzegach; zwraca '' gdy po zdjęciu nic nie zostało."""
+    out = _BRACKETS.sub("", ctx)
+    out = re.sub(r"\s+", " ", out).strip()
+    return out.strip(" ,;:.!?\"'—-–")
+
+
+def _in_translation(ctx: str, pl: str) -> bool:
+    return bool(ctx) and ctx.casefold() in pl.casefold()
+
+
 def _apply_sentence(s: ASentence, e: dict, state: BookState) -> None:
     s.pl = e["pl"].strip()
     for w in e.get("words", []):
         t = s.tokens[int(w["i"])]
-        t.gl, t.ctx, t.pl = w["gl"].strip(), w["ctx"].strip(), w["ctx"].strip()
+        raw = w["ctx"].strip()
+        ctx = clean_ctx(raw)
+        if ctx != raw and raw:
+            if _in_translation(raw, s.pl):
+                ctx = raw  # nawias jest częścią tłumaczenia — zostaje
+            elif ctx and _in_translation(ctx, s.pl):
+                state.warnings.append(f"{s.sentence_id}: ctx {raw!r} -> {ctx!r} (zdjęty komentarz w nawiasie)")
+            else:
+                state.warnings.append(f"{s.sentence_id}: ctx {raw!r} -> {ctx!r} (zdjęty komentarz; nie występuje w tłumaczeniu)")
+        elif raw and not _in_translation(raw, s.pl):
+            state.warnings.append(f"{s.sentence_id}: ctx {raw!r} słowa {_core(t.t)!r} nie występuje dosłownie w tłumaczeniu")
+        t.gl, t.ctx, t.pl = w["gl"].strip(), ctx, ctx
     for p in e.get("pairs", []):
         a, b = int(p["a"]), int(p["b"])
         if 0 <= a < len(s.tokens) and s.tokens[a].prt and s.tokens[a].prt["b"] == b:
@@ -234,26 +260,51 @@ def _apply_sentence(s: ASentence, e: dict, state: BookState) -> None:
                 t.ph = idx
 
 
-def _sentence_request(cid: str, chunk: list[ASentence], max_tokens: int) -> LLMRequest:
-    payload = {"task": "sentences", "sentences": [_sentence_payload(s) for s in chunk]}
+CONTEXT_BEFORE = 2  # ile zdań poprzedzających porcję idzie w żądaniu jako kontekst (spójność rejestru i nazw między porcjami)
+
+
+def _names(chunk: list[ASentence]) -> list[str]:
+    """Nazwy własne porcji (rdzenie tokenów `pn`, bez dzierżawczego 's), posortowane — do reguły „nazwy w oryginalnej pisowni”."""
+    out = set()
+    for s in chunk:
+        for t in s.tokens:
+            if t.pn:
+                c = re.sub(r"'s$", "", _core(t.t))
+                if c:
+                    out.add(c)
+    return sorted(out)
+
+
+def _sentence_request(cid: str, chunk: list[ASentence], max_tokens: int, before: list[str] | None = None) -> LLMRequest:
+    payload = {"task": "sentences", "context_before": list(before or []), "names": _names(chunk),
+               "sentences": [_sentence_payload(s) for s in chunk]}
     return LLMRequest(cid, SYSTEM_SENTENCES, json.dumps(payload, ensure_ascii=False), max_tokens, "enrich_sentences")
 
 
+def _before_map(sents: list[ASentence]) -> dict[str, list[str]]:
+    """sentence_id -> teksty (bez markerów kursywy) do CONTEXT_BEFORE zdań poprzedzających je w rozdziale."""
+    texts = [s.text.replace("_", "") for s in sents]
+    return {s.sentence_id: texts[max(0, i - CONTEXT_BEFORE) : i] for i, s in enumerate(sents)}
+
+
 def build_sentence_requests(sents: list[ASentence], chapter: int, cfg: LLMConfig,
-                            chunks_out: dict | None = None) -> tuple[list[LLMRequest], dict]:
+                            chunks_out: dict | None = None, befores: dict | None = None) -> tuple[list[LLMRequest], dict]:
     n = max(1, cfg.sentences_per_request)
     chunks = [sents[i : i + n] for i in range(0, len(sents), n)]
+    bmap = _before_map(sents)
+    if befores is not None:
+        befores.update(bmap)
     requests, parsers = [], {}
     for ci, chunk in enumerate(chunks):
         cid = f"s-c{chapter:02d}-{ci:04d}"
-        requests.append(_sentence_request(cid, chunk, cfg.max_tokens))
+        requests.append(_sentence_request(cid, chunk, cfg.max_tokens, bmap[chunk[0].sentence_id]))
         parsers[cid] = _parse_sentences(chunk)
         if chunks_out is not None:
             chunks_out[cid] = chunk
     return requests, parsers
 
 
-def make_splitter(chunks: dict, cfg: LLMConfig):
+def make_splitter(chunks: dict, cfg: LLMConfig, befores: dict | None = None):
     """Podział żądania z uciętą odpowiedzią (dla `run_json`): porcja zdań -> dwie połówki (rekurencyjnie, aż do jednego zdania);
     pojedyncze zdanie albo żądanie gier -> raz to samo żądanie z dwa razy większym `max_tokens`; dalej -> None (błąd).
     Nowe identyfikatory dopisują przyrostek (-a/-b/-x2), więc zostają w alfabecie custom_id Batch API."""
@@ -267,7 +318,8 @@ def make_splitter(chunks: dict, cfg: LLMConfig):
             for suffix, part in (("a", chunk[:mid]), ("b", chunk[mid:])):
                 cid = f"{rq.custom_id}-{suffix}"
                 chunks[cid] = part
-                out.append((_sentence_request(cid, part, rq.max_tokens), _parse_sentences(part)))
+                before = (befores or {}).get(part[0].sentence_id)
+                out.append((_sentence_request(cid, part, rq.max_tokens, before), _parse_sentences(part)))
             return out
         if rq.max_tokens < cap:
             cid = f"{rq.custom_id}-x2"
@@ -289,8 +341,10 @@ def apply_sentence_results(sents: list[ASentence], requests: list[LLMRequest], r
 def enrich_sentences(sents: list[ASentence], chapter: int, llm: LLMClient, cfg: LLMConfig, state: BookState,
                      cache: ResponseCache | None = None) -> None:
     chunks: dict = {}
-    requests, parsers = build_sentence_requests(sents, chapter, cfg, chunks)
-    results = run_json(llm, requests, lambda rq, data: parsers[rq.custom_id](rq, data), cache=cache, split=make_splitter(chunks, cfg))
+    befores: dict = {}
+    requests, parsers = build_sentence_requests(sents, chapter, cfg, chunks, befores)
+    results = run_json(llm, requests, lambda rq, data: parsers[rq.custom_id](rq, data), cache=cache,
+                       split=make_splitter(chunks, cfg, befores))
     apply_sentence_results(sents, requests, results, state)
 
 
@@ -445,9 +499,10 @@ def enrich_wave(jobs: list[ChapterJob], llm: LLMClient, cfg: LLMConfig, cache: R
     requests: list[LLMRequest] = []
     parsers: dict = {}
     chunks: dict = {}
+    befores: dict = {}
     plans = []
     for job in jobs:
-        sreqs, sparsers = build_sentence_requests(job.sents, job.chapter, cfg, chunks)
+        sreqs, sparsers = build_sentence_requests(job.sents, job.chapter, cfg, chunks, befores)
         built = build_games_request(job.sents, job.chapter, cfg)
         requests += sreqs
         parsers.update(sparsers)
@@ -456,7 +511,8 @@ def enrich_wave(jobs: list[ChapterJob], llm: LLMClient, cfg: LLMConfig, cache: R
             requests.append(grq)
             parsers[grq.custom_id] = gparse
         plans.append((job, sreqs, built))
-    results = run_json(llm, requests, lambda rq, data: parsers[rq.custom_id](rq, data), cache=cache, split=make_splitter(chunks, cfg))
+    results = run_json(llm, requests, lambda rq, data: parsers[rq.custom_id](rq, data), cache=cache,
+                       split=make_splitter(chunks, cfg, befores))
     for job, sreqs, built in plans:
         apply_sentence_results(job.sents, sreqs, results, job.state)
         if built:

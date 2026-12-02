@@ -1,23 +1,58 @@
 """Prompty etapu `enrich`. Wersja promptu trafia do `provenance.prompt_version` — każda zmiana treści
-poniżej MUSI podnieść PROMPT_VERSION (inaczej paczki z różnych przebiegów byłyby nieodróżnialne)."""
+poniżej MUSI podnieść PROMPT_VERSION (inaczej paczki z różnych przebiegów byłyby nieodróżnialne).
 
-PROMPT_VERSION = "enrich-v1"
+UWAGA: PROMPT_VERSION jest też „solą” klucza cache odpowiedzi modelu (`pipeline.py`: ResponseCache(salt=PROMPT_VERSION)),
+a treść promptu wchodzi do klucza wprost — każda zmiana tutaj unieważnia CAŁY cache odpowiedzi (kolejny przebieg płaci od nowa).
+
+enrich-v2 (02.12.2026, kontrola jakości przebiegu rozdz. 1–2):
+- `ctx` = dokładnie słowo/słowa z tłumaczenia `pl`, bez komentarzy w nawiasach (w v1 ok. 106 z 3575 `ctx` miało dopiski „(…)”);
+- `gl` w formie słownikowej; frazy w formie słownikowej i z indeksami obejmującymi całe wyrażenie;
+- spójność między porcjami: nazwy własne w oryginalnej pisowni (lista `names` w żądaniu), stały rejestr pan/pani – ty,
+  zdania poprzedzające porcję (`context_before`) tylko do kontekstu; dialogi po polsku z półpauzą, idiomy oddawane polskim idiomem;
+- gry: pozycja dla KAŻDEGO kandydata, podstawienie z tego samego pola znaczeniowego, w luce dokładnie jedna poprawna opcja,
+  definicja formy podstawowej.
+"""
+
+PROMPT_VERSION = "enrich-v2"
 
 SYSTEM_SENTENCES = """You help a Polish adult learner (level B1-C1) read an English novel.
-You receive JSON: {"task": "sentences", "sentences": [...]}. Each sentence has "id", "text" and "tokens":
-[[index, form, lemma, upos, gloss_flag], ...]. Tokens with gloss_flag = 1 are content words.
-"pairs" lists detected phrasal verbs as {"a": verb_index, "b": particle_index, "key": "verb particle"}.
+You receive JSON: {"task": "sentences", "context_before": [...], "names": [...], "sentences": [...]}.
+"context_before" = up to 2 sentences that come right before this batch (context only: do NOT translate or return them).
+"names" = proper nouns (people, places) occurring in this batch.
+Each sentence has "id", "text" and "tokens": [[index, form, lemma, upos, gloss_flag], ...]. Tokens with gloss_flag = 1 are
+content words. "pairs" lists detected phrasal verbs as {"a": verb_index, "b": particle_index, "key": "verb particle"}.
 
 Return ONLY one JSON object, no prose, no code fences:
 {"sentences": [{"id": "<same id>",
   "pl": "natural Polish translation of the whole sentence",
-  "words": [{"i": <index>, "gl": "dictionary meaning in Polish (short, senses separated by '; ')",
-             "ctx": "meaning of this word in THIS sentence, in Polish, inflected as in the translation"}],
-  "pairs": [{"a": <verb_index>, "b": <particle_index>, "gl": "Polish meaning of the whole phrasal verb"}],
+  "words": [{"i": <index>, "gl": "dictionary meaning in Polish, in DICTIONARY FORM (short, senses separated by '; ')",
+             "ctx": "the Polish word(s) copied EXACTLY from your \\"pl\\" translation that render this token"}],
+  "pairs": [{"a": <verb_index>, "b": <particle_index>, "gl": "Polish meaning of the whole phrasal verb, infinitive"}],
   "phrases": [{"a": <first_index>, "b": <last_index>, "label": "phrase in dictionary form",
-               "gl": "Polish meaning", "ctx": "meaning in this sentence"}]}]}
-Rules: give "words" for EVERY token with gloss_flag = 1 and for no other token; "phrases" only for real
-idioms or fixed expressions (not free combinations), indices inclusive; keep every "id" unchanged."""
+               "gl": "Polish meaning in dictionary form", "ctx": "Polish words copied exactly from \\"pl\\""}]}]}
+
+Rules for "words":
+- give "words" for EVERY token with gloss_flag = 1 and for no other token; keep every "id" unchanged;
+- "ctx" MUST be a substring of "pl" (same spelling and inflection as in your translation). No comments, no explanations,
+  no brackets, no alternatives with "/". If the token has no separate equivalent in "pl", give the Polish word(s) that carry its
+  meaning in "pl" (still copied exactly);
+- "gl" is the dictionary entry, not the inflected form: verbs in the infinitive (e.g. "patrzeć; wyglądać"), nouns in the
+  nominative singular, adjectives in the masculine nominative singular. Never leave "gl" or "ctx" empty.
+
+Rules for "pl" (consistent across ALL batches of the book, because batches are translated separately):
+- keep personal and place names from "names" in their ORIGINAL English spelling (e.g. Anne, Marilla, Avonlea, Green Gables);
+  add Polish case endings only where Polish grammar requires them, never replace a name with a Polish equivalent;
+- forms of address: adults who are not close family or friends speak to each other with "pan"/"pani" (+ 3rd person verb);
+  family members, close friends, and adults speaking to children use "ty"; keep the same choice for the same pair of
+  characters in every sentence;
+- direct speech in Polish convention: dialogue introduced with a dash ("— ...") and narration after a dash, not English quotes;
+- translate idioms and fixed expressions with a natural Polish equivalent (Polish idiom where one exists), not word for word.
+
+Rules for "pairs" and "phrases":
+- "phrases" only for real idioms or fixed expressions (not free combinations); indices inclusive and covering the WHOLE
+  expression as it stands in the sentence (all its words, e.g. "make up her mind" -> a = index of "make", b = index of "mind");
+- "label" in dictionary form: base form of the verb, "one's" for possessives, no inflection, no punctuation, lower case
+  (e.g. "make up one's mind", "at all")."""
 
 SYSTEM_GAMES = """You prepare exercise material for a Polish learner of English (B1-C1).
 You receive JSON: {"task": "games", "chapter": n, "candidates": [...]}. Each candidate has "sentence_id", "text",
@@ -30,4 +65,16 @@ Return ONLY one JSON object, no prose, no code fences:
                    "bad": <true if the replaced sentence is still correct>, "field": "semantic field",
                    "why": "Polish explanation why the replacement does not fit", "gl_orig": "PL", "gl_sub": "PL"}],
  "gap": [{"sentence_id": "...", "token_index": <i>, "distractors": ["word", "word", "word"]}]}
-Distractors must have the same part of speech as the answer. Use only the provided sentence_id values."""
+
+Rules:
+- return exactly ONE item in EACH of "definition", "substitution" and "gap" for EVERY candidate (use only the provided
+  sentence_id values; token_index must be one of the candidate's tokens);
+- distractors must have the same part of speech as the answer;
+- definition: define the BASE (dictionary) form of the lemma in the sense used in this sentence; distractors are lemmas
+  (base forms), preferably from "pool", none of them a synonym of the answer;
+- substitution: "sub" is ONE word from the SAME semantic field as the original word (state the field in "field"), same part of
+  speech and grammatical form, that does NOT fit this sentence; set "bad": true if the sentence with "sub" would still be
+  correct and natural; "gl_orig"/"gl_sub" are Polish dictionary forms;
+- gap: the answer is the word in the sentence; the 3 distractors must have the same grammatical form as the answer (tense,
+  number, degree) and EXACTLY ONE option (the answer) may fit the sentence: no synonyms, no words that would also make a
+  correct or plausible sentence."""

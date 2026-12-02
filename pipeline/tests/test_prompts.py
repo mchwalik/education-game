@@ -1,0 +1,99 @@
+"""Prompty enrich-v2 i ich egzekwowanie w kodzie (kontrola jakości przebiegu rozdz. 1–2)."""
+
+import json
+
+import pytest
+
+from eg_pipeline import prompts
+from eg_pipeline.annotate import annotate_sentences
+from eg_pipeline.config import LLMConfig
+from eg_pipeline.enrich import BookState, build_sentence_requests, clean_ctx, enrich_sentences, make_splitter, _apply_sentence
+from eg_pipeline.llm import LLMResponse, MockLLM
+from eg_pipeline.segment import SentenceRec
+
+TEXTS = [
+    "Mrs. Rachel lived near a quiet brook.",
+    "Marilla looked at Anne for a long time.",
+    "Matthew looked on and saw nothing at all.",
+    "The orchard was in a bridal flush of bloom.",
+    "Anne ferreted out the secret of the garden.",
+]
+
+
+@pytest.fixture()
+def sents(nlp):
+    return annotate_sentences([SentenceRec(1, 0, i + 1, t) for i, t in enumerate(TEXTS)], 45, nlp)
+
+
+def test_prompt_version_bumped_and_rules_present():
+    assert prompts.PROMPT_VERSION == "enrich-v2"
+    s, g = prompts.SYSTEM_SENTENCES, prompts.SYSTEM_GAMES
+    for needle in ("copied EXACTLY", "DICTIONARY FORM", "No comments", "ORIGINAL English spelling", '"pan"/"pani"', "dash",
+                   "Polish idiom", "WHOLE", "dictionary form", "context_before"):
+        assert needle in s, needle
+    for needle in ("EVERY candidate", "SAME semantic field", "EXACTLY ONE option", "BASE (dictionary) form"):
+        assert needle in g, needle
+
+
+@pytest.mark.parametrize("raw,clean", [
+    ("zatrzymała (się)", "zatrzymała"),
+    ("dom [tu: gospodarstwo]", "dom"),
+    ("spojrzała", "spojrzała"),
+    ("  (komentarz) ", ""),
+    ("potok,", "potok"),
+])
+def test_clean_ctx(raw, clean):
+    assert clean_ctx(raw) == clean
+
+
+def _entry(s, ctx_by_i, pl):
+    return {"id": s.sentence_id, "pl": pl,
+            "words": [{"i": i, "gl": "g", "ctx": c} for i, c in ctx_by_i.items()], "pairs": [], "phrases": []}
+
+
+def test_apply_strips_bracket_comment_and_warns(sents):
+    s = sents[1]
+    i = next(k for k, t in enumerate(s.tokens) if t.lem == "look")
+    st = BookState()
+    _apply_sentence(s, _entry(s, {i: "patrzyła (się)"}, "Marilla długo patrzyła na Anne."), st)
+    assert s.tokens[i].ctx == "patrzyła" and s.tokens[i].pl == "patrzyła"
+    assert any("zdjęty komentarz w nawiasie" in w for w in st.warnings)
+
+
+def test_apply_keeps_bracket_that_is_part_of_translation(sents):
+    s = sents[1]
+    i = next(k for k, t in enumerate(s.tokens) if t.lem == "look")
+    st = BookState()
+    _apply_sentence(s, _entry(s, {i: "patrzyła (długo)"}, "Marilla patrzyła (długo) na Anne."), st)
+    assert s.tokens[i].ctx == "patrzyła (długo)" and not st.warnings
+
+
+def test_apply_warns_when_ctx_not_in_translation(sents):
+    s = sents[1]
+    i = next(k for k, t in enumerate(s.tokens) if t.lem == "look")
+    st = BookState()
+    _apply_sentence(s, _entry(s, {i: "spoglądać"}, "Marilla długo patrzyła na Anne."), st)
+    assert any("nie występuje dosłownie w tłumaczeniu" in w for w in st.warnings)
+
+
+def test_request_carries_context_before_and_names(sents):
+    reqs, _ = build_sentence_requests(sents, 1, LLMConfig(sentences_per_request=2))
+    p0, p1 = (json.loads(r.user) for r in reqs[:2])
+    assert p0["context_before"] == []
+    assert p1["context_before"] == [TEXTS[0], TEXTS[1]]
+    assert p1["names"] == ["Matthew"] and "Rachel" in p0["names"] and "Marilla" in p0["names"]
+    assert all(set(p) >= {"task", "context_before", "names", "sentences"} for p in (p0, p1))
+
+
+def test_split_parts_carry_their_own_context(sents):
+    chunks, befores = {}, {}
+    reqs, _ = build_sentence_requests(sents, 1, LLMConfig(sentences_per_request=5), chunks, befores)
+    parts = make_splitter(chunks, LLMConfig(), befores)(reqs[0])
+    a, b = (json.loads(q.user) for q, _ in parts)
+    assert a["context_before"] == [] and b["context_before"] == [TEXTS[0], TEXTS[1]][: len(a["sentences"])][-2:]
+
+
+def test_mock_ctx_is_in_translation_so_no_warnings(sents):
+    st = BookState()
+    enrich_sentences(sents, 1, MockLLM(), LLMConfig(sentences_per_request=2), st)
+    assert not [w for w in st.warnings if "ctx" in w]

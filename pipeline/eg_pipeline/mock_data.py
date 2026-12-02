@@ -17,7 +17,10 @@ def _sentences_answer(payload: dict) -> dict:
         if n % 7 == 0 and len(s["tokens"]) >= 3:  # reguła atrapy: co siódme zdanie ma „frazę” z 3 pierwszych tokenów
             label = " ".join(tk[2] for tk in s["tokens"][:3])
             phrases.append({"a": 0, "b": 2, "label": label, "gl": f"gl({label})", "ctx": f"ctx({label})"})
-        out.append({"id": s["id"], "pl": f"[PL] {s['text']}", "words": words, "pairs": pairs, "phrases": phrases})
+        # `ctx` atrapy jest częścią jej „tłumaczenia” (jak wymaga prompt enrich-v2: ctx = dokładnie słowa z `pl`)
+        ctxs = " ".join(w["ctx"] for w in words + phrases)
+        out.append({"id": s["id"], "pl": f"[PL] {s['text']}" + (f" — {ctxs}" if ctxs else ""), "words": words, "pairs": pairs,
+                    "phrases": phrases})
     return {"sentences": out}
 
 

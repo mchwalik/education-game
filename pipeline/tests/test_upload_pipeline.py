@@ -9,6 +9,7 @@ import pytest
 from eg_pipeline import cli
 from eg_pipeline.config import LLMConfig, UploadConfig
 from eg_pipeline.pipeline import parse_chapters, run
+from eg_pipeline.prompts import PROMPT_VERSION
 from eg_pipeline.upload import ApiClient, UploadError
 from eg_pipeline.validate import validate_chapter_package, validate_manifest
 
@@ -148,7 +149,7 @@ def test_full_mock_run_validates_and_writes(tmp_path, synth_file, segmenter, nlp
         # manifest wskazuje dokładnie te bajty
         assert c["package"] == {"sha256": hashlib.sha256(raw).hexdigest(), "size": len(raw), "schema_version": "2.0"}
         assert c["sentence_count"] == pkg["chapter"]["sentence_count"] == len(pkg["sentences"])
-        assert pkg["provenance"]["model"]["name"] == "mock-llm" and pkg["provenance"]["prompt_version"] == "enrich-v1"
+        assert pkg["provenance"]["model"]["name"] == "mock-llm" and pkg["provenance"]["prompt_version"] == PROMPT_VERSION
         assert pkg["text_hash"] == manifest["book"]["text_hash"] and {s["chapter"] for s in pkg["sentences"]} == {c["n"]}
         assert validate_chapter_package(pkg)[0] in ("ok", "pominięto (brak schematu)")
         ids += [s["sentence_id"] for s in pkg["sentences"]]
