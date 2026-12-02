@@ -1,7 +1,14 @@
-/* Minimalny service worker (szkielet): cache powłoki aplikacji, network-first dla nawigacji.
-   Właściwa strategia offline (IndexedDB, paczki książek) — w kolejnych etapach. */
-const CACHE = 'eg-shell-v1';
+/* Minimalny service worker (szkielet): cache powłoki aplikacji, network-first dla nawigacji i statyki.
+   Właściwa strategia offline (IndexedDB, paczki książek) — w kolejnych etapach.
+   ZASADA: API (`/v1/*`) przy wspólnym originie NIGDY nie przechodzi przez ten SW — ani cache, ani fallback.
+   Dane trzyma IndexedDB; odpowiedź API zawsze z sieci, a przy braku sieci zwykły błąd fetch (nigdy HTML powłoki). */
+const CACHE = 'eg-shell-v2';
 const SHELL = ['/', '/manifest.webmanifest', '/icons/icon.svg'];
+
+/** Ścieżki API na tym samym originie, których SW nie dotyka. */
+function isApi(url) {
+  return url.pathname === '/v1' || url.pathname.startsWith('/v1/');
+}
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -23,7 +30,9 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const req = event.request;
-  if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
+  const url = new URL(req.url);
+  if (req.method !== 'GET' || url.origin !== self.location.origin) return;
+  if (isApi(url)) return; // bez respondWith: przeglądarka robi zwykłe żądanie sieciowe, bez cache SW
   event.respondWith(
     fetch(req)
       .then((res) => {
@@ -33,6 +42,12 @@ self.addEventListener('fetch', (event) => {
         }
         return res;
       })
-      .catch(() => caches.match(req).then((hit) => hit || caches.match('/'))),
+      .catch(() =>
+        caches
+          .match(req)
+          // powłoka (HTML) jako zapas tylko dla nawigacji; pozostałe żądania dostają zwykły błąd
+          .then((hit) => hit || (req.mode === 'navigate' ? caches.match('/') : undefined))
+          .then((hit) => hit || Response.error()),
+      ),
   );
 });

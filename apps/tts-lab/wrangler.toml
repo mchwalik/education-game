@@ -1,0 +1,10 @@
+# tts-lab jako Worker ze statycznymi zasobami (Workers Static Assets), bez skryptu Workera.
+# Dokumentacja: https://developers.cloudflare.com/workers/static-assets/ (nagłówki z public/_headers -> dist/_headers:
+# https://developers.cloudflare.com/workers/static-assets/headers/). Wdrożenie: npm run build -w @eg/tts-lab, potem
+# `npx wrangler deploy` w tym katalogu. Dostęp: aplikacja Cloudflare Access na hoście Workera (docs/WDROZENIE.md, P5).
+name = "eg-tts-lab"
+# Data zgodności: wartość „dzisiejsza” z przykładów dokumentacji z 02.12.2026; przy wdrożeniu ustaw dzień wdrożenia.
+compatibility_date = "2026-12-02"
+
+[assets]
+directory = "./dist"

@@ -15,8 +15,8 @@ npm run measure -w @eg/tts-lab -- q8 '{"backend":"wasm","dtype":"q8","threads":1
 
 ## Na telefonie (po wdrożeniu — kroki Marcina)
 
-Telefon musi mieć **https** (bez niego brak Cache Storage i crypto.subtle, a przez http://IP również WebGPU). Wdrożenie statyczne: `npm run build -w @eg/tts-lab`, katalog `dist/`
-na Cloudflare Pages (plik `public/_headers` ustawia COOP/COEP → wielowątkowy WASM; bez nich WASM jest jednowątkowy). Ma być za Cloudflare Access (aplikacja prywatna).
+Telefon musi mieć **https** (bez niego brak Cache Storage i crypto.subtle, a przez http://IP również WebGPU). Wdrożenie statyczne jako Worker ze statycznymi zasobami (Workers Static Assets, nie Pages — decyzja w docs/WDROZENIE.md, N8): `npm run build -w @eg/tts-lab`, potem `npx wrangler deploy` w tym katalogu (`wrangler.toml`: Worker `eg-tts-lab`, `assets.directory = ./dist`;
+plik `public/_headers` ustawia COOP/COEP → wielowątkowy WASM; bez nich WASM jest jednowątkowy). Ma być za Cloudflare Access (aplikacja prywatna).
 
 1. Otwórz adres w Chrome na Androidzie, na WiFi. 2. „Pobierz model” (domyślnie auto: q8 ≈ 92 MB). 3. „Generuj 10 zdań”. 4. Posłuchaj zdań i dotknij kilku słów.
 2. W sekcji „Homografy” oceń uchem auto vs ręcznie. 6. „Kopiuj wyniki (JSON)” i wklej do rozmowy. Najlepiej powtórzyć z backendem WebGPU/WASM i q8/q4f16.

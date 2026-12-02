@@ -14,7 +14,7 @@ export default defineConfig({
     ...(useLocal ? { launchOptions: { executablePath: localChrome } } : { channel: 'chrome' }),
   },
   webServer: {
-    command: 'npm run build && npm run preview',
+    command: 'npm run build && EG_E2E_API_STUB=1 npm run preview',
     url: 'http://localhost:4173',
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,

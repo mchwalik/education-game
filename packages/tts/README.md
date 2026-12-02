@@ -37,7 +37,7 @@ Kolejność kolejki (jedna synteza naraz): `now` > `chapter` (bieżący rozdzia�
 
 ```
 npm install            # w korzeniu repo (.npmrc pomija binaria CUDA onnxruntime-node)
-npm test -w @eg/tts    # Vitest: 64 testy (adapter/RPC, cache IndexedDB, kolejka, wybór backendu, znaczniki, segmentacja) na atrapie modelu
+npm test -w @eg/tts    # Vitest: 80 testów (adapter/RPC, cache IndexedDB, kolejka, wybór backendu, znaczniki, segmentacja, zapas Web Speech, koder WAV) na atrapach
 npm run typecheck -w @eg/tts
 npx tsx scripts/node-eval.ts q8 /tmp/eval   # prawdziwy model w Node (CPU) – WAV + JSON
 npx tsx scripts/g2p-homographs.ts           # tabela homografów
@@ -91,5 +91,14 @@ lub `pronunciations` podają fonemy (alfabet misaki: A=eɪ, I=aɪ, O=oʊ, W=aʊ)
 
 ## Plan awaryjny (gdy na telefonie za wolno)
 
-Generuje komputer (Node, `scripts/node-eval.ts` jako wzór: ten sam silnik, ta sama wymowa), wysyła przez API `PUT /v1/audio/:sentence_id` (PCM/WAV + znaczniki słów jako metadane);
-aplikacja pobiera `GET /v1/audio/:sentence_id` do cache zamiast generować. Kontrakt formatu audio/znaczników — do ustalenia z CONTRACTS/API.
+Dwa stopnie, od najtańszego:
+
+1. **Web Speech (`speechSynthesis`) — zapas w przeglądarce.** `AdaptiveTts` (`createAdaptiveBrowserTts`) czyta zdania przez Kokoro, a przechodzi na `WebSpeechTts` (głos systemowy `en`), gdy:
+   Kokoro jest niedostępne (brak Workera), model się nie pobrał/nie uruchomił (`model-load-failed`) albo jest za wolne — średni RTF z ostatnich 3 syntez (min. 2) powyżej `KOKORO_MAX_RTF`
+   (stała w `src/adaptive.ts`, **wartość startowa 1 do kalibracji pomiarem na telefonie w tts-lab**; sandbox dał 3–4, telefonu nie zmierzono). Wybór widać w `state.engine` (`kokoro` | `web-speech` | `none`)
+   oraz `state.fallbackReason` (`kokoro-unavailable` | `model-load-failed` | `too-slow` | `manual`) i `state.primaryError`. Web Speech nie daje znaczników słów, więc odsłuch pojedynczego słowa jest wtedy
+   niedostępny (`wordAvailability` → `no-timing`, `speakWord` → `false`), a `speakSentence` zwraca opis bez nagrania (`pcm.length === 0`, `words = []`). Powrót: `setEngine('kokoro')`.
+   `TtsState` w `@eg/contracts` nie ma pola `engine` — dodaje je `AdaptiveState` (rozszerzenie zgodne wstecznie); jeśli aplikacja ma je czytać z kontraktu, trzeba je tam dopisać.
+2. **Komputer generuje audio (Node) i wysyła do API.** `scripts/node-eval.ts` jako wzór (ten sam silnik, ta sama wymowa); `encodeWav` / `audioUploadParts` (`src/wav.ts`) dają WAV PCM16 mono + metadane `audio-meta`
+   (`PUT /v1/audio/:sentence_id` i `…/meta`). Wysyłka wymaga osobnego service tokenu Access (`CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET`; docs/WDROZENIE.md, P4c) — ciasteczka użytkownika skrypt Node nie ma.
+   Aplikacja pobiera `GET /v1/audio/:sentence_id` do cache zamiast generować; klient porównuje `text_hash` i `engine_key` z metadanych.

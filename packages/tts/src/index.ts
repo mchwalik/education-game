@@ -1,5 +1,31 @@
 export { Tts, type TtsDeps } from './tts';
-export { createBrowserTts } from './browser';
+export { createBrowserTts, createAdaptiveBrowserTts } from './browser';
+export {
+  AdaptiveTts,
+  KOKORO_MAX_RTF,
+  RTF_WINDOW,
+  RTF_MIN_SAMPLES,
+  type AdaptiveState,
+  type AdaptiveOptions,
+  type EngineChoice,
+  type FallbackReason,
+  type PrimaryEngine,
+} from './adaptive';
+export {
+  WebSpeechTts,
+  webSpeechSupported,
+  type SpeechSynthesisLike,
+  type UtteranceLike,
+  type VoiceLike,
+  type WebSpeechOptions,
+} from './web-speech';
+export {
+  encodeWav,
+  sentenceAudioToWav,
+  audioUploadParts,
+  WAV_HEADER_BYTES,
+  type AudioUpload,
+} from './wav';
 export { resolveConfig, engineKey, DEFAULT_MODEL_ID, DEFAULT_VOICE } from './config';
 export { chooseRuntime, type Environment, type Runtime, type Prefs } from './select';
 export { MemoryAudioCache, IdbAudioCache, cacheKey, type AudioCache } from './cache';

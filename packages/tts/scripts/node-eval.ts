@@ -9,6 +9,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { KokoroEngine } from '../src/engine/kokoro-engine';
 import { resolveConfig } from '../src/config';
+import { encodeWav } from '../src/wav';
 import type { Dtype } from '../src/types';
 
 const dtype = (process.argv[2] ?? 'q8') as Dtype;
@@ -77,20 +78,7 @@ for (const s of sents) {
     '/',
     s.tokens.length,
   );
-  const wav = Buffer.alloc(44 + r.pcm.length * 2);
-  wav.write('RIFF', 0);
-  wav.writeUInt32LE(36 + r.pcm.length * 2, 4);
-  wav.write('WAVEfmt ', 8);
-  wav.writeUInt32LE(16, 16);
-  wav.writeUInt16LE(1, 20);
-  wav.writeUInt16LE(1, 22);
-  wav.writeUInt32LE(24000, 24);
-  wav.writeUInt32LE(48000, 28);
-  wav.writeUInt16LE(2, 32);
-  wav.writeUInt16LE(16, 34);
-  wav.write('data', 36);
-  wav.writeUInt32LE(r.pcm.length * 2, 40);
-  Buffer.from(r.pcm.buffer, r.pcm.byteOffset, r.pcm.byteLength).copy(wav, 44);
+  const wav = encodeWav(r.pcm, r.sampleRate);
   fs.writeFileSync(path.join(outDir, `${dtype}_${s.id}.wav`), wav);
   results.push({ id: s.id, text: s.text, tokens: s.tokens, ...r, pcm: undefined });
 }
