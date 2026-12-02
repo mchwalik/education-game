@@ -19,3 +19,4 @@ secrets/
 
 # dzienniki koordynatora (robocze)
 docs/cos-*.md
+.secrets/
