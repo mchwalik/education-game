@@ -101,6 +101,9 @@ aktualnego cennika Anthropic.
   (żądanie gier nie zależy od odpowiedzi zdań). W trybie batch domyślnie cała książka to jedna partia (dawniej ≥ 2 KOLEJNE partie na rozdział,
   ≥ 76 dla 38 rozdziałów — nie mieściło się w limicie zadania); w sync fala = 1 rozdział (pierwszy rozdział gotowy od razu). Po odpowiedzi fali
   każdy rozdział jest pakowany, walidowany i wysyłany osobno.
+- **Ucięta odpowiedź** (`stop_reason = max_tokens`): żądanie nie jest ponawiane identycznie, tylko dzielone — porcja zdań na dwie
+  połówki (rekurencyjnie, aż do jednego zdania), pojedyncze zdanie lub żądanie gier raz z dwa razy większym `max_tokens`
+  (identyfikatory z przyrostkami `-a`/`-b`/`-x2`). Pozostałe żądania i ich klucze w cache się nie zmieniają.
 - **Limit czasu**: partia po przekroczeniu `EG_BATCH_TIMEOUT_SECONDS` albo `EG_RUN_DEADLINE_SECONDS` jest **anulowana** (`batches.cancel`),
   odbierane są wyniki, które zdążyły się policzyć (zapis do cache), a przebieg kończy się kodem 3 („do wznowienia”) i zgłoszeniem `error` do API
   (`PRZERWANO DO WZNOWIENIA …`). Partia w toku jest zapamiętana (`llm-cache/batches/`): ponowny przebieg DOŁĄCZA do niej zamiast tworzyć drugą.

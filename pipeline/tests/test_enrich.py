@@ -4,7 +4,7 @@ import pytest
 
 from eg_pipeline.annotate import annotate_sentences
 from eg_pipeline.config import LLMConfig
-from eg_pipeline.enrich import BookState, EnrichError, enrich_chapter, enrich_sentences, is_content
+from eg_pipeline.enrich import BookState, ChapterJob, EnrichError, enrich_chapter, enrich_sentences, enrich_wave, is_content
 from eg_pipeline.llm import LLMResponse, MockLLM
 from eg_pipeline.segment import SentenceRec
 
@@ -174,3 +174,62 @@ def test_bad_phrase_label_is_dropped_with_warning(sents):
 
     st, _ = run(sents, ColonPhrase())
     assert any("odrzucona fraza" in w for w in st.warnings)
+
+
+class TruncatingLLM(MockLLM):
+    """Atrapa, która ucina odpowiedź (stop_reason=max_tokens), gdy porcja ma więcej niż `max_sents` zdań
+    albo gdy `max_tokens` żądania jest mniejszy niż `need_tokens`."""
+
+    def __init__(self, max_sents=10**6, need_tokens=0):
+        super().__init__()
+        self.max_sents, self.need_tokens, self.seen = max_sents, need_tokens, []
+
+    def complete(self, requests):
+        ok, out = [], {}
+        for rq in requests:
+            self.seen.append((rq.custom_id, rq.max_tokens))
+            n = len(json.loads(rq.user).get("sentences", [])) or 1
+            if n > self.max_sents or rq.max_tokens < self.need_tokens:
+                out[rq.custom_id] = LLMResponse(rq.custom_id, None, "odpowiedź ucięta (max_tokens)")
+            else:
+                ok.append(rq)
+        for r in super().complete(ok):
+            out[r.custom_id] = r
+        return [out[rq.custom_id] for rq in requests]
+
+
+def test_truncated_chunk_is_split_not_retried_identically(sents):
+    llm = TruncatingLLM(max_sents=1)
+    st = BookState()
+    enrich_sentences(sents, 1, llm, LLMConfig(sentences_per_request=4, max_tokens=8000), st)
+    assert all(s.pl.startswith("[PL] ") for s in sents)
+    ids = [i for i, _ in llm.seen]
+    # porcja 4 zdań -> 2+2 -> 1+1+1+1; porcja 3 zdań -> 1+2 -> 1+1; żadne żądanie nie jest powtórzone identycznie
+    assert len(ids) == len(set(ids))
+    assert {"s-c01-0000-a-a", "s-c01-0000-b-b", "s-c01-0001-a", "s-c01-0001-b-b"} <= set(ids)
+    assert all(mt == 8000 for _, mt in llm.seen)
+
+
+def test_single_sentence_gets_double_max_tokens_once_then_gives_up(sents):
+    llm = TruncatingLLM(need_tokens=16000)
+    enrich_sentences(sents[:1], 1, llm, LLMConfig(sentences_per_request=1, max_tokens=8000), BookState())
+    assert llm.seen == [("s-c01-0000", 8000), ("s-c01-0000-x2", 16000)] and sents[0].pl.startswith("[PL] ")
+    with pytest.raises(EnrichError, match="dalszy podział niemożliwy"):
+        enrich_sentences(sents[:1], 1, TruncatingLLM(need_tokens=10**9), LLMConfig(sentences_per_request=1, max_tokens=8000), BookState())
+
+
+def test_split_keeps_cache_keys_of_other_requests(sents, tmp_path):
+    from eg_pipeline.cache import ResponseCache
+
+    cfg = LLMConfig(sentences_per_request=3, max_tokens=8000, games_per_chapter=3)
+    cache = ResponseCache(tmp_path, "mock-model", salt="t")
+    jobs = [ChapterJob(1, sents, BookState(), {s.sentence_id: s for s in sents})]
+    enrich_wave(jobs, TruncatingLLM(max_sents=2), cfg, cache)  # porcje 3-zdaniowe ucięte i podzielone, reszta zapisana w cache
+    first_writes = cache.writes
+    llm2 = TruncatingLLM(max_sents=2)
+    cache2 = ResponseCache(tmp_path, "mock-model", salt="t")
+    jobs2 = [ChapterJob(1, sents, BookState(), {s.sentence_id: s for s in sents})]
+    enrich_wave(jobs2, llm2, cfg, cache2)
+    # drugi przebieg: oryginalne porcje dalej są ucinane (nie ma ich w cache), ale części i niepodzielone żądania są brane z cache
+    assert first_writes > 0 and cache2.hits == first_writes
+    assert all(i.count("-") == 2 for i, _ in llm2.seen)  # do modelu idą tylko oryginalne porcje 3-zdaniowe (ucięte)

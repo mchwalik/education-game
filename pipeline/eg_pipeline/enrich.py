@@ -8,7 +8,8 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass, field
+import sys
+from dataclasses import dataclass, field, replace
 
 from .annotate import ASentence, AToken
 from .config import LLMConfig
@@ -62,10 +63,20 @@ def _core(t: str) -> str:
 _PARSE_ERRORS = (ValueError, KeyError, TypeError, IndexError)  # JSONDecodeError dziedziczy po ValueError
 
 
-def run_json(llm: LLMClient, requests: list[LLMRequest], parse, attempts: int = 2, cache: ResponseCache | None = None) -> dict:
+def _truncated(r: LLMResponse) -> bool:
+    return bool(r.error) and "max_tokens" in r.error
+
+
+def run_json(llm: LLMClient, requests: list[LLMRequest], parse, attempts: int = 2, cache: ResponseCache | None = None,
+             split=None) -> dict:
     """Żądania -> odpowiedzi -> `parse`. Z `cache` (wznawianie): gotowe, już sparsowane odpowiedzi są brane z dysku bez płacenia,
     a każda NOWA odpowiedź trafia do cache dopiero PO udanym sparsowaniu (zła odpowiedź nigdy nie jest zapamiętana).
-    Przy zatrzymaniu (budżet / limit czasu / anulowana partia) poprawne odpowiedzi z przerwanego wywołania też są zapisywane."""
+    Przy zatrzymaniu (budżet / limit czasu / anulowana partia) poprawne odpowiedzi z przerwanego wywołania też są zapisywane.
+
+    `split(rq)` (opcjonalnie): odpowiedź UCIĘTA na limicie `max_tokens` nie jest ponawiana identycznie (musiałaby paść tak samo),
+    tylko zastępowana mniejszymi żądaniami: lista par (żądanie, parser albo None = parser oryginału) albo None = poddaj się.
+    Wyniki części są scalane pod `custom_id` oryginału, więc wywołujący nie widzi podziału. Pozostałe żądania są niezmienione,
+    więc ich klucze w cache też (podział nie unieważnia zapisanych odpowiedzi)."""
     results: dict = {}
     errors: dict[str, str] = {}
     pending: list[LLMRequest] = []
@@ -94,6 +105,7 @@ def run_json(llm: LLMClient, requests: list[LLMRequest], parse, attempts: int = 
             cache.put(rq, r, getattr(llm, "model_version", ""))
         return True
 
+    truncated: list[LLMRequest] = []
     for _ in range(attempts):
         if not pending:
             break
@@ -105,10 +117,39 @@ def run_json(llm: LLMClient, requests: list[LLMRequest], parse, attempts: int = 
                 if r is not None:
                     accept(rq, r)
             raise
-        nxt = [rq for rq, r in zip(pending, resps) if not accept(rq, r)]
+        nxt = []
+        for rq, r in zip(pending, resps):
+            if accept(rq, r):
+                continue
+            (truncated if split is not None and _truncated(r) else nxt).append(rq)
         pending = nxt
     if pending:
         raise EnrichError("model nie zwrócił poprawnej odpowiedzi dla: " + "; ".join(f"{rq.custom_id} ({errors[rq.custom_id]})" for rq in pending))
+    if not truncated:
+        return results
+    # odpowiedzi ucięte: wszystkie podziały w JEDNYM wywołaniu (w trybie batch: jedna dodatkowa partia na poziom podziału)
+    subs_all: list[LLMRequest] = []
+    sub_parse: dict = {}
+    groups: list[tuple[LLMRequest, list[str]]] = []
+    for rq in truncated:
+        subs = split(rq)
+        if not subs:
+            raise EnrichError(f"model nie zwrócił poprawnej odpowiedzi dla: {rq.custom_id} ({errors[rq.custom_id]}; dalszy podział niemożliwy)")
+        print(f"[enrich] {rq.custom_id}: odpowiedź ucięta (max_tokens) -> " + ", ".join(f"{q.custom_id} (max_tokens {q.max_tokens})" for q, _ in subs),
+              file=sys.stderr)
+        for q, qp in subs:
+            sub_parse[q.custom_id] = qp if qp is not None else (lambda _q, d, _orig=rq: parse(_orig, d))
+            subs_all.append(q)
+        groups.append((rq, [q.custom_id for q, _ in subs]))
+    sub_res = run_json(llm, subs_all, lambda q, d: sub_parse[q.custom_id](q, d), attempts, cache, split)
+    for rq, ids in groups:
+        if len(ids) == 1:
+            results[rq.custom_id] = sub_res[ids[0]]
+        else:
+            merged: dict = {}
+            for i in ids:
+                merged.update(sub_res[i])
+            results[rq.custom_id] = merged
     return results
 
 
@@ -193,17 +234,49 @@ def _apply_sentence(s: ASentence, e: dict, state: BookState) -> None:
                 t.ph = idx
 
 
-def build_sentence_requests(sents: list[ASentence], chapter: int, cfg: LLMConfig) -> tuple[list[LLMRequest], dict]:
+def _sentence_request(cid: str, chunk: list[ASentence], max_tokens: int) -> LLMRequest:
+    payload = {"task": "sentences", "sentences": [_sentence_payload(s) for s in chunk]}
+    return LLMRequest(cid, SYSTEM_SENTENCES, json.dumps(payload, ensure_ascii=False), max_tokens, "enrich_sentences")
+
+
+def build_sentence_requests(sents: list[ASentence], chapter: int, cfg: LLMConfig,
+                            chunks_out: dict | None = None) -> tuple[list[LLMRequest], dict]:
     n = max(1, cfg.sentences_per_request)
     chunks = [sents[i : i + n] for i in range(0, len(sents), n)]
     requests, parsers = [], {}
     for ci, chunk in enumerate(chunks):
         cid = f"s-c{chapter:02d}-{ci:04d}"
-        payload = {"task": "sentences", "sentences": [_sentence_payload(s) for s in chunk]}
-        rq = LLMRequest(cid, SYSTEM_SENTENCES, json.dumps(payload, ensure_ascii=False), cfg.max_tokens, "enrich_sentences")
-        requests.append(rq)
+        requests.append(_sentence_request(cid, chunk, cfg.max_tokens))
         parsers[cid] = _parse_sentences(chunk)
+        if chunks_out is not None:
+            chunks_out[cid] = chunk
     return requests, parsers
+
+
+def make_splitter(chunks: dict, cfg: LLMConfig):
+    """Podział żądania z uciętą odpowiedzią (dla `run_json`): porcja zdań -> dwie połówki (rekurencyjnie, aż do jednego zdania);
+    pojedyncze zdanie albo żądanie gier -> raz to samo żądanie z dwa razy większym `max_tokens`; dalej -> None (błąd).
+    Nowe identyfikatory dopisują przyrostek (-a/-b/-x2), więc zostają w alfabecie custom_id Batch API."""
+    cap = 2 * cfg.max_tokens
+
+    def split(rq: LLMRequest):
+        chunk = chunks.get(rq.custom_id)
+        if chunk is not None and len(chunk) > 1:
+            mid = len(chunk) // 2
+            out = []
+            for suffix, part in (("a", chunk[:mid]), ("b", chunk[mid:])):
+                cid = f"{rq.custom_id}-{suffix}"
+                chunks[cid] = part
+                out.append((_sentence_request(cid, part, rq.max_tokens), _parse_sentences(part)))
+            return out
+        if rq.max_tokens < cap:
+            cid = f"{rq.custom_id}-x2"
+            if chunk is not None:
+                chunks[cid] = chunk
+            return [(replace(rq, custom_id=cid, max_tokens=cap), None)]
+        return None
+
+    return split
 
 
 def apply_sentence_results(sents: list[ASentence], requests: list[LLMRequest], results: dict, state: BookState) -> None:
@@ -215,8 +288,9 @@ def apply_sentence_results(sents: list[ASentence], requests: list[LLMRequest], r
 
 def enrich_sentences(sents: list[ASentence], chapter: int, llm: LLMClient, cfg: LLMConfig, state: BookState,
                      cache: ResponseCache | None = None) -> None:
-    requests, parsers = build_sentence_requests(sents, chapter, cfg)
-    results = run_json(llm, requests, lambda rq, data: parsers[rq.custom_id](rq, data), cache=cache)
+    chunks: dict = {}
+    requests, parsers = build_sentence_requests(sents, chapter, cfg, chunks)
+    results = run_json(llm, requests, lambda rq, data: parsers[rq.custom_id](rq, data), cache=cache, split=make_splitter(chunks, cfg))
     apply_sentence_results(sents, requests, results, state)
 
 
@@ -275,7 +349,7 @@ def enrich_games(sents: list[ASentence], chapter: int, llm: LLMClient, cfg: LLMC
     if built is None:
         return
     rq, parse, cands = built
-    data = run_json(llm, [rq], parse, cache=cache)[rq.custom_id]
+    data = run_json(llm, [rq], parse, cache=cache, split=make_splitter({}, cfg))[rq.custom_id]
     apply_games(data, cands, chapter, state, all_sentences, nlp)
 
 
@@ -370,9 +444,10 @@ def enrich_wave(jobs: list[ChapterJob], llm: LLMClient, cfg: LLMConfig, cache: R
     Wyniki są stosowane per rozdział: najpierw zdania (gl/ctx), potem gry — jak w `enrich_chapter`."""
     requests: list[LLMRequest] = []
     parsers: dict = {}
+    chunks: dict = {}
     plans = []
     for job in jobs:
-        sreqs, sparsers = build_sentence_requests(job.sents, job.chapter, cfg)
+        sreqs, sparsers = build_sentence_requests(job.sents, job.chapter, cfg, chunks)
         built = build_games_request(job.sents, job.chapter, cfg)
         requests += sreqs
         parsers.update(sparsers)
@@ -381,7 +456,7 @@ def enrich_wave(jobs: list[ChapterJob], llm: LLMClient, cfg: LLMConfig, cache: R
             requests.append(grq)
             parsers[grq.custom_id] = gparse
         plans.append((job, sreqs, built))
-    results = run_json(llm, requests, lambda rq, data: parsers[rq.custom_id](rq, data), cache=cache)
+    results = run_json(llm, requests, lambda rq, data: parsers[rq.custom_id](rq, data), cache=cache, split=make_splitter(chunks, cfg))
     for job, sreqs, built in plans:
         apply_sentence_results(job.sents, sreqs, results, job.state)
         if built:
