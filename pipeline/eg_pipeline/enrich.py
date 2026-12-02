@@ -7,6 +7,7 @@ Wynik modelu jest ZAWSZE walidowany i scalany tym samym kodem — atrapa odpowia
 from __future__ import annotations
 
 import json
+import random
 import re
 import sys
 from dataclasses import dataclass, field, replace
@@ -216,6 +217,8 @@ def _parse_sentences(chunk: list[ASentence]):
     return parse
 
 
+_PUNCT = re.compile(r"[.,;:!?\"“”‘()\[\]—–]+|(?<![A-Za-z])'|'(?![A-Za-z])")  # bez apostrofu wewnątrz słowa (one's)
+_EDGE = " .,;:!?\"'“”‘’()[]—–-_"
 _BRACKETS = re.compile(r"\s*[\(\[][^\)\]]*[\)\]]")
 
 
@@ -247,19 +250,23 @@ def _apply_sentence(s: ASentence, e: dict, state: BookState) -> None:
         elif raw and not _in_translation(raw, s.pl):
             state.warnings.append(f"{s.sentence_id}: ctx {raw!r} słowa {_core(t.t)!r} nie występuje dosłownie w tłumaczeniu")
         t.gl, t.ctx, t.pl = w["gl"].strip(), ctx, ctx
+    for t in s.tokens:  # puste glosy słów treściowych (np. c02:s0008 „looked”) — do raportu jakości
+        if is_content(t) and not (t.gl or "").strip():
+            state.warnings.append(f"{s.sentence_id}: pusty glos słowa {_core(t.t)!r}")
     for p in e.get("pairs", []):
         a, b = int(p["a"]), int(p["b"])
         if 0 <= a < len(s.tokens) and s.tokens[a].prt and s.tokens[a].prt["b"] == b:
             s.tokens[a].prt["gl"] = str(p["gl"]).strip()  # ten sam słownik jest też w tokenie cząstki
     for p in e.get("phrases", []):
-        label = re.sub(r"\s+", " ", str(p["label"]).strip().lower())
-        if not label or ":" in label or "#" in label:
+        raw_label = str(p["label"])
+        label = re.sub(r"\s+", " ", _PUNCT.sub("", raw_label).strip().lower())  # etykieta bez interpunkcji
+        if not label or ":" in raw_label or "#" in raw_label:
             state.warnings.append(f"{s.sentence_id}: odrzucona fraza {label!r}")
             continue
         a, b = int(p["a"]), int(p["b"])
         key = label  # D1: klucz frazy = sam tekst (lemma_key = `en:phrase:<klucz>` powstaje po stronie aplikacji)
         idx = state.phrase_index.get(key)
-        surface = " ".join(_plain(t.t) for t in s.tokens[a : b + 1])
+        surface = " ".join(_plain(t.t) for t in s.tokens[a : b + 1]).strip(_EDGE)
         occ = {"sentence_id": s.sentence_id, "a": a, "b": b, "label": surface}
         if idx is None:
             idx = len(state.phrases)
@@ -366,6 +373,26 @@ def enrich_sentences(sents: list[ASentence], chapter: int, llm: LLMClient, cfg: 
 
 
 # --- gry -----------------------------------------------------------------------------------------
+POOL_SIZE = 60
+SCRAMBLE_MIN_WORDS, SCRAMBLE_MAX_WORDS = 5, 8  # długość zdań rozsypanki (wyrazy z literami), wg makiety
+SCRAMBLE_PER_CHAPTER = 30
+
+
+def word_count(s: ASentence) -> int:
+    return sum(1 for t in s.tokens if re.search(r"[A-Za-z]", t.t))
+
+
+def scramble_sentences(sents: list[ASentence], limit: int = SCRAMBLE_PER_CHAPTER) -> list[ASentence]:
+    """Zdania do rozsypanki: pełne zdania 5–8 wyrazów z co najmniej 2 słowami treściowymi, rozłożone równo po rozdziale."""
+    elig = [s for s in sents
+            if SCRAMBLE_MIN_WORDS <= word_count(s) <= SCRAMBLE_MAX_WORDS
+            and re.match(r"^[\"“'_]*[A-Z]", s.text) and re.search(r"[.!?][\"”'_]*$", s.text)
+            and sum(1 for t in s.tokens if is_content(t) and not t.pn) >= 2]
+    if len(elig) <= limit:
+        return elig
+    return [elig[int(i * len(elig) / limit)] for i in range(limit)]
+
+
 def pick_candidates(sents: list[ASentence], count: int) -> list[ASentence]:
     elig = [s for s in sents if sum(1 for t in s.tokens if is_content(t)) >= 3]
     if count <= 0 or not elig:
@@ -389,7 +416,9 @@ def build_games_request(sents: list[ASentence], chapter: int, cfg: LLMConfig):
     cands = pick_candidates(sents, cfg.games_per_chapter)
     if not cands:
         return None
-    pool = sorted({t.lem for s in sents for t in s.tokens if is_content(t)})[:60]
+    # pula dystraktorów: losowa (deterministyczna dla rozdziału), NIE alfabetyczna — `sorted(...)[:60]` dawało same słowa na a/b
+    lemmas = sorted({t.lem for s in sents for t in s.tokens if is_content(t)})
+    pool = random.Random(f"pool-c{chapter}").sample(lemmas, min(POOL_SIZE, len(lemmas)))
     payload = {
         "task": "games",
         "chapter": chapter,
@@ -491,7 +520,19 @@ def apply_games(data: dict, cands: list[ASentence], chapter: int, state: BookSta
                 "opts": [{"w": ans, "src": "current_chapter"}] + [{"w": w, "src": "current_chapter"} for w in d],
             }, ctx)
         )
-    for s in cands:
+    # brakujące gry: każdy kandydat powinien dostać definicję, podstawienie i lukę
+    for key in ("definition", "substitution", "gap"):
+        got = {str(it.get("sentence_id")) for it in data.get(key, []) if isinstance(it, dict)}
+        for s in cands:
+            if s.sentence_id not in got:
+                state.warnings.append(f"c{chapter}: brak gry {key} dla {s.sentence_id}")
+    for it in state.games["gap"]:
+        if it.get("validated") is False and it.get("sentence_id") in by_id:
+            state.warnings.append(f"c{chapter}: luka {it['sentence_id']} odrzucona przez walidator")
+    # rozsypanka: zdania 5–8 wyrazów z całego rozdziału (kandydaci gier bywają dłużsi)
+    chapter_sents = [x for x in all_sentences.values() if getattr(getattr(x, "rec", None), "chapter", chapter) == chapter] or list(cands)
+    chapter_sents.sort(key=lambda x: x.sentence_id)
+    for s in scramble_sentences(chapter_sents):
         state.games["scramble"].append(apply_validator("scramble", {"sentence_id": s.sentence_id}, ctx))
 
 

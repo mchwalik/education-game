@@ -61,8 +61,12 @@ def test_phrasal_pair_gets_gloss_on_both_tokens(sents):
 def test_games_items_and_validator_state(sents):
     st, _ = run(sents)
     g = st.games
-    assert len(g["gap"]) == len(g["definition"]) == len(g["substitution"]) == len(g["scramble"]) == 3
-    assert all(it["validated"] for it in g["gap"]) and {it["validator"] for it in g["gap"]} == {"gap-structure@1"}
+    assert len(g["gap"]) == len(g["definition"]) == len(g["substitution"]) == 3
+    # rozsypanka: wszystkie pełne zdania rozdziału z 5–8 wyrazami (niezależnie od kandydatów gier)
+    from eg_pipeline.enrich import word_count
+    want = [s.sentence_id for s in sents if 5 <= word_count(s) <= 8]
+    assert [it["sentence_id"] for it in g["scramble"]] == want and want
+    assert all(it["validated"] for it in g["gap"]) and {it["validator"] for it in g["gap"]} == {"gap-ambiguity@2"}
     # gry 3 i 4: prawdziwe walidatory @1; atrapa modelu daje podstawienie `lemat-sub` (nieistniejące słowo) — walidator je odrzuca
     assert {it["validator"] for it in g["definition"]} == {"definition-leak@1"}
     assert {it["validator"] for it in g["substitution"]} == {"substitution-check@1"}
@@ -290,3 +294,53 @@ def test_truncated_response_inside_interrupted_call_is_remembered(sents, tmp_pat
     with pytest.raises(DeadlineReached):
         run_json(Interrupting(), [rq], lambda q, d: d, cache=cache, split=lambda q: None)
     assert cache.is_truncated(rq) and cache.get(rq) is None
+
+
+# --- kontrola jakości 02.12.2026 ---------------------------------------------------------------
+def test_games_pool_is_random_not_alphabetical(sents):
+    from eg_pipeline.enrich import build_games_request
+    from eg_pipeline.config import LLMConfig
+    rq, _p, _c = build_games_request(sents, 1, LLMConfig())
+    pool = json.loads(rq.user)["candidates"][0]["pool"]
+    assert sorted(pool) != pool or len(pool) < 3
+    rq2, _p, _c = build_games_request(sents, 1, LLMConfig())
+    assert json.loads(rq2.user)["candidates"][0]["pool"] == pool  # deterministycznie (cache odpowiedzi zostaje ważny)
+
+
+def test_phrase_label_without_punctuation(sents):
+    from eg_pipeline.enrich import BookState, _apply_sentence
+    s = sents[2]
+    st = BookState()
+    e = {"id": s.sentence_id, "pl": s.text, "words": [], "pairs": [],
+         "phrases": [{"a": len(s.tokens) - 2, "b": len(s.tokens) - 1, "label": "At all.", "gl": "wcale", "ctx": "wcale"}]}
+    _apply_sentence(s, e, st)
+    ph = st.phrases[-1]
+    assert ph["label"] == "at all" and ph["occurrences"][0]["label"] == "at all"
+
+
+def test_empty_gloss_warns(sents):
+    from eg_pipeline.enrich import BookState, _apply_sentence, is_content
+    s = sents[1]
+    i = next(k for k, t in enumerate(s.tokens) if is_content(t))
+    for t in s.tokens:
+        t.gl = ""
+    st = BookState()
+    _apply_sentence(s, {"id": s.sentence_id, "pl": "x", "words": [{"i": i, "gl": "", "ctx": "x"}], "pairs": [], "phrases": []}, st)
+    assert any("pusty glos" in w for w in st.warnings)
+
+
+def test_gap_synonym_distractor_is_ambiguous(sents):
+    from eg_pipeline.validators import GapAmbiguityValidator, ValidationContext
+    s = sents[2]
+    i = next(k for k, t in enumerate(s.tokens) if t.lem == "see")
+    item = {"sentence_id": s.sentence_id, "token_index": i, "lemma": "see", "pos": "verb", "answer": "saw",
+            "opts": [{"w": "saw"}, {"w": "ate"}, {"w": "ran"}, {"w": "witnessed"}]}
+
+    class NoFit:
+        def lift(self, *a):
+            return -99.0
+
+    res = GapAmbiguityValidator().validate(item, ValidationContext({s.sentence_id: s}, fit_scorer=NoFit()))
+    assert not res.ok and any(a["w"] == "witnessed" for a in res.detail["ambiguous"])
+    item["opts"][3] = {"w": "sang"}
+    assert GapAmbiguityValidator().validate(item, ValidationContext({s.sentence_id: s}, fit_scorer=NoFit())).ok

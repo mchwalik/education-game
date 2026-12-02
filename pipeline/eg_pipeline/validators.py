@@ -81,6 +81,43 @@ class GapStructureValidator:
         return ValidationResult(not reasons, reasons)
 
 
+class GapAmbiguityValidator(GapStructureValidator):
+    """Luka: struktura (jak gap-structure) + niejednoznaczność — w luce może pasować DOKŁADNIE jedna opcja.
+    Dystraktor jest niejednoznaczny, gdy (a) jest synonimem odpowiedzi w WordNet (wspólny synset w pierwszych sensach) albo
+    (b) model językowy ocenia zdanie z dystraktorem co najmniej tak dobrze jak z odpowiedzią (lift > LIFT_MIN, jak w Podstawieniu).
+    Bez modelu (EG_FIT_MODEL=off / brak transformers) działa tylko test (a)."""
+
+    name, version = "gap-ambiguity", 2
+
+    def validate(self, item: dict, ctx: ValidationContext) -> ValidationResult:
+        base = super().validate(item, ctx)
+        if not base.ok:
+            return base
+        s = ctx.sentences.get(item["sentence_id"])
+        ans, lemma, pos = item["answer"], str(item.get("lemma") or item["answer"]).lower(), item.get("pos", "")
+        wn = wordnet()
+        scorer = ctx.fit_scorer if ctx.fit_scorer is not None else default_fit_scorer()
+        amb = []
+        for o in item["opts"]:
+            w = o["w"]
+            if w.lower() == ans.lower():
+                continue
+            if wn.covers(pos):
+                bases = wn.bases(w, pos) or [w.lower()]
+                if any(wn.relation(lemma, b, pos, SENSES_K)[0] >= 3 for b in bases):
+                    amb.append({"w": w, "why": "synonim odpowiedzi (WordNet)"})
+                    continue
+            if scorer is not None:
+                pair = substituted_texts(s, item["token_index"], ans, w)
+                if pair is not None:
+                    lift = scorer.lift(pair[0], pair[1], ans, w)
+                    if lift > LIFT_MIN:
+                        amb.append({"w": w, "why": f"pasuje w kontekście (lift {lift:.2f} > {LIFT_MIN})"})
+        if amb:
+            return ValidationResult(False, [f"luka niejednoznaczna: {a['w']} — {a['why']}" for a in amb], {"ambiguous": amb})
+        return ValidationResult(True, [])
+
+
 class ScrambleStructureValidator:
     name, version = "scramble-structure", 1
 
@@ -461,7 +498,7 @@ class SubstitutionCheckValidator:
 
 
 REGISTRY: dict[str, GameValidator] = {
-    "gap": GapStructureValidator(),
+    "gap": GapAmbiguityValidator(),
     "scramble": ScrambleStructureValidator(),
     "definition": DefinitionLeakValidator(),
     "substitution": SubstitutionCheckValidator(),
