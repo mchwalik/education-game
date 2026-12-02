@@ -1,0 +1,25 @@
+{
+  "name": "@eg/sync",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Klient synchronizacji Education game: kolejka niewysłanych zdarzeń (IndexedDB), wysyłka partiami, pobieranie z kursorem, ponawianie, wygaśnięcie sesji Access",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@eg/core": "*",
+    "fake-indexeddb": "^6.0.0",
+    "typescript": "^5.6.0",
+    "vitest": "^3.0.0"
+  },
+  "dependencies": {
+    "@eg/contracts": "*"
+  }
+}
