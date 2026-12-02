@@ -1,0 +1,23 @@
+{
+  "book": {
+    "book_id": "gutenberg:45",
+    "title": "Anne of Green Gables",
+    "author": "Lucy Maud Montgomery",
+    "status": "ready",
+    "status_detail": null,
+    "chapters_ready": 38,
+    "chapters_total": 38,
+    "text_hash": "f16d05ec6b29248d2c61adb1e9263f78e4f7bace1b955014a2d17872cfe4064d",
+    "schema_version": "2.0",
+    "manifest": {
+      "sha256": "f16d05ec6b29248d2c61adb1e9263f78e4f7bace1b955014a2d17872cfe4064d",
+      "size": 4096,
+      "uploaded_at": "2026-12-02T08:15:00.000Z"
+    },
+    "created_at": "2026-12-02T08:00:00.000Z",
+    "updated_at": "2026-12-02T08:15:00.000Z"
+  },
+  "job": null,
+  "dispatched": false,
+  "note": "already_ready"
+}

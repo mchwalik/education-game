@@ -1,0 +1,12 @@
+{
+  "event_id": "01a235c4-aaf8-7bcc-9dee-ff1021324354",
+  "ts": "2026-12-02T08:00:09.000Z",
+  "device_id": "server",
+  "type": "import_done",
+  "book_id": "gutenberg:45",
+  "payload": {
+    "job_id": "0b3f4a52-6c1e-4f0a-9d63-7a1f2f9c0e11",
+    "package_sha256": "f16d05ec6b29248d2c61adb1e9263f78e4f7bace1b955014a2d17872cfe4064d",
+    "size": 1024
+  }
+}

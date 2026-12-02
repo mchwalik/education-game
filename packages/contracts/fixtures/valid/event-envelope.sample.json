@@ -1,0 +1,8 @@
+{
+  "event_id": "01a235c4-9770-7031-8253-64758697a8b9",
+  "type": "rating",
+  "ts": "2026-12-02T08:00:04.000Z",
+  "device_id": "dev-phone.01",
+  "book_id": null,
+  "payload": { "item_id": "en:cottage:noun#1", "grade": "Good", "extra_field_from_newer_client": 1 }
+}

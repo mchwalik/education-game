@@ -1,0 +1,39 @@
+{
+  "schema_version": "1.0",
+  "sentence_id": "g45:c01:s0003",
+  "text_hash": "sha256:f16d05ec6b29248d2c61adb1e9263f78e4f7bace1b955014a2d17872cfe4064d",
+  "engine_key": "onnx-community/Kokoro-82M-v1.0-ONNX-timestamped|fp32|af_heart|1|0",
+  "voice": "af_heart",
+  "format": { "mime": "audio/wav", "sample_rate": 24000, "channels": 1 },
+  "duration_sec": 1.5,
+  "words": [
+    {
+      "token_index": 0,
+      "text": "She",
+      "start": 0,
+      "end": 0.3,
+      "confidence": 0.98,
+      "alignment": "exact",
+      "phoneme_count": 3
+    },
+    {
+      "token_index": 1,
+      "text": "was",
+      "start": 0.3,
+      "end": 0.55,
+      "confidence": 0.97,
+      "alignment": "exact",
+      "phoneme_count": 3
+    },
+    {
+      "token_index": 2,
+      "text": "a",
+      "start": 0.55,
+      "end": 0.65,
+      "confidence": 0.6,
+      "alignment": "isolated"
+    }
+  ],
+  "phonemes": "ʃi wʌz ə",
+  "generated_at": "2026-12-02T08:00:30.000Z"
+}

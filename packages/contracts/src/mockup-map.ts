@@ -1,0 +1,530 @@
+/**
+ * Mapowanie „pole mockupu → pole kontraktu”. To jest ŹRÓDŁO tabeli w README (generowanej skryptem
+ * `scripts/gen-readme-table.ts`) oraz podstawa testu pokrycia: każde pole, które realnie występuje
+ * w danych mockupu (czytanie.html, utrwalanie.html, kolekcja.html), musi tu mieć wiersz.
+ *
+ * `how`: same = ta sama nazwa i znaczenie · renamed = inna nazwa, to samo znaczenie ·
+ *        changed = to samo pole, inny kształt/zakres · derived = wyliczane (nie przechowywane) ·
+ *        runtime = tylko w czasie działania (typ w game.ts) · dropped = nie przenoszone (uzasadnienie).
+ */
+export type MapHow = 'same' | 'renamed' | 'changed' | 'derived' | 'runtime' | 'dropped';
+
+export interface MockupMapping {
+  /** Obszar w mockupie, np. `czytanie.DATA.sents[].toks[]`. */
+  area: string;
+  field: string;
+  /** Pole w kontrakcie (nazwa schematu › ścieżka) albo `—`. */
+  contract: string;
+  how: MapHow;
+  note?: string;
+}
+
+const m = (
+  area: string,
+  field: string,
+  contract: string,
+  how: MapHow,
+  note?: string,
+): MockupMapping => ({
+  area,
+  field,
+  contract,
+  how,
+  ...(note ? { note } : {}),
+});
+
+const S = 'czytanie.DATA.sents[]';
+const T = 'czytanie.DATA.sents[].toks[]';
+const P = 'czytanie.DATA.phrases[]';
+
+export const MOCKUP_FIELD_MAP: readonly MockupMapping[] = [
+  // ---- czytanie: DATA ----
+  m(
+    'czytanie.DATA',
+    'book',
+    'book-manifest › book.title',
+    'renamed',
+    'tytuł lektury; w magazynie jako `book`',
+  ),
+  m(
+    'czytanie.DATA',
+    'sents',
+    'chapter-package › sentences',
+    'renamed',
+    'jedna paczka = jeden rozdział',
+  ),
+  m('czytanie.DATA', 'phrases', 'chapter-package › phrases', 'same'),
+  m(
+    S,
+    'id',
+    'chapter-package › sentences[].sentence_id',
+    'changed',
+    '`c1s01` → `g45:c01:s0001` (numer zdania w rozdziale, 1-based)',
+  ),
+  m(S, 'w', '—', 'derived', 'liczba tokenów = `tokens.length` (zweryfikowane na danych mockupu)'),
+  m(
+    S,
+    'p',
+    'chapter-package › sentences[].para',
+    'renamed',
+    'akapit od 0, numeracja w obrębie rozdziału',
+  ),
+  m(S, 'toks', 'chapter-package › sentences[].tokens', 'renamed'),
+  m(S, 'pl', 'chapter-package › sentences[].pl', 'same'),
+  m(
+    S,
+    'raw',
+    'chapter-package › sentences[].text',
+    'renamed',
+    'z markerami kursywy `_x_`; `text` = złożone tokeny (reguła `text_mismatch`)',
+  ),
+
+  m(T, 't', 'chapter-package › tokens[].t', 'same', 'forma z interpunkcją i markerami kursywy'),
+  m(
+    T,
+    'sep',
+    'chapter-package › tokens[].sep',
+    'same',
+    'separator PRZED tokenem: spacja albo `--`',
+  ),
+  m(T, 'k', 'chapter-package › tokens[].k', 'same'),
+  m(T, 'lem', 'chapter-package › tokens[].lem', 'same'),
+  m(T, 'pl', 'chapter-package › tokens[].pl', 'same', 'opcjonalne; w mockupie może być puste'),
+  m(
+    T,
+    'upos',
+    'chapter-package › tokens[].upos',
+    'changed',
+    'mockup: „treściowy” / „PRON Prs” / „NUM-DET” / UPOS; kontrakt: tylko prawdziwy UPOS (enum)',
+  ),
+  m(
+    T,
+    'f',
+    'chapter-package › tokens[].func',
+    'renamed',
+    'niezależne od `upos` (mockup oznacza tak też „as”, „at”, „one”)',
+  ),
+  m(
+    T,
+    'blk',
+    'chapter-package › tokens[].blk',
+    'same',
+    'polska klasa wyrazu funkcyjnego (powód odmowy zapisu)',
+  ),
+  m(
+    T,
+    'cls',
+    'chapter-package › tokens[].cls',
+    'same',
+    'PRZESTARZAŁE, tylko zgodność: UI używa `blk || cls`',
+  ),
+  m(
+    T,
+    'pos',
+    'chapter-package › tokens[].pos',
+    'same',
+    'polska etykieta do dymka; NIE jest częścią w `lemma_key` (ta jest w `lexicon[].pos`)',
+  ),
+  m(
+    T,
+    'n',
+    'chapter-package › tokens[].n',
+    'changed',
+    'liczba wystąpień formy w TYM ROZDZIALE (paczka rozdziału nie zna reszty lektury); lektura = suma po rozdziałach',
+  ),
+  m(
+    T,
+    'prt',
+    'chapter-package › tokens[].prt',
+    'changed',
+    'tablica `[a, b, key, gl]` → obiekt `{a, b, key, gl}`',
+  ),
+  m(T, 'pn', 'chapter-package › tokens[].pn', 'same', 'brak pola = false'),
+  m(
+    T,
+    'ph',
+    'chapter-package › tokens[].ph',
+    'changed',
+    'indeks w `phrases[]` paczki (frazy scalone po `key`); BRIEF dopuszcza null',
+  ),
+  m(T, 'gl', 'chapter-package › tokens[].gl', 'same'),
+  m(T, 'ctx', 'chapter-package › tokens[].ctx', 'same'),
+  m(
+    T,
+    'po',
+    'chapter-package › tokens[].po',
+    'changed',
+    'liczone w obrębie rozdziału; dodatkowo na poziomie lematu: `lexicon[].phrase_only`',
+  ),
+
+  m(
+    P,
+    'si',
+    'chapter-package › phrases[].occurrences[].sentence_id',
+    'changed',
+    'indeks zdania → `sentence_id`',
+  ),
+  m(P, 'a', 'chapter-package › phrases[].occurrences[].a', 'same'),
+  m(P, 'b', 'chapter-package › phrases[].occurrences[].b', 'same'),
+  m(
+    P,
+    'key',
+    'chapter-package › phrases[].key',
+    'same',
+    'mockup ma wpis na KAŻDE wystąpienie; paczka scala wystąpienia o tym samym `key`',
+  ),
+  m(
+    P,
+    'label',
+    'chapter-package › phrases[].label / occurrences[].label',
+    'changed',
+    'etykieta bywa inna w każdym miejscu („keeping a sharp eye on”, „To be sure”)',
+  ),
+  m(P, 'gl', 'chapter-package › phrases[].gl', 'same'),
+  m(P, 'ctx', 'chapter-package › phrases[].ctx / occurrences[].ctx', 'changed'),
+
+  // ---- czytanie: magazyn i pozycja ----
+  m(
+    'eg_saved_v1',
+    'key',
+    'event word_saved › item_id',
+    'changed',
+    '`brook` → `en:brook:noun#1` (lemat + pos + epoka)',
+  ),
+  m('eg_saved_v1', 'word', 'event word_saved › word; collection-entry › word', 'same'),
+  m('eg_saved_v1', 'lemma', 'event word_saved › lemma; collection-entry › lemma', 'same'),
+  m(
+    'eg_saved_v1',
+    'kind',
+    'event word_saved › kind; collection-entry › kind',
+    'same',
+    'word | phrase | pair',
+  ),
+  m('eg_saved_v1', 'gloss', 'event word_saved › gloss; collection-entry › gloss', 'same'),
+  m(
+    'eg_saved_v1',
+    'glossCtx',
+    'event word_saved › gloss_ctx; collection-entry › gloss_ctx',
+    'renamed',
+  ),
+  m(
+    'eg_saved_v1',
+    'sentence',
+    'event word_saved › sentence (+ sentence_id)',
+    'changed',
+    'tekst bez kursywy; dodatkowo `sentence_id`',
+  ),
+  m(
+    'eg_saved_v1',
+    'book',
+    'event envelope › book_id; collection-entry › contexts[].book_title',
+    'changed',
+    'tytuł → `book_id` (tytuł z paczki)',
+  ),
+  m(
+    'eg_saved_v1',
+    'source',
+    'event word_saved › source',
+    'changed',
+    '`czytanie` → `reading`, `gra-N` → `game-N`',
+  ),
+  m(
+    'eg_saved_v1',
+    'ts',
+    'event envelope › ts; collection-entry › added_at',
+    'changed',
+    'milisekundy → ISO 8601',
+  ),
+  m('eg_saved_v1', 'noGloss', 'collection-entry › no_gloss', 'renamed'),
+  m('eg_saved_v1', 'phraseOnly', 'collection-entry › phrase_only', 'renamed'),
+  m(
+    'eg_read_pos_45',
+    'indeks zdania',
+    'event reading_position › sentence_id, index',
+    'changed',
+    'klucz localStorage → zdarzenie dziennika',
+  ),
+  m('eg_read_page_45', 'numer strony (stary)', '—', 'dropped', 'mockup sam go migruje i usuwa'),
+
+  // ---- utrwalanie: Luka ----
+  m(
+    'utrwalanie.MAT.g5[]',
+    'ch',
+    'chapter-package › sentences[].chapter (przez sentence_id)',
+    'derived',
+  ),
+  m(
+    'utrwalanie.MAT.g5[]',
+    'en',
+    'chapter-package › sentences[].text (przez sentence_id)',
+    'derived',
+  ),
+  m('utrwalanie.MAT.g5[]', 'pl', 'chapter-package › sentences[].pl (przez sentence_id)', 'derived'),
+  m('utrwalanie.MAT.g5[]', 'answer', 'chapter-package › games.gap[].answer', 'same'),
+  m('utrwalanie.MAT.g5[]', 'gloss', 'chapter-package › games.gap[].gloss', 'same'),
+  m('utrwalanie.MAT.g5[]', 'pre', 'chapter-package › games.gap[].pre', 'same'),
+  m('utrwalanie.MAT.g5[]', 'post', 'chapter-package › games.gap[].post', 'same'),
+  m('utrwalanie.MAT.g5[]', 'opts', 'chapter-package › games.gap[].opts', 'same'),
+  m('utrwalanie.MAT.g5[].opts[]', 'w', 'chapter-package › games.gap[].opts[].w', 'same'),
+  m(
+    'utrwalanie.MAT.g5[].opts[]',
+    's',
+    'chapter-package › games.gap[].opts[].src',
+    'changed',
+    '`cur`/`prev`/`ngsl` → `current_chapter`/`previous_chapters`/`general_list`',
+  ),
+  // ---- utrwalanie: Rozsypanka ----
+  m(
+    'utrwalanie.MAT.g6[]',
+    'ch',
+    'chapter-package › sentences[].chapter (przez sentence_id)',
+    'derived',
+  ),
+  m(
+    'utrwalanie.MAT.g6[]',
+    'en',
+    'chapter-package › games.scramble[].sentence_id → sentences[].text',
+    'derived',
+  ),
+  m('utrwalanie.MAT.g6[]', 'pl', 'chapter-package › sentences[].pl (przez sentence_id)', 'derived'),
+  m(
+    'utrwalanie.MAT.g6[]',
+    'toks',
+    'chapter-package › sentences[].tokens[].t + func',
+    'derived',
+    'pary `[słowo, czyFunkcyjne]`',
+  ),
+  m('utrwalanie.MAT.g6[]', 'mov', '—', 'dropped', 'nieużywane w kodzie mockupu'),
+  // ---- utrwalanie: Definicja ----
+  m('utrwalanie.G3[]', 'lemma', 'chapter-package › games.definition[].lemma', 'same'),
+  m(
+    'utrwalanie.G3[]',
+    'pos',
+    'chapter-package › games.definition[].pos',
+    'same',
+    'wartości jak w mockupie: noun/verb/adj/adv…',
+  ),
+  m('utrwalanie.G3[]', 'def', 'chapter-package › games.definition[].def', 'same'),
+  m(
+    'utrwalanie.G3[]',
+    'leak',
+    'chapter-package › games.definition[].leak',
+    'changed',
+    '`null` albo obiekt; niepuste ⇒ `validated:false`',
+  ),
+  m('utrwalanie.G3[]', 'dist', 'chapter-package › games.definition[].dist', 'same'),
+  m('utrwalanie.G3[]', 'ctx', 'chapter-package › sentences[].text (przez sentence_id)', 'derived'),
+  m(
+    'utrwalanie.G3[]',
+    'ch',
+    'chapter-package › sentences[].chapter (przez sentence_id)',
+    'derived',
+    '„rozdz. II” to etykieta UI z numeru rozdziału',
+  ),
+  m('utrwalanie.G3[]', 'pl', 'chapter-package › sentences[].pl (przez sentence_id)', 'derived'),
+  m('utrwalanie.G3[]', 'gloss', 'chapter-package › games.definition[].gloss', 'same'),
+  m('utrwalanie.G3[].dist[]', 'w', 'chapter-package › games.definition[].dist[].w', 'same'),
+  m(
+    'utrwalanie.G3[].dist[]',
+    'src',
+    'chapter-package › games.definition[].dist[].src',
+    'changed',
+    '„bieżący rozdział” → `current_chapter`',
+  ),
+  m(
+    'utrwalanie.G3[].leak',
+    'type',
+    'chapter-package › games.definition[].leak.type',
+    'changed',
+    '„forma dokładna/fleksyjna/derywacyjna” → `exact`/`inflectional`/`derivational`',
+  ),
+  m('utrwalanie.G3[].leak', 'word', 'chapter-package › games.definition[].leak.word', 'same'),
+  m('utrwalanie.G3[].leak', 'by', 'chapter-package › games.definition[].leak.by', 'same'),
+  // ---- utrwalanie: Podstawienie ----
+  m(
+    'utrwalanie.G4[]',
+    'ch',
+    'chapter-package › sentences[].chapter (przez sentence_id)',
+    'derived',
+  ),
+  m('utrwalanie.G4[]', 'lemma', 'chapter-package › games.substitution[].lemma', 'same'),
+  m('utrwalanie.G4[]', 'pos', 'chapter-package › games.substitution[].pos', 'same'),
+  m('utrwalanie.G4[]', 'orig', 'chapter-package › games.substitution[].orig', 'same'),
+  m('utrwalanie.G4[]', 'sub', 'chapter-package › games.substitution[].sub', 'same'),
+  m(
+    'utrwalanie.G4[]',
+    'bad',
+    'chapter-package › games.substitution[].bad',
+    'same',
+    '`true` ⇒ `validated:false`',
+  ),
+  m(
+    'utrwalanie.G4[]',
+    'entry',
+    'game.ts › stan karty (z dziennika)',
+    'runtime',
+    'warunek wejścia zależy od ocen — wyliczany z zdarzeń `rating`, NIE jest w paczce',
+  ),
+  m('utrwalanie.G4[]', 'en', 'chapter-package › sentences[].text (przez sentence_id)', 'derived'),
+  m('utrwalanie.G4[]', 'pl', 'chapter-package › sentences[].pl (przez sentence_id)', 'derived'),
+  m('utrwalanie.G4[]', 'field', 'chapter-package › games.substitution[].field', 'same'),
+  m('utrwalanie.G4[]', 'why', 'chapter-package › games.substitution[].why', 'same'),
+  m('utrwalanie.G4[].entry', 'met', 'game.ts › stan karty (z dziennika)', 'runtime'),
+  m('utrwalanie.G4[].entry', 'via', 'game.ts › stan karty (z dziennika)', 'runtime'),
+  m(
+    'utrwalanie.G4PL',
+    'orig',
+    'chapter-package › games.substitution[].gloss.orig',
+    'renamed',
+    '`{lemma, gl}`',
+  ),
+  m(
+    'utrwalanie.G4PL',
+    'sub',
+    'chapter-package › games.substitution[].gloss.sub',
+    'renamed',
+    '`{lemma, gl}`',
+  ),
+  m(
+    'utrwalanie.G4PL',
+    't',
+    'chapter-package › games.substitution[].token_gloss',
+    'renamed',
+    'forma małymi literami → polskie znaczenie',
+  ),
+  // ---- utrwalanie: Krzyżówka / Pary (runtime) ----
+  m('utrwalanie.DATA.cw[]', 'rows', 'game.ts › CrosswordTask.rows', 'runtime'),
+  m('utrwalanie.DATA.cw[]', 'cols', 'game.ts › CrosswordTask.cols', 'runtime'),
+  m('utrwalanie.DATA.cw[]', 'e', 'game.ts › CrosswordTask.e', 'runtime'),
+  m('utrwalanie.DATA.cw[]', 'dis', 'game.ts › CrosswordTask.dis', 'runtime'),
+  m('utrwalanie.DATA.cw[]', 'x', '—', 'dropped', 'nieużywane w kodzie mockupu'),
+  m('utrwalanie.DATA.cw[].e[]', 'n', 'game.ts › CrosswordEntry.n', 'runtime'),
+  m('utrwalanie.DATA.cw[].e[]', 'd', 'game.ts › CrosswordEntry.d', 'runtime'),
+  m('utrwalanie.DATA.cw[].e[]', 'r', 'game.ts › CrosswordEntry.r', 'runtime'),
+  m('utrwalanie.DATA.cw[].e[]', 'c', 'game.ts › CrosswordEntry.c', 'runtime'),
+  m('utrwalanie.DATA.cw[].e[]', 'en', 'game.ts › CrosswordEntry.en', 'runtime'),
+  m('utrwalanie.DATA.cw[].e[]', 'pl', 'game.ts › CrosswordEntry.pl', 'runtime'),
+  m('utrwalanie.DATA.cw[].e[]', 'ctx', 'game.ts › CrosswordEntry.ctx', 'runtime'),
+  m('utrwalanie.DATA.cw[].e[]', 'ch', 'game.ts › CrosswordEntry.ch', 'runtime'),
+  m(
+    'utrwalanie.DATA.pr[]',
+    't',
+    '—',
+    'dropped',
+    'mockup: „DATA.pr nie jest używane w grze”; Pary tylko z kolekcji (`PairsTask`)',
+  ),
+  m(
+    'utrwalanie.DATA.pr[]',
+    'p',
+    '—',
+    'dropped',
+    'jw.: lista par en/pl/ctx/ch nie wchodzi do kontraktu',
+  ),
+  // ---- silnik zadań ----
+  m('utrwalanie.GAMES[n]', 'title', 'game.ts › GameDefinition.title / GAME_META[].title', 'same'),
+  m('utrwalanie.GAMES[n]', 'lead', 'game.ts › GameDefinition.lead / GAME_META[].lead', 'same'),
+  m('utrwalanie.GAMES[n]', 'make', 'game.ts › GameDefinition.make', 'same'),
+  m('utrwalanie.GAMES[n]', 'init', 'game.ts › GameDefinition.init', 'same'),
+  m('utrwalanie.GAMES[n]', 'render', 'game.ts › GameDefinition.render', 'same'),
+  m(
+    'utrwalanie.GAMES[n]',
+    'act',
+    'game.ts › GameDefinition.act',
+    'changed',
+    'dodatkowy argument `host` (zamiast globalnych funkcji)',
+  ),
+  m('utrwalanie.GAMES[n]', 'verdictText', 'game.ts › GameDefinition.verdictText', 'same'),
+  m('utrwalanie.GAMES[n]', 'renderEmpty', 'game.ts › GameDefinition.renderEmpty', 'same'),
+  m(
+    'utrwalanie.GAMES[n]',
+    'stale',
+    'game.ts › GameDefinition.stale',
+    'same',
+    'wołane w mockupie, ale żadna gra go nie definiuje',
+  ),
+  m(
+    'utrwalanie.finish',
+    'finish(S, grade, solved)',
+    'game.ts › GameHost.finish; event rating › grade, solved',
+    'same',
+  ),
+  m('utrwalanie.finish', 'Good / Hard / Again', 'common › Grade', 'same'),
+  m(
+    'utrwalanie.S',
+    'g, idx, it, phase, grade, base, solved, cdleft, msg, events',
+    'game.ts › TaskStateBase',
+    'same',
+  ),
+  m(
+    'utrwalanie.addSaved',
+    'w {key, word, lemma, kind, gl, glCtx, sent, src}',
+    'event word_saved',
+    'changed',
+    'zapis do magazynu → zdarzenie `word_saved`',
+  ),
+
+  // ---- kolekcja ----
+  m('kolekcja.DATA.entries[]', 'id', 'collection-entry › item_id', 'changed'),
+  m('kolekcja.DATA.entries[]', 'haslo', 'collection-entry › lemma', 'renamed'),
+  m(
+    'kolekcja.DATA.entries[]',
+    'typ',
+    'collection-entry › kind',
+    'changed',
+    'wyraz/para/fraza → word/pair/phrase',
+  ),
+  m('kolekcja.DATA.entries[]', 'pl', 'collection-entry › gloss', 'renamed'),
+  m(
+    'kolekcja.DATA.entries[]',
+    'stan',
+    'collection-entry › state',
+    'changed',
+    'swieze/wraca/siedzi → new/review/mastered (wyliczane z FSRS)',
+  ),
+  m(
+    'kolekcja.DATA.entries[]',
+    'added',
+    'collection-entry › added_at',
+    'changed',
+    'data `RRRR-MM-DD` → ISO 8601',
+  ),
+  m('kolekcja.DATA.entries[]', 'ctx', 'collection-entry › contexts', 'renamed'),
+  m(
+    'kolekcja.DATA.entries[]',
+    'acc',
+    'collection-entry › accepted_answers',
+    'renamed',
+    'uznawanie odpowiedzi usunięte z gier (uwagi #36, #39, #40) — brak zdarzeń; w kontrakcie zawsze `[]`',
+  ),
+  m(
+    'kolekcja.DATA.entries[].ctx[]',
+    'book',
+    'collection-entry › contexts[].book_id / book_title',
+    'changed',
+    'skrót `AGG` → `book_id`',
+  ),
+  m(
+    'kolekcja.DATA.entries[].ctx[]',
+    'ch',
+    'collection-entry › contexts[].chapter',
+    'changed',
+    'rzymskie „IV” → liczba',
+  ),
+  m('kolekcja.DATA.entries[].ctx[]', 'text', 'collection-entry › contexts[].text', 'same'),
+  m(
+    'kolekcja.GLOSS_FIX',
+    'klucz → glosa',
+    'chapter-package › lexicon[].gl',
+    'derived',
+    'redakcja glos należy do pipeline’u',
+  ),
+  m(
+    'kolekcja.PHRASE_ONLY',
+    'zbiór lematów',
+    'chapter-package › lexicon[].phrase_only',
+    'derived',
+    'per rozdział; aplikacja sumuje po pobranych rozdziałach',
+  ),
+];
+
+export const MOCKUP_AREAS = [...new Set(MOCKUP_FIELD_MAP.map((x) => x.area))];

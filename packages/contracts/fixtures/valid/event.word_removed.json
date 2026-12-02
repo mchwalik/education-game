@@ -1,0 +1,8 @@
+{
+  "event_id": "01a235c4-87d0-74b5-86d7-e8f90a1b2c3d",
+  "ts": "2026-12-02T08:00:02.000Z",
+  "device_id": "dev-phone-01",
+  "type": "word_removed",
+  "book_id": "gutenberg:45",
+  "payload": { "item_id": "en:brook:noun#1" }
+}

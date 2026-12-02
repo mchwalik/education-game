@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:education-game:schema:event-payload.removal_undone:v1",
+  "additionalProperties": false,
+  "description": "Cofnięcie usunięcia: hasło wraca z TĄ SAMĄ epoką i historią ocen.",
+  "type": "object",
+  "required": ["item_id", "removed_event_id"],
+  "properties": {
+    "item_id": {
+      "pattern": "^en:[^:#\\s](?:[^:#]*[^:#\\s])?:(?:noun|verb|adj|adv|num|intj|pron|phrase|pv)#[1-9][0-9]*$",
+      "description": "Tożsamość karty: `<lemma_key>#<epoka>`, np. `en:brook:noun#1`.",
+      "type": "string"
+    },
+    "removed_event_id": {
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+      "description": "UUID v7 (czasowo uporządkowany), nadawany przez urządzenie.",
+      "type": "string"
+    }
+  }
+}

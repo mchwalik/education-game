@@ -1,0 +1,8 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:education-game:schema:event-payload.book_added:v1",
+  "additionalProperties": false,
+  "type": "object",
+  "required": ["title"],
+  "properties": { "title": { "minLength": 1, "type": "string" }, "author": { "type": "string" } }
+}

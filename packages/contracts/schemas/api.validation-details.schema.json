@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:education-game:schema:api.validation-details:v1",
+  "maxItems": 50,
+  "type": "array",
+  "items": {
+    "additionalProperties": false,
+    "type": "object",
+    "required": ["index", "field", "message"],
+    "properties": {
+      "index": { "minimum": 0, "type": "integer" },
+      "field": { "type": "string" },
+      "message": { "type": "string" }
+    }
+  }
+}

@@ -1,0 +1,709 @@
+{
+  "$comment": "GENEROWANE (npm run generate). valid = poprawne pliki; invalid = poprawki JSON Patch na poprawnym pliku bazowym.",
+  "valid": [
+    {
+      "schema": "chapter-package",
+      "file": "valid/chapter-package.anne-ch01.json",
+      "integrity_codes": []
+    },
+    {
+      "schema": "book-manifest",
+      "file": "valid/book-manifest.anne-importing.json",
+      "integrity_codes": []
+    },
+    { "schema": "event", "file": "valid/event.word_saved.json" },
+    { "schema": "event-payload.word_saved", "file": "valid/event-payload.word_saved.sample.json" },
+    { "schema": "event", "file": "valid/event.word_removed.json" },
+    {
+      "schema": "event-payload.word_removed",
+      "file": "valid/event-payload.word_removed.sample.json"
+    },
+    { "schema": "event", "file": "valid/event.removal_undone.json" },
+    {
+      "schema": "event-payload.removal_undone",
+      "file": "valid/event-payload.removal_undone.sample.json"
+    },
+    { "schema": "event", "file": "valid/event.rating.json" },
+    { "schema": "event-payload.rating", "file": "valid/event-payload.rating.sample.json" },
+    { "schema": "event", "file": "valid/event.reading_position.json" },
+    {
+      "schema": "event-payload.reading_position",
+      "file": "valid/event-payload.reading_position.sample.json"
+    },
+    { "schema": "event", "file": "valid/event.book_added.json" },
+    { "schema": "event-payload.book_added", "file": "valid/event-payload.book_added.sample.json" },
+    { "schema": "event", "file": "valid/event.import_started.json" },
+    {
+      "schema": "event-payload.import_started",
+      "file": "valid/event-payload.import_started.sample.json"
+    },
+    { "schema": "event", "file": "valid/event.import_chapter_ready.json" },
+    {
+      "schema": "event-payload.import_chapter_ready",
+      "file": "valid/event-payload.import_chapter_ready.sample.json"
+    },
+    { "schema": "event", "file": "valid/event.import_done.json" },
+    {
+      "schema": "event-payload.import_done",
+      "file": "valid/event-payload.import_done.sample.json"
+    },
+    { "schema": "event", "file": "valid/event.import_error.json" },
+    {
+      "schema": "event-payload.import_error",
+      "file": "valid/event-payload.import_error.sample.json"
+    },
+    { "schema": "event", "file": "valid/event.hint_used.json" },
+    { "schema": "event-payload.hint_used", "file": "valid/event-payload.hint_used.sample.json" },
+    { "schema": "event", "file": "valid/event.translation_revealed.json" },
+    {
+      "schema": "event-payload.translation_revealed",
+      "file": "valid/event-payload.translation_revealed.sample.json"
+    },
+    { "schema": "collection-entry", "file": "valid/collection-entry.word.json" },
+    { "schema": "collection-entry", "file": "valid/collection-entry.phrase.json" },
+    { "schema": "collection-entry", "file": "valid/collection-entry.pair.json" },
+    { "schema": "import-job", "file": "valid/import-job.running.json" },
+    { "schema": "import-job", "file": "valid/import-job.done.json" },
+    { "schema": "import-job", "file": "valid/import-job.error.json" },
+    { "schema": "audio-meta", "file": "valid/audio-meta.sentence.json", "integrity_codes": [] },
+    { "schema": "api.error", "file": "valid/api.error.sample.json" },
+    { "schema": "api.validation-details", "file": "valid/api.validation-details.sample.json" },
+    { "schema": "api.health.response", "file": "valid/api.health.response.sample.json" },
+    { "schema": "event-envelope", "file": "valid/event-envelope.sample.json" },
+    { "schema": "api.post-events.request", "file": "valid/api.post-events.request.sample.json" },
+    { "schema": "api.post-events.response", "file": "valid/api.post-events.response.sample.json" },
+    { "schema": "api.get-events.query", "file": "valid/api.get-events.query.sample.json" },
+    { "schema": "api.get-events.response", "file": "valid/api.get-events.response.sample.json" },
+    { "schema": "api.get-books.response", "file": "valid/api.get-books.response.sample.json" },
+    { "schema": "api.get-book.response", "file": "valid/api.get-book.response.sample.json" },
+    { "schema": "api.post-books.request", "file": "valid/api.post-books.request.sample.json" },
+    { "schema": "api.post-books.response", "file": "valid/api.post-books.response.sample.json" },
+    {
+      "schema": "api.post-books.response",
+      "file": "valid/api.post-books.response.not-dispatched.json"
+    },
+    { "schema": "api.dispatch-failed", "file": "valid/api.dispatch-failed.sample.json" },
+    {
+      "schema": "api.post-book-status.request",
+      "file": "valid/api.post-book-status.request.sample.json"
+    },
+    {
+      "schema": "api.post-book-status.response",
+      "file": "valid/api.post-book-status.response.sample.json"
+    },
+    {
+      "schema": "api.put-manifest.response",
+      "file": "valid/api.put-manifest.response.sample.json"
+    },
+    { "schema": "api.put-chapter.response", "file": "valid/api.put-chapter.response.sample.json" },
+    { "schema": "api.put-audio.response", "file": "valid/api.put-audio.response.sample.json" }
+  ],
+  "invalid": [
+    {
+      "id": "chapter-package.missing-schema-version",
+      "schema": "chapter-package",
+      "base": "valid/chapter-package.anne-ch01.json",
+      "patch": [{ "op": "remove", "path": "/schema_version" }],
+      "schema_valid": false
+    },
+    {
+      "id": "chapter-package.unsupported-major",
+      "schema": "chapter-package",
+      "base": "valid/chapter-package.anne-ch01.json",
+      "patch": [{ "op": "replace", "path": "/schema_version", "value": "3.0" }],
+      "schema_valid": false
+    },
+    {
+      "id": "chapter-package.old-monolith-major-1",
+      "schema": "chapter-package",
+      "base": "valid/chapter-package.anne-ch01.json",
+      "patch": [{ "op": "replace", "path": "/schema_version", "value": "1.0" }],
+      "schema_valid": false
+    },
+    {
+      "id": "chapter-package.extra-field-in-token",
+      "schema": "chapter-package",
+      "base": "valid/chapter-package.anne-ch01.json",
+      "patch": [{ "op": "add", "path": "/sentences/0/tokens/0/color", "value": "red" }],
+      "schema_valid": false
+    },
+    {
+      "id": "chapter-package.mockup-upos-tresciowy",
+      "schema": "chapter-package",
+      "base": "valid/chapter-package.anne-ch01.json",
+      "patch": [{ "op": "replace", "path": "/sentences/0/tokens/3/upos", "value": "treściowy" }],
+      "schema_valid": false
+    },
+    {
+      "id": "chapter-package.mockup-prt-as-array",
+      "schema": "chapter-package",
+      "base": "valid/chapter-package.anne-ch01.json",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/sentences/0/tokens/141/prt",
+          "value": [141, 142, "ferret out", "wywęszyć"]
+        }
+      ],
+      "schema_valid": false
+    },
+    {
+      "id": "chapter-package.old-sentence-id",
+      "schema": "chapter-package",
+      "base": "valid/chapter-package.anne-ch01.json",
+      "patch": [{ "op": "replace", "path": "/sentences/0/sentence_id", "value": "c1s01" }],
+      "schema_valid": false
+    },
+    {
+      "id": "chapter-package.empty-separator",
+      "schema": "chapter-package",
+      "base": "valid/chapter-package.anne-ch01.json",
+      "patch": [{ "op": "replace", "path": "/sentences/0/tokens/1/sep", "value": "" }],
+      "schema_valid": false
+    },
+    {
+      "id": "chapter-package.short-text-hash",
+      "schema": "chapter-package",
+      "base": "valid/chapter-package.anne-ch01.json",
+      "patch": [{ "op": "replace", "path": "/text_hash", "value": "abc" }],
+      "schema_valid": false
+    },
+    {
+      "id": "chapter-package.gap-single-option",
+      "schema": "chapter-package",
+      "base": "valid/chapter-package.anne-ch01.json",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/games/gap/0/opts",
+          "value": [{ "w": "housewife", "src": "current_chapter" }]
+        }
+      ],
+      "schema_valid": false
+    },
+    {
+      "id": "chapter-package.definition-two-distractors",
+      "schema": "chapter-package",
+      "base": "valid/chapter-package.anne-ch01.json",
+      "patch": [{ "op": "remove", "path": "/games/definition/0/dist/2" }],
+      "schema_valid": false
+    },
+    {
+      "id": "chapter-package.distractor-source-mockup-value",
+      "schema": "chapter-package",
+      "base": "valid/chapter-package.anne-ch01.json",
+      "patch": [
+        { "op": "replace", "path": "/games/definition/0/dist/0/src", "value": "bieżący rozdział" }
+      ],
+      "schema_valid": false
+    },
+    {
+      "id": "chapter-package.text-mismatch",
+      "schema": "chapter-package",
+      "base": "valid/chapter-package.anne-ch01.json",
+      "patch": [{ "op": "replace", "path": "/sentences/1/text", "value": "Different text." }],
+      "schema_valid": true,
+      "integrity_codes": ["text_mismatch"]
+    },
+    {
+      "id": "chapter-package.duplicate-sentence-id",
+      "schema": "chapter-package",
+      "base": "valid/chapter-package.anne-ch01.json",
+      "patch": [{ "op": "replace", "path": "/sentences/1/sentence_id", "value": "g45:c01:s0001" }],
+      "schema_valid": true,
+      "integrity_codes": [
+        "sentence_id_duplicate",
+        "sentence_order",
+        "phrase_index",
+        "phrase_occurrence"
+      ]
+    },
+    {
+      "id": "chapter-package.chapter-count-mismatch",
+      "schema": "chapter-package",
+      "base": "valid/chapter-package.anne-ch01.json",
+      "patch": [{ "op": "replace", "path": "/chapter/sentence_count", "value": 4 }],
+      "schema_valid": true,
+      "integrity_codes": ["chapter_count_mismatch"]
+    },
+    {
+      "id": "chapter-package.phrase-index-out-of-range",
+      "schema": "chapter-package",
+      "base": "valid/chapter-package.anne-ch01.json",
+      "patch": [{ "op": "replace", "path": "/sentences/0/tokens/20/ph", "value": 99 }],
+      "schema_valid": true,
+      "integrity_codes": ["phrase_index", "phrase_occurrence"]
+    },
+    {
+      "id": "chapter-package.prt-halves-differ",
+      "schema": "chapter-package",
+      "base": "valid/chapter-package.anne-ch01.json",
+      "patch": [{ "op": "replace", "path": "/sentences/0/tokens/141/prt/gl", "value": "inne" }],
+      "schema_valid": true,
+      "integrity_codes": ["prt_invalid"]
+    },
+    {
+      "id": "chapter-package.gap-answer-not-in-options",
+      "schema": "chapter-package",
+      "base": "valid/chapter-package.anne-ch01.json",
+      "patch": [{ "op": "replace", "path": "/games/gap/0/opts/0/w", "value": "housewives" }],
+      "schema_valid": true,
+      "integrity_codes": ["gap_options"]
+    },
+    {
+      "id": "chapter-package.gap-wrong-token-index",
+      "schema": "chapter-package",
+      "base": "valid/chapter-package.anne-ch01.json",
+      "patch": [{ "op": "replace", "path": "/games/gap/0/token_index", "value": 0 }],
+      "schema_valid": true,
+      "integrity_codes": ["game_token_mismatch"]
+    },
+    {
+      "id": "chapter-package.definition-leak-but-validated",
+      "schema": "chapter-package",
+      "base": "valid/chapter-package.anne-ch01.json",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/games/definition/0/leak",
+          "value": { "type": "exact", "word": "brook", "by": "porównanie form powierzchniowych" }
+        }
+      ],
+      "schema_valid": true,
+      "integrity_codes": ["definition_flag"]
+    },
+    {
+      "id": "chapter-package.substitution-bad-but-validated",
+      "schema": "chapter-package",
+      "base": "valid/chapter-package.anne-ch01.json",
+      "patch": [{ "op": "replace", "path": "/games/substitution/0/bad", "value": true }],
+      "schema_valid": true,
+      "integrity_codes": ["substitution_flag"]
+    },
+    {
+      "id": "chapter-package.scramble-unknown-sentence",
+      "schema": "chapter-package",
+      "base": "valid/chapter-package.anne-ch01.json",
+      "patch": [
+        { "op": "replace", "path": "/games/scramble/0/sentence_id", "value": "g45:c01:s0099" }
+      ],
+      "schema_valid": true,
+      "integrity_codes": ["game_sentence_unknown"]
+    },
+    {
+      "id": "chapter-package.lexicon-key-not-normalized",
+      "schema": "chapter-package",
+      "base": "valid/chapter-package.anne-ch01.json",
+      "patch": [
+        {
+          "op": "add",
+          "path": "/lexicon/Brook",
+          "value": { "gl": "strumień", "pos": "noun", "forms": ["brook"] }
+        }
+      ],
+      "schema_valid": true,
+      "integrity_codes": ["lexicon_key"]
+    },
+    {
+      "id": "chapter-package.sentence-from-other-chapter",
+      "schema": "chapter-package",
+      "base": "valid/chapter-package.anne-ch01.json",
+      "patch": [{ "op": "replace", "path": "/sentences/2/chapter", "value": 2 }],
+      "schema_valid": true,
+      "integrity_codes": ["sentence_id_mismatch", "chapter_mismatch"]
+    },
+    {
+      "id": "chapter-package.paragraph-decreases",
+      "schema": "chapter-package",
+      "base": "valid/chapter-package.anne-ch01.json",
+      "patch": [{ "op": "replace", "path": "/sentences/2/para", "value": 0 }],
+      "schema_valid": true,
+      "integrity_codes": ["para_order"]
+    },
+    {
+      "id": "chapter-package.definition-distractor-equals-lemma",
+      "schema": "chapter-package",
+      "base": "valid/chapter-package.anne-ch01.json",
+      "patch": [{ "op": "replace", "path": "/games/definition/0/dist/0/w", "value": "brook" }],
+      "schema_valid": true,
+      "integrity_codes": ["definition_dist"]
+    },
+    {
+      "id": "book-manifest.missing-schema-version",
+      "schema": "book-manifest",
+      "base": "valid/book-manifest.anne-importing.json",
+      "patch": [{ "op": "remove", "path": "/schema_version" }],
+      "schema_valid": false
+    },
+    {
+      "id": "book-manifest.old-monolith-major-1",
+      "schema": "book-manifest",
+      "base": "valid/book-manifest.anne-importing.json",
+      "patch": [{ "op": "replace", "path": "/schema_version", "value": "1.0" }],
+      "schema_valid": false
+    },
+    {
+      "id": "book-manifest.no-chapters",
+      "schema": "book-manifest",
+      "base": "valid/book-manifest.anne-importing.json",
+      "patch": [{ "op": "replace", "path": "/chapters", "value": [] }],
+      "schema_valid": false
+    },
+    {
+      "id": "book-manifest.unknown-chapter-status",
+      "schema": "book-manifest",
+      "base": "valid/book-manifest.anne-importing.json",
+      "patch": [{ "op": "replace", "path": "/chapters/0/status", "value": "uploaded" }],
+      "schema_valid": false
+    },
+    {
+      "id": "book-manifest.short-package-sha",
+      "schema": "book-manifest",
+      "base": "valid/book-manifest.anne-importing.json",
+      "patch": [{ "op": "replace", "path": "/chapters/0/package/sha256", "value": "abc" }],
+      "schema_valid": false
+    },
+    {
+      "id": "book-manifest.chapters-inside-book",
+      "schema": "book-manifest",
+      "base": "valid/book-manifest.anne-importing.json",
+      "patch": [{ "op": "add", "path": "/book/chapters", "value": [] }],
+      "schema_valid": false
+    },
+    {
+      "id": "book-manifest.chapter-numbers-repeat",
+      "schema": "book-manifest",
+      "base": "valid/book-manifest.anne-importing.json",
+      "patch": [{ "op": "replace", "path": "/chapters/2/n", "value": 2 }],
+      "schema_valid": true,
+      "integrity_codes": ["chapter_numbering"]
+    },
+    {
+      "id": "book-manifest.source-id-differs",
+      "schema": "book-manifest",
+      "base": "valid/book-manifest.anne-importing.json",
+      "patch": [{ "op": "replace", "path": "/book/source/id", "value": 46 }],
+      "schema_valid": true,
+      "integrity_codes": ["book_id_source"]
+    },
+    {
+      "id": "book-manifest.ready-without-package",
+      "schema": "book-manifest",
+      "base": "valid/book-manifest.anne-importing.json",
+      "patch": [{ "op": "replace", "path": "/chapters/0/package", "value": null }],
+      "schema_valid": true,
+      "integrity_codes": ["manifest_chapter_state"]
+    },
+    {
+      "id": "book-manifest.pending-with-sentence-count",
+      "schema": "book-manifest",
+      "base": "valid/book-manifest.anne-importing.json",
+      "patch": [{ "op": "replace", "path": "/chapters/1/sentence_count", "value": 12 }],
+      "schema_valid": true,
+      "integrity_codes": ["manifest_chapter_state"]
+    },
+    {
+      "id": "event.unknown-type",
+      "schema": "event",
+      "base": "valid/event.word_saved.json",
+      "patch": [{ "op": "replace", "path": "/type", "value": "word_deleted" }],
+      "schema_valid": false
+    },
+    {
+      "id": "event.item-id-without-epoch",
+      "schema": "event",
+      "base": "valid/event.word_saved.json",
+      "patch": [{ "op": "replace", "path": "/payload/item_id", "value": "en:brook:noun" }],
+      "schema_valid": false
+    },
+    {
+      "id": "event.event-id-is-uuid-v4",
+      "schema": "event",
+      "base": "valid/event.word_saved.json",
+      "patch": [
+        { "op": "replace", "path": "/event_id", "value": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d" }
+      ],
+      "schema_valid": false
+    },
+    {
+      "id": "event.ts-without-zone",
+      "schema": "event",
+      "base": "valid/event.word_saved.json",
+      "patch": [{ "op": "replace", "path": "/ts", "value": "2026-12-02T08:00:01" }],
+      "schema_valid": false
+    },
+    {
+      "id": "event.unknown-payload-field",
+      "schema": "event",
+      "base": "valid/event.word_saved.json",
+      "patch": [{ "op": "add", "path": "/payload/extra", "value": 1 }],
+      "schema_valid": false
+    },
+    {
+      "id": "event.source-mockup-value",
+      "schema": "event",
+      "base": "valid/event.word_saved.json",
+      "patch": [{ "op": "replace", "path": "/payload/source", "value": "czytanie" }],
+      "schema_valid": false
+    },
+    {
+      "id": "event.reading-position-without-book-id",
+      "schema": "event",
+      "base": "valid/event.reading_position.json",
+      "patch": [{ "op": "remove", "path": "/book_id" }],
+      "schema_valid": false
+    },
+    {
+      "id": "event.rating-grade-easy",
+      "schema": "event",
+      "base": "valid/event.rating.json",
+      "patch": [{ "op": "replace", "path": "/payload/grade", "value": "Easy" }],
+      "schema_valid": false
+    },
+    {
+      "id": "event.rating-game-7",
+      "schema": "event",
+      "base": "valid/event.rating.json",
+      "patch": [{ "op": "replace", "path": "/payload/game", "value": 7 }],
+      "schema_valid": false
+    },
+    {
+      "id": "event.rating-without-task-id",
+      "schema": "event",
+      "base": "valid/event.rating.json",
+      "patch": [{ "op": "remove", "path": "/payload/task_id" }],
+      "schema_valid": false
+    },
+    {
+      "id": "event.payload-of-other-type",
+      "schema": "event",
+      "base": "valid/event.rating.json",
+      "patch": [{ "op": "replace", "path": "/payload", "value": { "item_id": "en:brook:noun#1" } }],
+      "schema_valid": false
+    },
+    {
+      "id": "event-payload.word-saved-without-gloss",
+      "schema": "event-payload.word_saved",
+      "base": "valid/event-payload.word_saved.sample.json",
+      "patch": [{ "op": "remove", "path": "/gloss" }],
+      "schema_valid": false
+    },
+    {
+      "id": "event-payload.import-error-unknown-stage",
+      "schema": "event-payload.import_error",
+      "base": "valid/event-payload.import_error.sample.json",
+      "patch": [{ "op": "add", "path": "/stage", "value": "translate" }],
+      "schema_valid": false
+    },
+    {
+      "id": "event.removed-type-answer-accepted",
+      "schema": "event",
+      "base": "valid/event.word_saved.json",
+      "patch": [{ "op": "replace", "path": "/type", "value": "answer_accepted" }],
+      "schema_valid": false
+    },
+    {
+      "id": "event.import-done-without-package-sha256",
+      "schema": "event-payload.import_done",
+      "base": "valid/event-payload.import_done.sample.json",
+      "patch": [{ "op": "remove", "path": "/package_sha256" }],
+      "schema_valid": false
+    },
+    {
+      "id": "event-envelope.removed-type-answer-removed",
+      "schema": "event-envelope",
+      "base": "valid/event-envelope.sample.json",
+      "patch": [{ "op": "replace", "path": "/type", "value": "answer_removed" }],
+      "schema_valid": false
+    },
+    {
+      "id": "event-envelope.payload-is-array",
+      "schema": "event-envelope",
+      "base": "valid/event-envelope.sample.json",
+      "patch": [{ "op": "replace", "path": "/payload", "value": [] }],
+      "schema_valid": false
+    },
+    {
+      "id": "event-envelope.unknown-field",
+      "schema": "event-envelope",
+      "base": "valid/event-envelope.sample.json",
+      "patch": [{ "op": "add", "path": "/seq", "value": 1 }],
+      "schema_valid": false
+    },
+    {
+      "id": "collection-entry.state-mockup-value",
+      "schema": "collection-entry",
+      "base": "valid/collection-entry.word.json",
+      "patch": [{ "op": "replace", "path": "/state", "value": "swieze" }],
+      "schema_valid": false
+    },
+    {
+      "id": "collection-entry.epoch-zero",
+      "schema": "collection-entry",
+      "base": "valid/collection-entry.word.json",
+      "patch": [{ "op": "replace", "path": "/epoch", "value": 0 }],
+      "schema_valid": false
+    },
+    {
+      "id": "import-job.status-finished",
+      "schema": "import-job",
+      "base": "valid/import-job.running.json",
+      "patch": [{ "op": "replace", "path": "/status", "value": "finished" }],
+      "schema_valid": false
+    },
+    {
+      "id": "audio-meta.confidence-above-one",
+      "schema": "audio-meta",
+      "base": "valid/audio-meta.sentence.json",
+      "patch": [{ "op": "replace", "path": "/words/0/confidence", "value": 1.5 }],
+      "schema_valid": false
+    },
+    {
+      "id": "audio-meta.timings-overlap",
+      "schema": "audio-meta",
+      "base": "valid/audio-meta.sentence.json",
+      "patch": [{ "op": "replace", "path": "/words/1/start", "value": 0.1 }],
+      "schema_valid": true,
+      "integrity_codes": ["timing_order"]
+    },
+    {
+      "id": "audio-meta.word-ends-after-duration",
+      "schema": "audio-meta",
+      "base": "valid/audio-meta.sentence.json",
+      "patch": [{ "op": "replace", "path": "/duration_sec", "value": 0.5 }],
+      "schema_valid": true,
+      "integrity_codes": ["timing_order"]
+    },
+    {
+      "id": "audio-meta.alignment-unknown",
+      "schema": "audio-meta",
+      "base": "valid/audio-meta.sentence.json",
+      "patch": [{ "op": "replace", "path": "/words/0/alignment", "value": "guess" }],
+      "schema_valid": false
+    },
+    {
+      "id": "audio-meta.text-hash-plain-hex",
+      "schema": "audio-meta",
+      "base": "valid/audio-meta.sentence.json",
+      "patch": [{ "op": "replace", "path": "/text_hash", "value": "abc123" }],
+      "schema_valid": false
+    },
+    {
+      "id": "audio-meta.legacy-ms-fields",
+      "schema": "audio-meta",
+      "base": "valid/audio-meta.sentence.json",
+      "patch": [{ "op": "add", "path": "/words/0/start_ms", "value": 0 }],
+      "schema_valid": false
+    },
+    {
+      "id": "api.post-events.request.empty",
+      "schema": "api.post-events.request",
+      "base": "valid/api.post-events.request.sample.json",
+      "patch": [{ "op": "replace", "path": "/events", "value": [] }],
+      "schema_valid": false
+    },
+    {
+      "id": "api.post-events.request.invalid-event-inside",
+      "schema": "api.post-events.request",
+      "base": "valid/api.post-events.request.sample.json",
+      "patch": [{ "op": "replace", "path": "/events/0/type", "value": "bogus" }],
+      "schema_valid": false
+    },
+    {
+      "id": "api.get-events.response.without-next-cursor",
+      "schema": "api.get-events.response",
+      "base": "valid/api.get-events.response.sample.json",
+      "patch": [{ "op": "remove", "path": "/next_cursor" }],
+      "schema_valid": false
+    },
+    {
+      "id": "api.get-events.response.event-without-seq",
+      "schema": "api.get-events.response",
+      "base": "valid/api.get-events.response.sample.json",
+      "patch": [{ "op": "remove", "path": "/events/0/seq" }],
+      "schema_valid": false
+    },
+    {
+      "id": "api.post-events.response.without-server-cursor",
+      "schema": "api.post-events.response",
+      "base": "valid/api.post-events.response.sample.json",
+      "patch": [{ "op": "remove", "path": "/server_cursor" }],
+      "schema_valid": false
+    },
+    {
+      "id": "api.error.nested-old-shape",
+      "schema": "api.error",
+      "base": "valid/api.error.sample.json",
+      "patch": [
+        { "op": "replace", "path": "/error", "value": { "code": "unprocessable", "message": "x" } }
+      ],
+      "schema_valid": false
+    },
+    {
+      "id": "api.error.code-not-snake-case",
+      "schema": "api.error",
+      "base": "valid/api.error.sample.json",
+      "patch": [{ "op": "replace", "path": "/error", "value": "Validation Failed" }],
+      "schema_valid": false
+    },
+    {
+      "id": "api.post-books.request.not-gutenberg",
+      "schema": "api.post-books.request",
+      "base": "valid/api.post-books.request.sample.json",
+      "patch": [{ "op": "replace", "path": "/book_id", "value": "isbn:123" }],
+      "schema_valid": false
+    },
+    {
+      "id": "api.post-books.request.old-force-field",
+      "schema": "api.post-books.request",
+      "base": "valid/api.post-books.request.sample.json",
+      "patch": [{ "op": "add", "path": "/force", "value": true }],
+      "schema_valid": false
+    },
+    {
+      "id": "api.post-book-status.request.chapter-ready-removed",
+      "schema": "api.post-book-status.request",
+      "base": "valid/api.post-book-status.request.sample.json",
+      "patch": [{ "op": "replace", "path": "/state", "value": "chapter_ready" }],
+      "schema_valid": false
+    },
+    {
+      "id": "api.post-books.response.old-job-id-shape",
+      "schema": "api.post-books.response",
+      "base": "valid/api.post-books.response.sample.json",
+      "patch": [
+        { "op": "remove", "path": "/job" },
+        { "op": "add", "path": "/job_id", "value": "0b3f4a52-6c1e-4f0a-9d63-7a1f2f9c0e11" }
+      ],
+      "schema_valid": false
+    },
+    {
+      "id": "api.get-book.response.without-chapters",
+      "schema": "api.get-book.response",
+      "base": "valid/api.get-book.response.sample.json",
+      "patch": [{ "op": "remove", "path": "/chapters" }],
+      "schema_valid": false
+    },
+    {
+      "id": "api.post-book-status.request.unknown-state",
+      "schema": "api.post-book-status.request",
+      "base": "valid/api.post-book-status.request.sample.json",
+      "patch": [{ "op": "replace", "path": "/state", "value": "done" }],
+      "schema_valid": false
+    },
+    {
+      "id": "api.put-manifest.response.status-draft",
+      "schema": "api.put-manifest.response",
+      "base": "valid/api.put-manifest.response.sample.json",
+      "patch": [{ "op": "replace", "path": "/status", "value": "draft" }],
+      "schema_valid": false
+    },
+    {
+      "id": "api.put-chapter.response.status-ready",
+      "schema": "api.put-chapter.response",
+      "base": "valid/api.put-chapter.response.sample.json",
+      "patch": [{ "op": "replace", "path": "/status", "value": "ready" }],
+      "schema_valid": false
+    }
+  ]
+}

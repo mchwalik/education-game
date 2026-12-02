@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:education-game:schema:event-payload.import_started:v1",
+  "additionalProperties": false,
+  "description": "Zdarzenie serwerowe (`device_id: server`) po udanym repository_dispatch.",
+  "type": "object",
+  "required": ["job_id"],
+  "properties": {
+    "job_id": {
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+      "type": "string"
+    },
+    "trigger": { "type": "string", "enum": ["user", "retry", "system"] }
+  }
+}

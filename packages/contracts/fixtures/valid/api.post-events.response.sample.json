@@ -1,0 +1,10 @@
+{
+  "accepted": 2,
+  "duplicates": 1,
+  "server_cursor": 1044,
+  "results": [
+    { "event_id": "01a235c4-83e8-7596-a7b8-c9daebfc0d1e", "seq": 1043, "duplicate": false },
+    { "event_id": "01a235c4-9770-7031-8253-64758697a8b9", "seq": 1020, "duplicate": true },
+    { "event_id": "01a235c4-9b58-7f50-a172-8394a5b6c7d8", "seq": 1044, "duplicate": false }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "gloss_ctx": "strumień, potok",
+  "source": "game-5",
+  "added_at": "2026-12-02T08:00:01.000Z",
+  "state": "mastered",
+  "contexts": [
+    {
+      "book_id": "gutenberg:45",
+      "book_title": "Anne of Green Gables",
+      "chapter": 1,
+      "sentence_id": "g45:c01:s0001",
+      "text": "Lynde’s Hollow was a quiet little stream."
+    }
+  ],
+  "accepted_answers": ["dorastać"],
+  "item_id": "en:grow up:pv#2",
+  "lemma_key": "en:grow up:pv",
+  "epoch": 2,
+  "kind": "pair",
+  "word": "grow up",
+  "lemma": "grow up",
+  "gloss": "dorosnąć, wyrosnąć",
+  "phrase_only": false
+}

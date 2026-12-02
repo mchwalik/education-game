@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:education-game:schema:event-payload.word_removed:v1",
+  "additionalProperties": false,
+  "description": "Usunięcie hasła (mockup: „haslo_usuniete”). Ponowny zapis tego lematu otwiera nową epokę.",
+  "type": "object",
+  "required": ["item_id"],
+  "properties": {
+    "item_id": {
+      "pattern": "^en:[^:#\\s](?:[^:#]*[^:#\\s])?:(?:noun|verb|adj|adv|num|intj|pron|phrase|pv)#[1-9][0-9]*$",
+      "description": "Tożsamość karty: `<lemma_key>#<epoka>`, np. `en:brook:noun#1`.",
+      "type": "string"
+    }
+  }
+}

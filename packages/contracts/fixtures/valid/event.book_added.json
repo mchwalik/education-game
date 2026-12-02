@@ -1,0 +1,8 @@
+{
+  "event_id": "01a235c4-9f40-7e6f-8091-a2b3c4d5e6f7",
+  "ts": "2026-12-02T08:00:06.000Z",
+  "device_id": "dev-phone-01",
+  "type": "book_added",
+  "book_id": "gutenberg:45",
+  "payload": { "title": "Anne of Green Gables", "author": "Lucy Maud Montgomery" }
+}

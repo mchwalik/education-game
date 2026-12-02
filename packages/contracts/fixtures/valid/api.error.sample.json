@@ -1,0 +1,5 @@
+{
+  "error": "validation_failed",
+  "message": "Niepoprawne zdarzenia.",
+  "details": [{ "index": 0, "field": "type", "message": "Nieznany typ zdarzenia." }]
+}

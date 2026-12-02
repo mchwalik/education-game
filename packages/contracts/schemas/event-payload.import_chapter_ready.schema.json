@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:education-game:schema:event-payload.import_chapter_ready:v1",
+  "additionalProperties": false,
+  "description": "Zdarzenie serwerowe z `POST /v1/books/:id/status` (state `chapter_ready`). `job_id` = null, gdy nie ma otwartego zadania; `chapters_total` = null, gdy liczba rozdziałów jeszcze nieznana.",
+  "type": "object",
+  "required": ["job_id", "chapter", "chapters_total"],
+  "properties": {
+    "job_id": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+          "type": "string"
+        },
+        { "type": "null" }
+      ]
+    },
+    "chapter": { "minimum": 1, "type": "integer" },
+    "chapters_total": { "anyOf": [{ "minimum": 1, "type": "integer" }, { "type": "null" }] },
+    "sentence_count": { "minimum": 0, "type": "integer" }
+  }
+}

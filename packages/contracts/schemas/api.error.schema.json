@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:education-game:schema:api.error:v1",
+  "additionalProperties": false,
+  "title": "ApiError",
+  "type": "object",
+  "required": ["error", "message"],
+  "properties": {
+    "error": {
+      "pattern": "^[a-z][a-z0-9_]*$",
+      "description": "Kod błędu snake_case; znane kody: `API_ERROR_CODES`.",
+      "type": "string"
+    },
+    "message": { "type": "string" },
+    "details": {}
+  }
+}

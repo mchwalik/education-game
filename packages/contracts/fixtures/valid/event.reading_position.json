@@ -1,0 +1,8 @@
+{
+  "event_id": "01a235c4-9b58-7f50-a172-8394a5b6c7d8",
+  "ts": "2026-12-02T08:00:05.000Z",
+  "device_id": "dev-phone-01",
+  "type": "reading_position",
+  "book_id": "gutenberg:45",
+  "payload": { "sentence_id": "g45:c01:s0002", "chapter": 1, "index": 1 }
+}

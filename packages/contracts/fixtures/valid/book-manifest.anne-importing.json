@@ -1,0 +1,49 @@
+{
+  "schema_version": "2.0",
+  "book": {
+    "book_id": "gutenberg:45",
+    "title": "Anne of Green Gables",
+    "author": "Lucy Maud Montgomery",
+    "source": {
+      "type": "gutenberg",
+      "id": 45,
+      "repo": "Anne-of-Green-Gables_45",
+      "file": "45.txt",
+      "url": "https://raw.githubusercontent.com/GITenberg/Anne-of-Green-Gables_45/master/45.txt"
+    },
+    "text_hash": "26f0680499f27210de245c26dc18d38cd20cc2c3ea283145778c9e50391d5881"
+  },
+  "chapters": [
+    {
+      "n": 1,
+      "title": "Mrs. Rachel Lynde Is Surprised",
+      "status": "ready",
+      "sentence_count": 3,
+      "package": {
+        "sha256": "f818081c93816ef47aa3f32b057461be0f2b4ab874df755de29525680ae5f1ab",
+        "size": 47983,
+        "schema_version": "2.0"
+      }
+    },
+    {
+      "n": 2,
+      "title": "Chapter II (przykład)",
+      "status": "pending",
+      "sentence_count": null,
+      "package": null
+    },
+    {
+      "n": 3,
+      "title": "Chapter III (przykład)",
+      "status": "pending",
+      "sentence_count": null,
+      "package": null
+    }
+  ],
+  "provenance": {
+    "pipeline_version": "fixture-from-mockup@0",
+    "model": { "name": "none (fixture)", "version": "" },
+    "prompt_version": "none",
+    "generated_at": "2026-12-02T00:00:00Z"
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:education-game:schema:api.post-events.response:v1",
+  "additionalProperties": false,
+  "title": "PostEventsResponse",
+  "type": "object",
+  "required": ["accepted", "duplicates", "server_cursor", "results"],
+  "properties": {
+    "accepted": {
+      "minimum": 0,
+      "description": "Nowe zdarzenia zapisane w tej partii.",
+      "type": "integer"
+    },
+    "duplicates": {
+      "minimum": 0,
+      "description": "Zdarzenia o znanym `event_id` (idempotencja) — to NIE jest błąd.",
+      "type": "integer"
+    },
+    "server_cursor": {
+      "minimum": 0,
+      "description": "Największy `seq` w dzienniku po zapisie.",
+      "type": "integer"
+    },
+    "results": {
+      "type": "array",
+      "items": {
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["event_id", "seq", "duplicate"],
+        "properties": {
+          "event_id": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+            "description": "UUID v7 (czasowo uporządkowany), nadawany przez urządzenie.",
+            "type": "string"
+          },
+          "seq": {
+            "minimum": 0,
+            "description": "`seq` zapisanego (lub istniejącego) wiersza.",
+            "type": "integer"
+          },
+          "duplicate": { "type": "boolean" }
+        }
+      }
+    }
+  }
+}

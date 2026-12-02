@@ -1,0 +1,645 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:education-game:schema:event:v1",
+  "title": "Event",
+  "description": "Zdarzenie dziennika; rozróżniane stałą `type`.",
+  "anyOf": [
+    {
+      "additionalProperties": false,
+      "title": "Event:word_saved",
+      "type": "object",
+      "required": ["event_id", "ts", "device_id", "type", "payload"],
+      "properties": {
+        "event_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+          "description": "UUID v7 (czasowo uporządkowany), nadawany przez urządzenie.",
+          "type": "string"
+        },
+        "ts": {
+          "pattern": "^[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]{1,9})?(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$",
+          "description": "Czas ISO 8601 z jawną strefą (Z albo ±hh:mm).",
+          "type": "string"
+        },
+        "device_id": {
+          "pattern": "^[A-Za-z0-9._-]{1,64}$",
+          "description": "Identyfikator urządzenia; `server` = zdarzenie wygenerowane przez Worker.",
+          "type": "string"
+        },
+        "type": { "const": "word_saved", "type": "string" },
+        "book_id": {
+          "anyOf": [
+            {
+              "pattern": "^gutenberg:[1-9][0-9]*$",
+              "description": "Identyfikator lektury, np. `gutenberg:45`.",
+              "type": "string"
+            },
+            { "type": "null" }
+          ]
+        },
+        "payload": {
+          "additionalProperties": false,
+          "description": "Dodanie hasła do kolekcji. Zapisanie już istniejącego hasła nie tworzy zdarzenia.",
+          "type": "object",
+          "required": ["item_id", "kind", "word", "lemma", "gloss", "source"],
+          "properties": {
+            "item_id": {
+              "pattern": "^en:[^:#\\s](?:[^:#]*[^:#\\s])?:(?:noun|verb|adj|adv|num|intj|pron|phrase|pv)#[1-9][0-9]*$",
+              "description": "Tożsamość karty: `<lemma_key>#<epoka>`, np. `en:brook:noun#1`.",
+              "type": "string"
+            },
+            "kind": {
+              "description": "word = słowo (lemat), phrase = fraza, pair = czasownik frazowy (czasownik + cząstka).",
+              "type": "string",
+              "enum": ["word", "phrase", "pair"]
+            },
+            "word": { "minLength": 1, "type": "string" },
+            "lemma": { "minLength": 1, "type": "string" },
+            "gloss": {
+              "description": "Znaczenie słownikowe (PL); puste = brak tłumaczenia.",
+              "type": "string"
+            },
+            "gloss_ctx": { "description": "Znaczenie w zdaniu źródłowym (PL).", "type": "string" },
+            "sentence_id": {
+              "pattern": "^g[1-9][0-9]*:c[0-9]{2,}:s[0-9]{4,}$",
+              "description": "Identyfikator zdania, np. `g45:c04:s0072`; nadawany raz, nigdy nie odtwarzany.",
+              "type": "string"
+            },
+            "sentence": {
+              "description": "Zdanie źródłowe (bez znaczników kursywy); puste dla „Twojego wyboru” z gry.",
+              "type": "string"
+            },
+            "source": {
+              "type": "string",
+              "enum": ["reading", "game-1", "game-2", "game-3", "game-4", "game-5", "game-6"]
+            },
+            "phrase_only": { "type": "boolean" }
+          }
+        }
+      }
+    },
+    {
+      "additionalProperties": false,
+      "title": "Event:word_removed",
+      "type": "object",
+      "required": ["event_id", "ts", "device_id", "type", "payload"],
+      "properties": {
+        "event_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+          "description": "UUID v7 (czasowo uporządkowany), nadawany przez urządzenie.",
+          "type": "string"
+        },
+        "ts": {
+          "pattern": "^[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]{1,9})?(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$",
+          "description": "Czas ISO 8601 z jawną strefą (Z albo ±hh:mm).",
+          "type": "string"
+        },
+        "device_id": {
+          "pattern": "^[A-Za-z0-9._-]{1,64}$",
+          "description": "Identyfikator urządzenia; `server` = zdarzenie wygenerowane przez Worker.",
+          "type": "string"
+        },
+        "type": { "const": "word_removed", "type": "string" },
+        "book_id": {
+          "anyOf": [
+            {
+              "pattern": "^gutenberg:[1-9][0-9]*$",
+              "description": "Identyfikator lektury, np. `gutenberg:45`.",
+              "type": "string"
+            },
+            { "type": "null" }
+          ]
+        },
+        "payload": {
+          "additionalProperties": false,
+          "description": "Usunięcie hasła (mockup: „haslo_usuniete”). Ponowny zapis tego lematu otwiera nową epokę.",
+          "type": "object",
+          "required": ["item_id"],
+          "properties": {
+            "item_id": {
+              "pattern": "^en:[^:#\\s](?:[^:#]*[^:#\\s])?:(?:noun|verb|adj|adv|num|intj|pron|phrase|pv)#[1-9][0-9]*$",
+              "description": "Tożsamość karty: `<lemma_key>#<epoka>`, np. `en:brook:noun#1`.",
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    {
+      "additionalProperties": false,
+      "title": "Event:removal_undone",
+      "type": "object",
+      "required": ["event_id", "ts", "device_id", "type", "payload"],
+      "properties": {
+        "event_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+          "description": "UUID v7 (czasowo uporządkowany), nadawany przez urządzenie.",
+          "type": "string"
+        },
+        "ts": {
+          "pattern": "^[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]{1,9})?(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$",
+          "description": "Czas ISO 8601 z jawną strefą (Z albo ±hh:mm).",
+          "type": "string"
+        },
+        "device_id": {
+          "pattern": "^[A-Za-z0-9._-]{1,64}$",
+          "description": "Identyfikator urządzenia; `server` = zdarzenie wygenerowane przez Worker.",
+          "type": "string"
+        },
+        "type": { "const": "removal_undone", "type": "string" },
+        "book_id": {
+          "anyOf": [
+            {
+              "pattern": "^gutenberg:[1-9][0-9]*$",
+              "description": "Identyfikator lektury, np. `gutenberg:45`.",
+              "type": "string"
+            },
+            { "type": "null" }
+          ]
+        },
+        "payload": {
+          "additionalProperties": false,
+          "description": "Cofnięcie usunięcia: hasło wraca z TĄ SAMĄ epoką i historią ocen.",
+          "type": "object",
+          "required": ["item_id", "removed_event_id"],
+          "properties": {
+            "item_id": {
+              "pattern": "^en:[^:#\\s](?:[^:#]*[^:#\\s])?:(?:noun|verb|adj|adv|num|intj|pron|phrase|pv)#[1-9][0-9]*$",
+              "description": "Tożsamość karty: `<lemma_key>#<epoka>`, np. `en:brook:noun#1`.",
+              "type": "string"
+            },
+            "removed_event_id": {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+              "description": "UUID v7 (czasowo uporządkowany), nadawany przez urządzenie.",
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    {
+      "additionalProperties": false,
+      "title": "Event:rating",
+      "type": "object",
+      "required": ["event_id", "ts", "device_id", "type", "payload"],
+      "properties": {
+        "event_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+          "description": "UUID v7 (czasowo uporządkowany), nadawany przez urządzenie.",
+          "type": "string"
+        },
+        "ts": {
+          "pattern": "^[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]{1,9})?(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$",
+          "description": "Czas ISO 8601 z jawną strefą (Z albo ±hh:mm).",
+          "type": "string"
+        },
+        "device_id": {
+          "pattern": "^[A-Za-z0-9._-]{1,64}$",
+          "description": "Identyfikator urządzenia; `server` = zdarzenie wygenerowane przez Worker.",
+          "type": "string"
+        },
+        "type": { "const": "rating", "type": "string" },
+        "book_id": {
+          "anyOf": [
+            {
+              "pattern": "^gutenberg:[1-9][0-9]*$",
+              "description": "Identyfikator lektury, np. `gutenberg:45`.",
+              "type": "string"
+            },
+            { "type": "null" }
+          ]
+        },
+        "payload": {
+          "additionalProperties": false,
+          "description": "Ocena zadania. Zadania wielohasłowe (Krzyżówka, Pary) generują po jednym zdarzeniu na hasło ze wspólnym `task_id` i tą samą oceną.",
+          "type": "object",
+          "required": ["item_id", "game", "grade", "solved", "task_id"],
+          "properties": {
+            "item_id": {
+              "pattern": "^en:[^:#\\s](?:[^:#]*[^:#\\s])?:(?:noun|verb|adj|adv|num|intj|pron|phrase|pv)#[1-9][0-9]*$",
+              "description": "Tożsamość karty: `<lemma_key>#<epoka>`, np. `en:brook:noun#1`.",
+              "type": "string"
+            },
+            "game": { "minimum": 1, "maximum": 6, "type": "integer" },
+            "grade": {
+              "description": "Ocena zadania dla harmonogramu powtórek (FSRS): Good / Hard / Again.",
+              "type": "string",
+              "enum": ["Good", "Hard", "Again"]
+            },
+            "solved": {
+              "description": "Zadanie rozwiązane poprawnie (mockup: `finish(S, grade, solved)`).",
+              "type": "boolean"
+            },
+            "task_id": {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+              "type": "string"
+            },
+            "hint_used": { "type": "boolean" },
+            "translation_revealed": { "type": "boolean" }
+          }
+        }
+      }
+    },
+    {
+      "additionalProperties": false,
+      "title": "Event:reading_position",
+      "type": "object",
+      "required": ["event_id", "ts", "device_id", "type", "book_id", "payload"],
+      "properties": {
+        "event_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+          "description": "UUID v7 (czasowo uporządkowany), nadawany przez urządzenie.",
+          "type": "string"
+        },
+        "ts": {
+          "pattern": "^[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]{1,9})?(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$",
+          "description": "Czas ISO 8601 z jawną strefą (Z albo ±hh:mm).",
+          "type": "string"
+        },
+        "device_id": {
+          "pattern": "^[A-Za-z0-9._-]{1,64}$",
+          "description": "Identyfikator urządzenia; `server` = zdarzenie wygenerowane przez Worker.",
+          "type": "string"
+        },
+        "type": { "const": "reading_position", "type": "string" },
+        "book_id": {
+          "pattern": "^gutenberg:[1-9][0-9]*$",
+          "description": "Identyfikator lektury, np. `gutenberg:45`.",
+          "type": "string"
+        },
+        "payload": {
+          "additionalProperties": false,
+          "description": "Pierwsze zdanie widoczne na ekranie.",
+          "type": "object",
+          "required": ["sentence_id", "chapter"],
+          "properties": {
+            "sentence_id": {
+              "pattern": "^g[1-9][0-9]*:c[0-9]{2,}:s[0-9]{4,}$",
+              "description": "Identyfikator zdania, np. `g45:c04:s0072`; nadawany raz, nigdy nie odtwarzany.",
+              "type": "string"
+            },
+            "chapter": { "minimum": 1, "type": "integer" },
+            "index": {
+              "minimum": 0,
+              "description": "Globalny indeks zdania w książce (mockup: `eg_read_pos_45`).",
+              "type": "integer"
+            }
+          }
+        }
+      }
+    },
+    {
+      "additionalProperties": false,
+      "title": "Event:book_added",
+      "type": "object",
+      "required": ["event_id", "ts", "device_id", "type", "book_id", "payload"],
+      "properties": {
+        "event_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+          "description": "UUID v7 (czasowo uporządkowany), nadawany przez urządzenie.",
+          "type": "string"
+        },
+        "ts": {
+          "pattern": "^[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]{1,9})?(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$",
+          "description": "Czas ISO 8601 z jawną strefą (Z albo ±hh:mm).",
+          "type": "string"
+        },
+        "device_id": {
+          "pattern": "^[A-Za-z0-9._-]{1,64}$",
+          "description": "Identyfikator urządzenia; `server` = zdarzenie wygenerowane przez Worker.",
+          "type": "string"
+        },
+        "type": { "const": "book_added", "type": "string" },
+        "book_id": {
+          "pattern": "^gutenberg:[1-9][0-9]*$",
+          "description": "Identyfikator lektury, np. `gutenberg:45`.",
+          "type": "string"
+        },
+        "payload": {
+          "additionalProperties": false,
+          "type": "object",
+          "required": ["title"],
+          "properties": {
+            "title": { "minLength": 1, "type": "string" },
+            "author": { "type": "string" }
+          }
+        }
+      }
+    },
+    {
+      "additionalProperties": false,
+      "title": "Event:import_started",
+      "type": "object",
+      "required": ["event_id", "ts", "device_id", "type", "book_id", "payload"],
+      "properties": {
+        "event_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+          "description": "UUID v7 (czasowo uporządkowany), nadawany przez urządzenie.",
+          "type": "string"
+        },
+        "ts": {
+          "pattern": "^[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]{1,9})?(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$",
+          "description": "Czas ISO 8601 z jawną strefą (Z albo ±hh:mm).",
+          "type": "string"
+        },
+        "device_id": {
+          "pattern": "^[A-Za-z0-9._-]{1,64}$",
+          "description": "Identyfikator urządzenia; `server` = zdarzenie wygenerowane przez Worker.",
+          "type": "string"
+        },
+        "type": { "const": "import_started", "type": "string" },
+        "book_id": {
+          "pattern": "^gutenberg:[1-9][0-9]*$",
+          "description": "Identyfikator lektury, np. `gutenberg:45`.",
+          "type": "string"
+        },
+        "payload": {
+          "additionalProperties": false,
+          "description": "Zdarzenie serwerowe (`device_id: server`) po udanym repository_dispatch.",
+          "type": "object",
+          "required": ["job_id"],
+          "properties": {
+            "job_id": {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+              "type": "string"
+            },
+            "trigger": { "type": "string", "enum": ["user", "retry", "system"] }
+          }
+        }
+      }
+    },
+    {
+      "additionalProperties": false,
+      "title": "Event:import_chapter_ready",
+      "type": "object",
+      "required": ["event_id", "ts", "device_id", "type", "book_id", "payload"],
+      "properties": {
+        "event_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+          "description": "UUID v7 (czasowo uporządkowany), nadawany przez urządzenie.",
+          "type": "string"
+        },
+        "ts": {
+          "pattern": "^[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]{1,9})?(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$",
+          "description": "Czas ISO 8601 z jawną strefą (Z albo ±hh:mm).",
+          "type": "string"
+        },
+        "device_id": {
+          "pattern": "^[A-Za-z0-9._-]{1,64}$",
+          "description": "Identyfikator urządzenia; `server` = zdarzenie wygenerowane przez Worker.",
+          "type": "string"
+        },
+        "type": { "const": "import_chapter_ready", "type": "string" },
+        "book_id": {
+          "pattern": "^gutenberg:[1-9][0-9]*$",
+          "description": "Identyfikator lektury, np. `gutenberg:45`.",
+          "type": "string"
+        },
+        "payload": {
+          "additionalProperties": false,
+          "description": "Zdarzenie serwerowe z `POST /v1/books/:id/status` (state `chapter_ready`). `job_id` = null, gdy nie ma otwartego zadania; `chapters_total` = null, gdy liczba rozdziałów jeszcze nieznana.",
+          "type": "object",
+          "required": ["job_id", "chapter", "chapters_total"],
+          "properties": {
+            "job_id": {
+              "anyOf": [
+                {
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                  "type": "string"
+                },
+                { "type": "null" }
+              ]
+            },
+            "chapter": { "minimum": 1, "type": "integer" },
+            "chapters_total": {
+              "anyOf": [{ "minimum": 1, "type": "integer" }, { "type": "null" }]
+            },
+            "sentence_count": { "minimum": 0, "type": "integer" }
+          }
+        }
+      }
+    },
+    {
+      "additionalProperties": false,
+      "title": "Event:import_done",
+      "type": "object",
+      "required": ["event_id", "ts", "device_id", "type", "book_id", "payload"],
+      "properties": {
+        "event_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+          "description": "UUID v7 (czasowo uporządkowany), nadawany przez urządzenie.",
+          "type": "string"
+        },
+        "ts": {
+          "pattern": "^[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]{1,9})?(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$",
+          "description": "Czas ISO 8601 z jawną strefą (Z albo ±hh:mm).",
+          "type": "string"
+        },
+        "device_id": {
+          "pattern": "^[A-Za-z0-9._-]{1,64}$",
+          "description": "Identyfikator urządzenia; `server` = zdarzenie wygenerowane przez Worker.",
+          "type": "string"
+        },
+        "type": { "const": "import_done", "type": "string" },
+        "book_id": {
+          "pattern": "^gutenberg:[1-9][0-9]*$",
+          "description": "Identyfikator lektury, np. `gutenberg:45`.",
+          "type": "string"
+        },
+        "payload": {
+          "additionalProperties": false,
+          "description": "Zdarzenie serwerowe po `PUT /v1/books/:id/manifest`, gdy żaden rozdział nie jest `pending`; `package_sha256` = sha256 manifestu, `size` = manifest + paczki rozdziałów, `schema_version` = wersja manifestu (`2.x`).",
+          "type": "object",
+          "required": ["job_id", "package_sha256", "size"],
+          "properties": {
+            "job_id": {
+              "anyOf": [
+                {
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                  "type": "string"
+                },
+                { "type": "null" }
+              ]
+            },
+            "package_sha256": { "pattern": "^[0-9a-f]{64}$", "type": "string" },
+            "size": {
+              "minimum": 0,
+              "description": "Łączny rozmiar w bajtach: manifest + wszystkie paczki rozdziałów.",
+              "type": "integer"
+            },
+            "text_hash": { "pattern": "^[0-9a-f]{64}$", "type": "string" },
+            "sentence_count": { "minimum": 0, "type": "integer" },
+            "chapter_count": { "minimum": 1, "type": "integer" },
+            "schema_version": {
+              "pattern": "^2\\.(?:0|[1-9][0-9]*)$",
+              "description": "Wersja formatu książki `MAJOR.MINOR`; ten pakiet obsługuje MAJOR = 2.",
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    {
+      "additionalProperties": false,
+      "title": "Event:import_error",
+      "type": "object",
+      "required": ["event_id", "ts", "device_id", "type", "book_id", "payload"],
+      "properties": {
+        "event_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+          "description": "UUID v7 (czasowo uporządkowany), nadawany przez urządzenie.",
+          "type": "string"
+        },
+        "ts": {
+          "pattern": "^[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]{1,9})?(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$",
+          "description": "Czas ISO 8601 z jawną strefą (Z albo ±hh:mm).",
+          "type": "string"
+        },
+        "device_id": {
+          "pattern": "^[A-Za-z0-9._-]{1,64}$",
+          "description": "Identyfikator urządzenia; `server` = zdarzenie wygenerowane przez Worker.",
+          "type": "string"
+        },
+        "type": { "const": "import_error", "type": "string" },
+        "book_id": {
+          "pattern": "^gutenberg:[1-9][0-9]*$",
+          "description": "Identyfikator lektury, np. `gutenberg:45`.",
+          "type": "string"
+        },
+        "payload": {
+          "additionalProperties": false,
+          "description": "Zdarzenie serwerowe z `POST /v1/books/:id/status` (state `error`); API zapisuje `message` i `job_id`.",
+          "type": "object",
+          "required": ["job_id", "message"],
+          "properties": {
+            "job_id": {
+              "anyOf": [
+                {
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                  "type": "string"
+                },
+                { "type": "null" }
+              ]
+            },
+            "message": { "type": "string" },
+            "stage": {
+              "type": "string",
+              "enum": ["download", "clean", "sentences", "tagging", "enrich", "package", "upload"]
+            },
+            "code": { "minLength": 1, "type": "string" },
+            "retryable": { "type": "boolean" }
+          }
+        }
+      }
+    },
+    {
+      "additionalProperties": false,
+      "title": "Event:hint_used",
+      "type": "object",
+      "required": ["event_id", "ts", "device_id", "type", "payload"],
+      "properties": {
+        "event_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+          "description": "UUID v7 (czasowo uporządkowany), nadawany przez urządzenie.",
+          "type": "string"
+        },
+        "ts": {
+          "pattern": "^[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]{1,9})?(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$",
+          "description": "Czas ISO 8601 z jawną strefą (Z albo ±hh:mm).",
+          "type": "string"
+        },
+        "device_id": {
+          "pattern": "^[A-Za-z0-9._-]{1,64}$",
+          "description": "Identyfikator urządzenia; `server` = zdarzenie wygenerowane przez Worker.",
+          "type": "string"
+        },
+        "type": { "const": "hint_used", "type": "string" },
+        "book_id": {
+          "anyOf": [
+            {
+              "pattern": "^gutenberg:[1-9][0-9]*$",
+              "description": "Identyfikator lektury, np. `gutenberg:45`.",
+              "type": "string"
+            },
+            { "type": "null" }
+          ]
+        },
+        "payload": {
+          "additionalProperties": false,
+          "type": "object",
+          "required": ["game", "hint"],
+          "properties": {
+            "game": { "minimum": 1, "maximum": 6, "type": "integer" },
+            "item_id": {
+              "pattern": "^en:[^:#\\s](?:[^:#]*[^:#\\s])?:(?:noun|verb|adj|adv|num|intj|pron|phrase|pv)#[1-9][0-9]*$",
+              "description": "Tożsamość karty: `<lemma_key>#<epoka>`, np. `en:brook:noun#1`.",
+              "type": "string"
+            },
+            "hint": {
+              "description": "Rodzaj podpowiedzi; `gloss_pl` = polskie znaczenie (Luka).",
+              "const": "gloss_pl",
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    {
+      "additionalProperties": false,
+      "title": "Event:translation_revealed",
+      "type": "object",
+      "required": ["event_id", "ts", "device_id", "type", "payload"],
+      "properties": {
+        "event_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+          "description": "UUID v7 (czasowo uporządkowany), nadawany przez urządzenie.",
+          "type": "string"
+        },
+        "ts": {
+          "pattern": "^[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]{1,9})?(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$",
+          "description": "Czas ISO 8601 z jawną strefą (Z albo ±hh:mm).",
+          "type": "string"
+        },
+        "device_id": {
+          "pattern": "^[A-Za-z0-9._-]{1,64}$",
+          "description": "Identyfikator urządzenia; `server` = zdarzenie wygenerowane przez Worker.",
+          "type": "string"
+        },
+        "type": { "const": "translation_revealed", "type": "string" },
+        "book_id": {
+          "anyOf": [
+            {
+              "pattern": "^gutenberg:[1-9][0-9]*$",
+              "description": "Identyfikator lektury, np. `gutenberg:45`.",
+              "type": "string"
+            },
+            { "type": "null" }
+          ]
+        },
+        "payload": {
+          "additionalProperties": false,
+          "description": "Odsłonięcie tłumaczenia zdania (czytanie: stuknięcie w wiersz; gra: przycisk).",
+          "type": "object",
+          "required": ["context"],
+          "properties": {
+            "context": { "type": "string", "enum": ["reading", "game"] },
+            "sentence_id": {
+              "pattern": "^g[1-9][0-9]*:c[0-9]{2,}:s[0-9]{4,}$",
+              "description": "Identyfikator zdania, np. `g45:c04:s0072`; nadawany raz, nigdy nie odtwarzany.",
+              "type": "string"
+            },
+            "item_id": {
+              "pattern": "^en:[^:#\\s](?:[^:#]*[^:#\\s])?:(?:noun|verb|adj|adv|num|intj|pron|phrase|pv)#[1-9][0-9]*$",
+              "description": "Tożsamość karty: `<lemma_key>#<epoka>`, np. `en:brook:noun#1`.",
+              "type": "string"
+            },
+            "game": { "minimum": 1, "maximum": 6, "type": "integer" },
+            "before_verdict": {
+              "description": "Odsłonięte przed odpowiedzią — kara w ocenie.",
+              "type": "boolean"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

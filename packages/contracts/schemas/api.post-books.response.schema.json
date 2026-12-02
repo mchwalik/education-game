@@ -1,0 +1,139 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:education-game:schema:api.post-books.response:v1",
+  "additionalProperties": false,
+  "title": "PostBooksResponse",
+  "type": "object",
+  "required": ["book", "job", "dispatched"],
+  "properties": {
+    "book": {
+      "additionalProperties": false,
+      "title": "Book",
+      "type": "object",
+      "required": [
+        "book_id",
+        "title",
+        "author",
+        "status",
+        "status_detail",
+        "chapters_ready",
+        "chapters_total",
+        "text_hash",
+        "schema_version",
+        "manifest",
+        "created_at",
+        "updated_at"
+      ],
+      "properties": {
+        "book_id": {
+          "pattern": "^gutenberg:[1-9][0-9]*$",
+          "description": "Identyfikator lektury, np. `gutenberg:45`.",
+          "type": "string"
+        },
+        "title": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+        "author": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+        "status": { "type": "string", "enum": ["queued", "importing", "ready", "error"] },
+        "status_detail": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+        "chapters_ready": {
+          "minimum": 0,
+          "description": "Liczba rozdziałów `ready` w ostatnim manifeście (0 przed pierwszym manifestem).",
+          "type": "integer"
+        },
+        "chapters_total": { "anyOf": [{ "minimum": 0, "type": "integer" }, { "type": "null" }] },
+        "text_hash": {
+          "anyOf": [{ "pattern": "^[0-9a-f]{64}$", "type": "string" }, { "type": "null" }]
+        },
+        "schema_version": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+        "manifest": {
+          "anyOf": [
+            {
+              "additionalProperties": false,
+              "description": "Ostatni wgrany manifest książki (null przed pierwszym `PUT …/manifest`).",
+              "type": "object",
+              "required": ["sha256", "size", "uploaded_at"],
+              "properties": {
+                "sha256": { "pattern": "^[0-9a-f]{64}$", "type": "string" },
+                "size": { "minimum": 0, "description": "Bajty.", "type": "integer" },
+                "uploaded_at": {
+                  "pattern": "^[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]{1,9})?(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$",
+                  "description": "Czas ISO 8601 z jawną strefą (Z albo ±hh:mm).",
+                  "type": "string"
+                }
+              }
+            },
+            { "type": "null" }
+          ]
+        },
+        "created_at": {
+          "pattern": "^[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]{1,9})?(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$",
+          "description": "Czas ISO 8601 z jawną strefą (Z albo ±hh:mm).",
+          "type": "string"
+        },
+        "updated_at": {
+          "pattern": "^[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]{1,9})?(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$",
+          "description": "Czas ISO 8601 z jawną strefą (Z albo ±hh:mm).",
+          "type": "string"
+        }
+      }
+    },
+    "job": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "title": "BookJob",
+          "type": "object",
+          "required": [
+            "job_id",
+            "book_id",
+            "status",
+            "dispatch_http_status",
+            "detail",
+            "created_at",
+            "updated_at",
+            "finished_at"
+          ],
+          "properties": {
+            "job_id": {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+              "type": "string"
+            },
+            "book_id": {
+              "pattern": "^gutenberg:[1-9][0-9]*$",
+              "description": "Identyfikator lektury, np. `gutenberg:45`.",
+              "type": "string"
+            },
+            "status": {
+              "type": "string",
+              "enum": ["dispatching", "dispatched", "running", "done", "error", "dispatch_failed"]
+            },
+            "dispatch_http_status": { "anyOf": [{ "type": "integer" }, { "type": "null" }] },
+            "detail": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+            "created_at": {
+              "pattern": "^[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]{1,9})?(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$",
+              "description": "Czas ISO 8601 z jawną strefą (Z albo ±hh:mm).",
+              "type": "string"
+            },
+            "updated_at": {
+              "pattern": "^[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]{1,9})?(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$",
+              "description": "Czas ISO 8601 z jawną strefą (Z albo ±hh:mm).",
+              "type": "string"
+            },
+            "finished_at": {
+              "anyOf": [
+                {
+                  "pattern": "^[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]{1,9})?(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$",
+                  "description": "Czas ISO 8601 z jawną strefą (Z albo ±hh:mm).",
+                  "type": "string"
+                },
+                { "type": "null" }
+              ]
+            }
+          }
+        },
+        { "type": "null" }
+      ]
+    },
+    "dispatched": { "type": "boolean" },
+    "note": { "type": "string", "enum": ["already_ready", "already_importing", "already_queued"] }
+  }
+}

@@ -1,0 +1,4 @@
+[
+  { "index": 0, "field": "type", "message": "Nieznany typ zdarzenia." },
+  { "index": 2, "field": "event_id", "message": "Wymagany UUID v7." }
+]

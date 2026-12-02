@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:education-game:schema:api.post-books.request:v1",
+  "additionalProperties": false,
+  "title": "PostBooksRequest",
+  "type": "object",
+  "required": ["book_id"],
+  "properties": {
+    "book_id": {
+      "pattern": "^gutenberg:[1-9][0-9]*$",
+      "description": "Identyfikator lektury, np. `gutenberg:45`.",
+      "type": "string"
+    },
+    "title": {
+      "anyOf": [{ "minLength": 1, "maxLength": 300, "type": "string" }, { "type": "null" }]
+    },
+    "author": {
+      "anyOf": [{ "minLength": 1, "maxLength": 300, "type": "string" }, { "type": "null" }]
+    },
+    "reimport": {
+      "description": "Wymuś nowy import mimo książki gotowej / w toku / w kolejce.",
+      "type": "boolean"
+    }
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "event_id": "01a235c4-b2c8-790a-9b2c-3d4e5f708192",
+  "ts": "2026-12-02T08:00:11.000Z",
+  "device_id": "dev-phone-01",
+  "type": "hint_used",
+  "book_id": "gutenberg:45",
+  "payload": { "game": 1, "item_id": "en:brook:noun#1", "hint": "gloss_pl" }
+}

@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:education-game:schema:api.put-chapter.response:v1",
+  "additionalProperties": false,
+  "title": "PutChapterResponse",
+  "type": "object",
+  "required": ["book_id", "chapter", "status", "sha256", "size"],
+  "properties": {
+    "book_id": {
+      "pattern": "^gutenberg:[1-9][0-9]*$",
+      "description": "Identyfikator lektury, np. `gutenberg:45`.",
+      "type": "string"
+    },
+    "chapter": { "minimum": 1, "type": "integer" },
+    "status": { "const": "uploaded", "type": "string" },
+    "sha256": { "pattern": "^[0-9a-f]{64}$", "type": "string" },
+    "size": { "minimum": 0, "description": "Bajty.", "type": "integer" }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "event_id": "01a235c4-b6b0-7829-ba4b-5c6d7e8fa0b1",
+  "ts": "2026-12-02T08:00:12.000Z",
+  "device_id": "dev-phone-01",
+  "type": "translation_revealed",
+  "book_id": "gutenberg:45",
+  "payload": {
+    "context": "game",
+    "sentence_id": "g45:c01:s0001",
+    "item_id": "en:brook:noun#1",
+    "game": 3,
+    "before_verdict": true
+  }
+}

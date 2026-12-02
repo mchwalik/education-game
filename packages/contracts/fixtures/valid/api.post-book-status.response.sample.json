@@ -1,0 +1,16 @@
+{
+  "book": {
+    "book_id": "gutenberg:1342",
+    "title": "Pride and Prejudice",
+    "author": "Jane Austen",
+    "status": "importing",
+    "status_detail": null,
+    "chapters_ready": 3,
+    "chapters_total": 61,
+    "text_hash": null,
+    "schema_version": null,
+    "manifest": null,
+    "created_at": "2026-12-02T08:00:10.000Z",
+    "updated_at": "2026-12-02T08:01:00.000Z"
+  }
+}

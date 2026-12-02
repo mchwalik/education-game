@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:education-game:schema:event-payload.word_saved:v1",
+  "additionalProperties": false,
+  "description": "Dodanie hasła do kolekcji. Zapisanie już istniejącego hasła nie tworzy zdarzenia.",
+  "type": "object",
+  "required": ["item_id", "kind", "word", "lemma", "gloss", "source"],
+  "properties": {
+    "item_id": {
+      "pattern": "^en:[^:#\\s](?:[^:#]*[^:#\\s])?:(?:noun|verb|adj|adv|num|intj|pron|phrase|pv)#[1-9][0-9]*$",
+      "description": "Tożsamość karty: `<lemma_key>#<epoka>`, np. `en:brook:noun#1`.",
+      "type": "string"
+    },
+    "kind": {
+      "description": "word = słowo (lemat), phrase = fraza, pair = czasownik frazowy (czasownik + cząstka).",
+      "type": "string",
+      "enum": ["word", "phrase", "pair"]
+    },
+    "word": { "minLength": 1, "type": "string" },
+    "lemma": { "minLength": 1, "type": "string" },
+    "gloss": {
+      "description": "Znaczenie słownikowe (PL); puste = brak tłumaczenia.",
+      "type": "string"
+    },
+    "gloss_ctx": { "description": "Znaczenie w zdaniu źródłowym (PL).", "type": "string" },
+    "sentence_id": {
+      "pattern": "^g[1-9][0-9]*:c[0-9]{2,}:s[0-9]{4,}$",
+      "description": "Identyfikator zdania, np. `g45:c04:s0072`; nadawany raz, nigdy nie odtwarzany.",
+      "type": "string"
+    },
+    "sentence": {
+      "description": "Zdanie źródłowe (bez znaczników kursywy); puste dla „Twojego wyboru” z gry.",
+      "type": "string"
+    },
+    "source": {
+      "type": "string",
+      "enum": ["reading", "game-1", "game-2", "game-3", "game-4", "game-5", "game-6"]
+    },
+    "phrase_only": { "type": "boolean" }
+  }
+}

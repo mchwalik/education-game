@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:education-game:schema:event-payload.rating:v1",
+  "additionalProperties": false,
+  "description": "Ocena zadania. Zadania wielohasłowe (Krzyżówka, Pary) generują po jednym zdarzeniu na hasło ze wspólnym `task_id` i tą samą oceną.",
+  "type": "object",
+  "required": ["item_id", "game", "grade", "solved", "task_id"],
+  "properties": {
+    "item_id": {
+      "pattern": "^en:[^:#\\s](?:[^:#]*[^:#\\s])?:(?:noun|verb|adj|adv|num|intj|pron|phrase|pv)#[1-9][0-9]*$",
+      "description": "Tożsamość karty: `<lemma_key>#<epoka>`, np. `en:brook:noun#1`.",
+      "type": "string"
+    },
+    "game": { "minimum": 1, "maximum": 6, "type": "integer" },
+    "grade": {
+      "description": "Ocena zadania dla harmonogramu powtórek (FSRS): Good / Hard / Again.",
+      "type": "string",
+      "enum": ["Good", "Hard", "Again"]
+    },
+    "solved": {
+      "description": "Zadanie rozwiązane poprawnie (mockup: `finish(S, grade, solved)`).",
+      "type": "boolean"
+    },
+    "task_id": {
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+      "type": "string"
+    },
+    "hint_used": { "type": "boolean" },
+    "translation_revealed": { "type": "boolean" }
+  }
+}

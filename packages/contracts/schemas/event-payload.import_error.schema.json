@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:education-game:schema:event-payload.import_error:v1",
+  "additionalProperties": false,
+  "description": "Zdarzenie serwerowe z `POST /v1/books/:id/status` (state `error`); API zapisuje `message` i `job_id`.",
+  "type": "object",
+  "required": ["job_id", "message"],
+  "properties": {
+    "job_id": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+          "type": "string"
+        },
+        { "type": "null" }
+      ]
+    },
+    "message": { "type": "string" },
+    "stage": {
+      "type": "string",
+      "enum": ["download", "clean", "sentences", "tagging", "enrich", "package", "upload"]
+    },
+    "code": { "minLength": 1, "type": "string" },
+    "retryable": { "type": "boolean" }
+  }
+}

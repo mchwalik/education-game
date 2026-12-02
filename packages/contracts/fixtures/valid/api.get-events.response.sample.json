@@ -1,0 +1,38 @@
+{
+  "events": [
+    {
+      "seq": 1043,
+      "event_id": "01a235c4-83e8-7596-a7b8-c9daebfc0d1e",
+      "ts": "2026-12-02T08:00:01.000Z",
+      "device_id": "dev-phone-01",
+      "type": "word_saved",
+      "book_id": "gutenberg:45",
+      "payload": {
+        "item_id": "en:brook:noun#1",
+        "kind": "word",
+        "word": "brook",
+        "lemma": "brook",
+        "gloss": "strumień, potok",
+        "gloss_ctx": "strumień, potok",
+        "sentence_id": "g45:c01:s0001",
+        "sentence": "MRS. Rachel Lynde lived just where the Avonlea main road dipped down into a little hollow.",
+        "source": "reading"
+      }
+    },
+    {
+      "seq": 1044,
+      "event_id": "01a235c4-a710-7cad-becf-e0f102132435",
+      "ts": "2026-12-02T08:00:08.000Z",
+      "device_id": "server",
+      "type": "import_chapter_ready",
+      "book_id": "gutenberg:45",
+      "payload": {
+        "job_id": "0b3f4a52-6c1e-4f0a-9d63-7a1f2f9c0e11",
+        "chapter": 1,
+        "chapters_total": 38
+      }
+    }
+  ],
+  "next_cursor": 1044,
+  "has_more": false
+}

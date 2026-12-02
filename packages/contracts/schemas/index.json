@@ -1,0 +1,465 @@
+{
+  "$comment": "GENEROWANE (npm run generate). Spis schematów JSON Schema 2020-12 i endpointów.",
+  "book_schema_version": "2.0",
+  "schemas": [
+    {
+      "name": "book-manifest",
+      "file": "book-manifest.schema.json",
+      "$id": "urn:education-game:schema:book-manifest:v1"
+    },
+    {
+      "name": "chapter-package",
+      "file": "chapter-package.schema.json",
+      "$id": "urn:education-game:schema:chapter-package:v1"
+    },
+    { "name": "event", "file": "event.schema.json", "$id": "urn:education-game:schema:event:v1" },
+    {
+      "name": "event-envelope",
+      "file": "event-envelope.schema.json",
+      "$id": "urn:education-game:schema:event-envelope:v1"
+    },
+    {
+      "name": "event-payload.word_saved",
+      "file": "event-payload.word_saved.schema.json",
+      "$id": "urn:education-game:schema:event-payload.word_saved:v1"
+    },
+    {
+      "name": "event-payload.word_removed",
+      "file": "event-payload.word_removed.schema.json",
+      "$id": "urn:education-game:schema:event-payload.word_removed:v1"
+    },
+    {
+      "name": "event-payload.removal_undone",
+      "file": "event-payload.removal_undone.schema.json",
+      "$id": "urn:education-game:schema:event-payload.removal_undone:v1"
+    },
+    {
+      "name": "event-payload.rating",
+      "file": "event-payload.rating.schema.json",
+      "$id": "urn:education-game:schema:event-payload.rating:v1"
+    },
+    {
+      "name": "event-payload.reading_position",
+      "file": "event-payload.reading_position.schema.json",
+      "$id": "urn:education-game:schema:event-payload.reading_position:v1"
+    },
+    {
+      "name": "event-payload.book_added",
+      "file": "event-payload.book_added.schema.json",
+      "$id": "urn:education-game:schema:event-payload.book_added:v1"
+    },
+    {
+      "name": "event-payload.import_started",
+      "file": "event-payload.import_started.schema.json",
+      "$id": "urn:education-game:schema:event-payload.import_started:v1"
+    },
+    {
+      "name": "event-payload.import_chapter_ready",
+      "file": "event-payload.import_chapter_ready.schema.json",
+      "$id": "urn:education-game:schema:event-payload.import_chapter_ready:v1"
+    },
+    {
+      "name": "event-payload.import_done",
+      "file": "event-payload.import_done.schema.json",
+      "$id": "urn:education-game:schema:event-payload.import_done:v1"
+    },
+    {
+      "name": "event-payload.import_error",
+      "file": "event-payload.import_error.schema.json",
+      "$id": "urn:education-game:schema:event-payload.import_error:v1"
+    },
+    {
+      "name": "event-payload.hint_used",
+      "file": "event-payload.hint_used.schema.json",
+      "$id": "urn:education-game:schema:event-payload.hint_used:v1"
+    },
+    {
+      "name": "event-payload.translation_revealed",
+      "file": "event-payload.translation_revealed.schema.json",
+      "$id": "urn:education-game:schema:event-payload.translation_revealed:v1"
+    },
+    {
+      "name": "collection-entry",
+      "file": "collection-entry.schema.json",
+      "$id": "urn:education-game:schema:collection-entry:v1"
+    },
+    {
+      "name": "import-job",
+      "file": "import-job.schema.json",
+      "$id": "urn:education-game:schema:import-job:v1"
+    },
+    {
+      "name": "audio-meta",
+      "file": "audio-meta.schema.json",
+      "$id": "urn:education-game:schema:audio-meta:v1"
+    },
+    {
+      "name": "api.error",
+      "file": "api.error.schema.json",
+      "$id": "urn:education-game:schema:api.error:v1"
+    },
+    {
+      "name": "api.validation-details",
+      "file": "api.validation-details.schema.json",
+      "$id": "urn:education-game:schema:api.validation-details:v1"
+    },
+    {
+      "name": "api.health.response",
+      "file": "api.health.response.schema.json",
+      "$id": "urn:education-game:schema:api.health.response:v1"
+    },
+    {
+      "name": "api.post-events.request",
+      "file": "api.post-events.request.schema.json",
+      "$id": "urn:education-game:schema:api.post-events.request:v1"
+    },
+    {
+      "name": "api.post-events.response",
+      "file": "api.post-events.response.schema.json",
+      "$id": "urn:education-game:schema:api.post-events.response:v1"
+    },
+    {
+      "name": "api.get-events.query",
+      "file": "api.get-events.query.schema.json",
+      "$id": "urn:education-game:schema:api.get-events.query:v1"
+    },
+    {
+      "name": "api.get-events.response",
+      "file": "api.get-events.response.schema.json",
+      "$id": "urn:education-game:schema:api.get-events.response:v1"
+    },
+    {
+      "name": "api.get-books.response",
+      "file": "api.get-books.response.schema.json",
+      "$id": "urn:education-game:schema:api.get-books.response:v1"
+    },
+    {
+      "name": "api.post-books.request",
+      "file": "api.post-books.request.schema.json",
+      "$id": "urn:education-game:schema:api.post-books.request:v1"
+    },
+    {
+      "name": "api.get-book.response",
+      "file": "api.get-book.response.schema.json",
+      "$id": "urn:education-game:schema:api.get-book.response:v1"
+    },
+    {
+      "name": "api.post-books.response",
+      "file": "api.post-books.response.schema.json",
+      "$id": "urn:education-game:schema:api.post-books.response:v1"
+    },
+    {
+      "name": "api.dispatch-failed",
+      "file": "api.dispatch-failed.schema.json",
+      "$id": "urn:education-game:schema:api.dispatch-failed:v1"
+    },
+    {
+      "name": "api.post-book-status.request",
+      "file": "api.post-book-status.request.schema.json",
+      "$id": "urn:education-game:schema:api.post-book-status.request:v1"
+    },
+    {
+      "name": "api.post-book-status.response",
+      "file": "api.post-book-status.response.schema.json",
+      "$id": "urn:education-game:schema:api.post-book-status.response:v1"
+    },
+    {
+      "name": "api.put-manifest.response",
+      "file": "api.put-manifest.response.schema.json",
+      "$id": "urn:education-game:schema:api.put-manifest.response:v1"
+    },
+    {
+      "name": "api.put-chapter.response",
+      "file": "api.put-chapter.response.schema.json",
+      "$id": "urn:education-game:schema:api.put-chapter.response:v1"
+    },
+    {
+      "name": "api.put-audio.response",
+      "file": "api.put-audio.response.schema.json",
+      "$id": "urn:education-game:schema:api.put-audio.response:v1"
+    }
+  ],
+  "endpoints": [
+    {
+      "id": "health",
+      "method": "GET",
+      "path": "/v1/health",
+      "auth": "none",
+      "summary": "Sprawdza, że Worker i D1 odpowiadają.",
+      "request": {},
+      "responses": { "200": "api.health.response" }
+    },
+    {
+      "id": "post-events",
+      "method": "POST",
+      "path": "/v1/events",
+      "auth": "access",
+      "summary": "Partia zdarzeń, idempotentnie po `event_id`; cała partia albo nic (400 + `details`). Koperta walidowana, payload dowolnym obiektem.",
+      "request": { "body": "api.post-events.request" },
+      "responses": {
+        "200": "api.post-events.response",
+        "400": "api.error",
+        "401": "api.error",
+        "413": "api.error"
+      }
+    },
+    {
+      "id": "get-events",
+      "method": "GET",
+      "path": "/v1/events",
+      "auth": "access",
+      "summary": "Zdarzenia o `seq > since`, rosnąco; kolejne zapytanie: `since=next_cursor`.",
+      "request": { "query": "api.get-events.query" },
+      "responses": { "200": "api.get-events.response", "400": "api.error", "401": "api.error" }
+    },
+    {
+      "id": "get-books",
+      "method": "GET",
+      "path": "/v1/books",
+      "auth": "access",
+      "summary": "Lista lektur ze statusem importu i informacją o paczce.",
+      "request": {},
+      "responses": { "200": "api.get-books.response", "401": "api.error" }
+    },
+    {
+      "id": "post-books",
+      "method": "POST",
+      "path": "/v1/books",
+      "auth": "access",
+      "summary": "Zapis książki + zadanie importu + `repository_dispatch`. Jeden kształt `{ book, job, dispatched }`: 202 po wysłaniu (`dispatched: true`); 200, gdy książka już gotowa/w toku (`dispatched: false`, `job: null`, `note`); 502, gdy dispatch się nie udał.",
+      "request": { "body": "api.post-books.request" },
+      "responses": {
+        "200": "api.post-books.response",
+        "202": "api.post-books.response",
+        "400": "api.error",
+        "401": "api.error",
+        "502": "api.dispatch-failed"
+      }
+    },
+    {
+      "id": "get-book",
+      "method": "GET",
+      "path": "/v1/books/:id",
+      "auth": "access",
+      "summary": "Książka, historia zadań importu i status każdego rozdziału.",
+      "request": {},
+      "responses": {
+        "200": "api.get-book.response",
+        "400": "api.error",
+        "401": "api.error",
+        "404": "api.error"
+      }
+    },
+    {
+      "id": "post-book-status",
+      "method": "POST",
+      "path": "/v1/books/:id/status",
+      "auth": "pipeline",
+      "summary": "Postęp importu z pipeline’u (`started` / `error`); `error` dopisuje zdarzenie serwerowe do dziennika. Gotowość rozdziałów wynika z manifestu.",
+      "request": { "body": "api.post-book-status.request" },
+      "responses": {
+        "200": "api.post-book-status.response",
+        "400": "api.error",
+        "401": "api.error",
+        "404": "api.error",
+        "413": "api.error"
+      }
+    },
+    {
+      "id": "put-chapter",
+      "method": "PUT",
+      "path": "/v1/books/:id/chapters/:n",
+      "auth": "pipeline",
+      "summary": "Upload paczki jednego rozdziału (`chapter-package`) do R2; idempotentny (ten sam `n` nadpisuje). API NIE parsuje JSON-a (limit CPU Workera) — schemat i spójność sprawdza pipeline przed wysyłką. Rozdział staje się `ready` dopiero, gdy manifest go wymieni.",
+      "request": {
+        "headers": [
+          { "name": "Content-Type", "required": true, "description": "`application/json`" },
+          {
+            "name": "X-Content-Sha256",
+            "required": false,
+            "description": "sha256 (hex) ciała; serwer weryfikuje (422 `checksum_mismatch`)."
+          },
+          {
+            "name": "X-Text-Hash",
+            "required": false,
+            "description": "`text_hash` książki; różny od znanego serwerowi → 409 `text_hash_mismatch`."
+          },
+          {
+            "name": "X-Schema-Version",
+            "required": false,
+            "description": "Wersja formatu paczki rozdziału, np. `2.0`."
+          }
+        ],
+        "body": "chapter-package"
+      },
+      "responses": {
+        "201": "api.put-chapter.response",
+        "400": "api.error",
+        "401": "api.error",
+        "404": "api.error",
+        "409": "api.error",
+        "413": "api.error",
+        "415": "api.error",
+        "422": "api.error"
+      }
+    },
+    {
+      "id": "get-chapter",
+      "method": "GET",
+      "path": "/v1/books/:id/chapters/:n",
+      "auth": "access",
+      "summary": "Pobranie paczki rozdziału z R2; `ETag` = `\"<sha256>\"`, obsługa `If-None-Match` (304). ETag różny od `sha256` z manifestu = manifest jest nieaktualny — pobierz go ponownie.",
+      "request": {
+        "headers": [
+          {
+            "name": "If-None-Match",
+            "required": false,
+            "description": "ETag z poprzedniego pobrania."
+          }
+        ]
+      },
+      "responses": {
+        "200": "chapter-package",
+        "304": "(brak treści)",
+        "400": "api.error",
+        "401": "api.error",
+        "404": "api.error"
+      }
+    },
+    {
+      "id": "put-manifest",
+      "method": "PUT",
+      "path": "/v1/books/:id/manifest",
+      "auth": "pipeline",
+      "summary": "Zapis manifestu (`book-manifest`). API PARSUJE i waliduje manifest (schemat + spójność) i sprawdza, że każdy rozdział `ready` ma w R2 paczkę o tym samym `sha256` i rozmiarze (409 `chapter_mismatch`). Nowo `ready` rozdziały dopisują zdarzenie `import_chapter_ready`; manifest bez rozdziałów `pending` kończy import (`ready`, zdarzenie `import_done`).",
+      "request": {
+        "headers": [
+          { "name": "Content-Type", "required": true, "description": "`application/json`" },
+          {
+            "name": "X-Content-Sha256",
+            "required": false,
+            "description": "sha256 (hex) ciała; serwer weryfikuje (422 `checksum_mismatch`)."
+          }
+        ],
+        "body": "book-manifest"
+      },
+      "responses": {
+        "201": "api.put-manifest.response",
+        "400": "api.error",
+        "401": "api.error",
+        "404": "api.error",
+        "409": "api.error",
+        "413": "api.error",
+        "415": "api.error",
+        "422": "api.error"
+      }
+    },
+    {
+      "id": "get-manifest",
+      "method": "GET",
+      "path": "/v1/books/:id/manifest",
+      "auth": "access",
+      "summary": "Pobranie manifestu z R2; `ETag` = `\"<sha256>\"`, obsługa `If-None-Match` (304).",
+      "request": {
+        "headers": [
+          {
+            "name": "If-None-Match",
+            "required": false,
+            "description": "ETag z poprzedniego pobrania."
+          }
+        ]
+      },
+      "responses": {
+        "200": "book-manifest",
+        "304": "(brak treści)",
+        "400": "api.error",
+        "401": "api.error",
+        "404": "api.error"
+      }
+    },
+    {
+      "id": "put-audio",
+      "method": "PUT",
+      "path": "/v1/audio/:sentence_id",
+      "auth": "access",
+      "summary": "Opcjonalne (plan awaryjny TTS): bajty audio zdania wygenerowane na komputerze.",
+      "request": {
+        "headers": [
+          { "name": "Content-Type", "required": true, "description": "`audio/*`" },
+          {
+            "name": "X-Audio-Voice",
+            "required": false,
+            "description": "Nazwa głosu (do metadanych R2)."
+          },
+          {
+            "name": "X-Audio-Model",
+            "required": false,
+            "description": "Nazwa modelu (do metadanych R2)."
+          }
+        ],
+        "body": { "binary": true, "contentTypes": "audio/*" }
+      },
+      "responses": {
+        "201": "api.put-audio.response",
+        "400": "api.error",
+        "401": "api.error",
+        "413": "api.error",
+        "415": "api.error"
+      },
+      "optional": true
+    },
+    {
+      "id": "get-audio",
+      "method": "GET",
+      "path": "/v1/audio/:sentence_id",
+      "auth": "access",
+      "summary": "Opcjonalne (plan awaryjny TTS): bajty audio zdania; ETag / `If-None-Match` (304).",
+      "request": {},
+      "responses": {
+        "200": "(bajty audio)",
+        "304": "(brak treści)",
+        "400": "api.error",
+        "401": "api.error",
+        "404": "api.error"
+      },
+      "optional": true
+    },
+    {
+      "id": "put-audio-meta",
+      "method": "PUT",
+      "path": "/v1/audio/:sentence_id/meta",
+      "auth": "access",
+      "summary": "Opcjonalne (plan awaryjny TTS): metadane audio zdania (znaczniki słów w sekundach); `sentence_id` w treści musi równać się ścieżce. Walidacja schematem `audio-meta` + kontrola znaczników.",
+      "request": {
+        "headers": [
+          { "name": "Content-Type", "required": true, "description": "`application/json`" }
+        ],
+        "body": "audio-meta"
+      },
+      "responses": {
+        "201": "api.put-audio.response",
+        "400": "api.error",
+        "401": "api.error",
+        "413": "api.error",
+        "415": "api.error"
+      },
+      "optional": true
+    },
+    {
+      "id": "get-audio-meta",
+      "method": "GET",
+      "path": "/v1/audio/:sentence_id/meta",
+      "auth": "access",
+      "summary": "Opcjonalne (plan awaryjny TTS): metadane audio zdania; ETag / `If-None-Match` (304).",
+      "request": {},
+      "responses": {
+        "200": "audio-meta",
+        "304": "(brak treści)",
+        "400": "api.error",
+        "401": "api.error",
+        "404": "api.error"
+      },
+      "optional": true
+    }
+  ]
+}

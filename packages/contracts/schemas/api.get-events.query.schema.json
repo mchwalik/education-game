@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:education-game:schema:api.get-events.query:v1",
+  "additionalProperties": false,
+  "title": "GetEventsQuery",
+  "type": "object",
+  "properties": {
+    "since": { "pattern": "^[0-9]{1,15}$", "type": "string" },
+    "limit": {
+      "pattern": "^[0-9]{1,6}$",
+      "description": "Dodatnia liczba całkowita; serwer obcina do 500.",
+      "type": "string"
+    }
+  }
+}

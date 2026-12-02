@@ -1,0 +1,35 @@
+{
+  "name": "@eg/contracts",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Education game: wspólne kontrakty (typy TypeScript + JSON Schema 2020-12) — źródło prawdy formatów",
+  "exports": {
+    ".": "./src/index.ts",
+    "./schemas/*": "./schemas/*",
+    "./fixtures/*": "./fixtures/*"
+  },
+  "files": [
+    "src",
+    "schemas",
+    "fixtures",
+    "python"
+  ],
+  "scripts": {
+    "generate": "node scripts/generate-schemas.ts && node scripts/build-fixtures.ts && node scripts/gen-readme-table.ts",
+    "check": "node scripts/generate-schemas.ts --check && node scripts/build-fixtures.ts --check && node scripts/gen-readme-table.ts --check",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "test:python": "python3 -I python/eg_contracts.py check-fixtures"
+  },
+  "dependencies": {
+    "@sinclair/typebox": "^0.34.52"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "ajv": "^8.20.0",
+    "prettier": "^3.0.0",
+    "typescript": "^5.6.0",
+    "vitest": "^5.1.2"
+  }
+}

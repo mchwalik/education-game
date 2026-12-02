@@ -1,0 +1,12 @@
+{
+  "event_id": "01a235c4-a710-7cad-becf-e0f102132435",
+  "ts": "2026-12-02T08:00:08.000Z",
+  "device_id": "server",
+  "type": "import_chapter_ready",
+  "book_id": "gutenberg:45",
+  "payload": {
+    "job_id": "0b3f4a52-6c1e-4f0a-9d63-7a1f2f9c0e11",
+    "chapter": 1,
+    "chapters_total": 38
+  }
+}

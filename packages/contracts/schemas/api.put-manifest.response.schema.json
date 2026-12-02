@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:education-game:schema:api.put-manifest.response:v1",
+  "additionalProperties": false,
+  "title": "PutManifestResponse",
+  "type": "object",
+  "required": ["book_id", "status", "sha256", "size", "chapters_ready", "chapters_total"],
+  "properties": {
+    "book_id": {
+      "pattern": "^gutenberg:[1-9][0-9]*$",
+      "description": "Identyfikator lektury, np. `gutenberg:45`.",
+      "type": "string"
+    },
+    "status": {
+      "description": "`ready`, gdy WSZYSTKIE rozdziały manifestu są `ready` (import zakończony).",
+      "type": "string",
+      "enum": ["importing", "ready"]
+    },
+    "sha256": { "pattern": "^[0-9a-f]{64}$", "type": "string" },
+    "size": { "minimum": 0, "description": "Bajty.", "type": "integer" },
+    "chapters_ready": { "minimum": 0, "type": "integer" },
+    "chapters_total": { "minimum": 1, "type": "integer" }
+  }
+}

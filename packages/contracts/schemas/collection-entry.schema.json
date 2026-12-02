@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:education-game:schema:collection-entry:v1",
+  "additionalProperties": false,
+  "title": "CollectionEntry",
+  "type": "object",
+  "required": [
+    "item_id",
+    "lemma_key",
+    "epoch",
+    "kind",
+    "word",
+    "lemma",
+    "gloss",
+    "source",
+    "added_at",
+    "state",
+    "contexts",
+    "accepted_answers"
+  ],
+  "properties": {
+    "item_id": {
+      "pattern": "^en:[^:#\\s](?:[^:#]*[^:#\\s])?:(?:noun|verb|adj|adv|num|intj|pron|phrase|pv)#[1-9][0-9]*$",
+      "description": "Tożsamość karty: `<lemma_key>#<epoka>`, np. `en:brook:noun#1`.",
+      "type": "string"
+    },
+    "lemma_key": {
+      "pattern": "^en:[^:#\\s](?:[^:#]*[^:#\\s])?:(?:noun|verb|adj|adv|num|intj|pron|phrase|pv)$",
+      "description": "Klucz hasła bez epoki: `en:<lemat>:<pos>`.",
+      "type": "string"
+    },
+    "epoch": { "minimum": 1, "type": "integer" },
+    "kind": { "type": "string", "enum": ["word", "phrase", "pair"] },
+    "pos": { "type": "string", "enum": ["noun", "verb", "adj", "adv", "num", "intj", "pron"] },
+    "word": { "minLength": 1, "type": "string" },
+    "lemma": { "minLength": 1, "type": "string" },
+    "gloss": { "type": "string" },
+    "gloss_ctx": { "type": "string" },
+    "no_gloss": {
+      "description": "Brak polskiego znaczenia (mockup: `noGloss`).",
+      "type": "boolean"
+    },
+    "phrase_only": {
+      "description": "Słowo istnieje tylko we frazie (mockup: `phraseOnly`).",
+      "type": "boolean"
+    },
+    "source": {
+      "type": "string",
+      "enum": ["reading", "game-1", "game-2", "game-3", "game-4", "game-5", "game-6"]
+    },
+    "added_at": {
+      "pattern": "^[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]{1,9})?(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$",
+      "description": "Czas ISO 8601 z jawną strefą (Z albo ±hh:mm).",
+      "type": "string"
+    },
+    "state": {
+      "description": "Mockup: swieze = Nowe, wraca = W powtórkach, siedzi = Opanowane. Wyliczane z FSRS.",
+      "type": "string",
+      "enum": ["new", "review", "mastered"]
+    },
+    "contexts": {
+      "type": "array",
+      "items": {
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["text"],
+        "properties": {
+          "book_id": {
+            "pattern": "^gutenberg:[1-9][0-9]*$",
+            "description": "Identyfikator lektury, np. `gutenberg:45`.",
+            "type": "string"
+          },
+          "book_title": {
+            "description": "Tytuł lektury (mockup: `book`); brak = „inna lektura”.",
+            "type": "string"
+          },
+          "chapter": { "minimum": 1, "type": "integer" },
+          "sentence_id": {
+            "pattern": "^g[1-9][0-9]*:c[0-9]{2,}:s[0-9]{4,}$",
+            "description": "Identyfikator zdania, np. `g45:c04:s0072`; nadawany raz, nigdy nie odtwarzany.",
+            "type": "string"
+          },
+          "text": {
+            "minLength": 1,
+            "description": "Zdanie bez znaczników kursywy.",
+            "type": "string"
+          }
+        }
+      }
+    },
+    "accepted_answers": {
+      "description": "Uznane odpowiedzi użytkownika (mockup: `acc`). UWAGA: uznawanie odpowiedzi usunięto z gier (uwagi #36, #39, #40), ale zamrożony kolekcja.html nadal pokazuje „Twoje uznane odpowiedzi” i filtruje po `acc` — dlatego pole zostaje; żadne zdarzenie go nie zasila, więc zawsze `[]`. Do decyzji koordynatora (zmiana mockupu), nie kontraktów.",
+      "type": "array",
+      "items": { "minLength": 1, "type": "string" }
+    }
+  }
+}

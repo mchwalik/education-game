@@ -1,0 +1,24 @@
+{
+  "gloss_ctx": "strumień, potok",
+  "source": "reading",
+  "added_at": "2026-12-02T08:00:01.000Z",
+  "state": "new",
+  "contexts": [
+    {
+      "book_id": "gutenberg:45",
+      "book_title": "Anne of Green Gables",
+      "chapter": 1,
+      "sentence_id": "g45:c01:s0001",
+      "text": "Lynde’s Hollow was a quiet little stream."
+    }
+  ],
+  "accepted_answers": [],
+  "item_id": "en:brook:noun#1",
+  "lemma_key": "en:brook:noun",
+  "epoch": 1,
+  "kind": "word",
+  "pos": "noun",
+  "word": "brook",
+  "lemma": "brook",
+  "gloss": "strumień, potok"
+}

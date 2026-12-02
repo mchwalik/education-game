@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:education-game:schema:event-envelope:v1",
+  "additionalProperties": false,
+  "title": "EventEnvelope",
+  "type": "object",
+  "required": ["event_id", "type", "ts", "device_id"],
+  "properties": {
+    "event_id": {
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+      "description": "UUID v7 (czasowo uporządkowany), nadawany przez urządzenie.",
+      "type": "string"
+    },
+    "type": {
+      "type": "string",
+      "enum": [
+        "word_saved",
+        "word_removed",
+        "removal_undone",
+        "rating",
+        "reading_position",
+        "book_added",
+        "import_started",
+        "import_chapter_ready",
+        "import_done",
+        "import_error",
+        "hint_used",
+        "translation_revealed"
+      ]
+    },
+    "ts": {
+      "pattern": "^[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]{1,9})?(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$",
+      "description": "Czas ISO 8601 z jawną strefą (Z albo ±hh:mm).",
+      "type": "string"
+    },
+    "device_id": {
+      "pattern": "^[A-Za-z0-9._-]{1,64}$",
+      "description": "Identyfikator urządzenia; `server` = zdarzenie wygenerowane przez Worker.",
+      "type": "string"
+    },
+    "book_id": {
+      "anyOf": [
+        {
+          "pattern": "^gutenberg:[1-9][0-9]*$",
+          "description": "Identyfikator lektury, np. `gutenberg:45`.",
+          "type": "string"
+        },
+        { "type": "null" }
+      ]
+    },
+    "payload": { "type": "object", "patternProperties": { "^(.*)$": {} } }
+  }
+}

@@ -1,0 +1,581 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:education-game:schema:chapter-package:v1",
+  "additionalProperties": false,
+  "title": "ChapterPackage",
+  "description": "Paczka jednego rozdziału `chapters/NN.json`. Jest samowystarczalna: `ph` to indeksy w `phrases[]` TEGO pliku, `lexicon` obejmuje tylko lematy tego rozdziału, a zadania gier odwołują się do zdań tego rozdziału. `text_hash` musi równać się `book.text_hash` z manifestu (inaczej paczka pochodzi z innej edycji tekstu).",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "book_id",
+    "text_hash",
+    "chapter",
+    "sentences",
+    "phrases",
+    "lexicon",
+    "games",
+    "provenance"
+  ],
+  "properties": {
+    "schema_version": {
+      "pattern": "^2\\.(?:0|[1-9][0-9]*)$",
+      "description": "Wersja formatu książki `MAJOR.MINOR`; ten pakiet obsługuje MAJOR = 2.",
+      "type": "string"
+    },
+    "book_id": {
+      "pattern": "^gutenberg:[1-9][0-9]*$",
+      "description": "Identyfikator lektury, np. `gutenberg:45`.",
+      "type": "string"
+    },
+    "text_hash": { "pattern": "^[0-9a-f]{64}$", "type": "string" },
+    "chapter": {
+      "additionalProperties": false,
+      "type": "object",
+      "required": ["n", "title", "sentence_count"],
+      "properties": {
+        "n": { "minimum": 1, "type": "integer" },
+        "title": { "minLength": 1, "type": "string" },
+        "sentence_count": { "minimum": 0, "type": "integer" }
+      }
+    },
+    "sentences": {
+      "type": "array",
+      "items": {
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["sentence_id", "chapter", "para", "text", "pl", "tokens"],
+        "properties": {
+          "sentence_id": {
+            "pattern": "^g[1-9][0-9]*:c[0-9]{2,}:s[0-9]{4,}$",
+            "description": "Identyfikator zdania, np. `g45:c04:s0072`; nadawany raz, nigdy nie odtwarzany.",
+            "type": "string"
+          },
+          "chapter": { "minimum": 1, "type": "integer" },
+          "para": {
+            "minimum": 0,
+            "description": "Numer akapitu w rozdziale, od 0 (mockup: `p`).",
+            "type": "integer"
+          },
+          "text": {
+            "minLength": 1,
+            "description": "Tekst jak w lekturze; kursywa jako `_słowo_` (mockup: `raw`).",
+            "type": "string"
+          },
+          "pl": { "description": "Tłumaczenie całego zdania na polski.", "type": "string" },
+          "tokens": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "additionalProperties": false,
+              "type": "object",
+              "required": ["t", "sep", "k", "lem", "upos", "func"],
+              "properties": {
+                "t": { "minLength": 1, "type": "string" },
+                "sep": {
+                  "description": "Separator PRZED tokenem: spacja albo `--` (bez spacji).",
+                  "type": "string",
+                  "enum": [" ", "--"]
+                },
+                "k": {
+                  "description": "Forma znormalizowana (małe litery, bez interpunkcji).",
+                  "type": "string"
+                },
+                "lem": { "description": "Lemat.", "type": "string" },
+                "upos": {
+                  "description": "Uniwersalna część mowy (UPOS). Mockup trzymał tu mieszankę: „treściowy”, „PRON Prs”, „NUM-DET” — w kontrakcie jest tylko prawdziwy UPOS, a „funkcyjność” niesie osobne pole `func`.",
+                  "type": "string",
+                  "enum": [
+                    "ADJ",
+                    "ADP",
+                    "ADV",
+                    "AUX",
+                    "CCONJ",
+                    "DET",
+                    "INTJ",
+                    "NOUN",
+                    "NUM",
+                    "PART",
+                    "PRON",
+                    "PROPN",
+                    "PUNCT",
+                    "SCONJ",
+                    "SYM",
+                    "VERB",
+                    "X"
+                  ]
+                },
+                "func": {
+                  "description": "Wyraz funkcyjny (nie wchodzi do kolekcji). Pole niezależne od `upos` — mockup oznacza tak też np. „as”, „at”.",
+                  "type": "boolean"
+                },
+                "pn": {
+                  "description": "Nazwa własna (bez zapisu do kolekcji). Brak = false.",
+                  "type": "boolean"
+                },
+                "dep": {
+                  "description": "Relacja zależnościowa; `prt` = cząstka czasownika frazowego.",
+                  "type": "string"
+                },
+                "ph": {
+                  "anyOf": [
+                    {
+                      "minimum": 0,
+                      "description": "Indeks w `phrases[]` albo null.",
+                      "type": "integer"
+                    },
+                    { "type": "null" }
+                  ]
+                },
+                "pl": {
+                  "description": "Polskie tłumaczenie tokenu w tym zdaniu (może być puste).",
+                  "type": "string"
+                },
+                "gl": { "description": "Znaczenie słownikowe (PL).", "type": "string" },
+                "ctx": { "description": "Znaczenie w tym zdaniu (PL).", "type": "string" },
+                "pos": {
+                  "anyOf": [
+                    {
+                      "description": "Polska etykieta części mowy do dymka, np. „rzeczownik”.",
+                      "type": "string"
+                    },
+                    { "type": "null" }
+                  ]
+                },
+                "blk": {
+                  "anyOf": [
+                    {
+                      "description": "Polska nazwa klasy wyrazu funkcyjnego (powód odmowy zapisu).",
+                      "type": "string"
+                    },
+                    { "type": "null" }
+                  ]
+                },
+                "cls": {
+                  "anyOf": [
+                    {
+                      "description": "PRZESTARZAŁE (zgodność z mockupem): zapasowa nazwa klasy, gdy brak `blk`.",
+                      "type": "string"
+                    },
+                    { "type": "null" }
+                  ]
+                },
+                "n": {
+                  "minimum": 0,
+                  "description": "Liczba wystąpień formy **w tym rozdziale** (paczka rozdziału nie zna reszty lektury).",
+                  "type": "integer"
+                },
+                "prt": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": ["a", "b", "key", "gl"],
+                      "properties": {
+                        "a": {
+                          "minimum": 0,
+                          "description": "Indeks tokenu czasownika w zdaniu.",
+                          "type": "integer"
+                        },
+                        "b": {
+                          "minimum": 0,
+                          "description": "Indeks tokenu cząstki w zdaniu (b > a).",
+                          "type": "integer"
+                        },
+                        "key": { "minLength": 1, "type": "string" },
+                        "gl": {
+                          "description": "Polskie znaczenie całego wyrażenia.",
+                          "type": "string"
+                        }
+                      }
+                    },
+                    { "type": "null" }
+                  ]
+                },
+                "po": {
+                  "description": "„Phrase only”: słowo występuje w tym rozdziale tylko we frazie — samodzielnie się go nie zapisuje.",
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "phrases": {
+      "type": "array",
+      "items": {
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["key", "label", "gl", "ctx", "occurrences"],
+        "properties": {
+          "key": { "minLength": 1, "type": "string" },
+          "label": { "minLength": 1, "type": "string" },
+          "gl": { "type": "string" },
+          "ctx": { "type": "string" },
+          "occurrences": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "additionalProperties": false,
+              "type": "object",
+              "required": ["sentence_id", "a", "b"],
+              "properties": {
+                "sentence_id": {
+                  "pattern": "^g[1-9][0-9]*:c[0-9]{2,}:s[0-9]{4,}$",
+                  "description": "Identyfikator zdania, np. `g45:c04:s0072`; nadawany raz, nigdy nie odtwarzany.",
+                  "type": "string"
+                },
+                "a": {
+                  "minimum": 0,
+                  "description": "Indeks pierwszego tokenu frazy w zdaniu.",
+                  "type": "integer"
+                },
+                "b": {
+                  "minimum": 0,
+                  "description": "Indeks ostatniego tokenu frazy (włącznie).",
+                  "type": "integer"
+                },
+                "label": {
+                  "description": "Etykieta w tym miejscu (np. „keeping a sharp eye on”, „To be sure”).",
+                  "type": "string"
+                },
+                "ctx": {
+                  "description": "Znaczenie frazy w tym zdaniu (PL), jeśli inne niż w frazie.",
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "lexicon": {
+      "type": "object",
+      "patternProperties": {
+        "^(.*)$": {
+          "additionalProperties": false,
+          "type": "object",
+          "required": ["gl", "pos", "forms"],
+          "properties": {
+            "gl": { "description": "Znaczenie słownikowe (PL).", "type": "string" },
+            "pos": {
+              "type": "string",
+              "enum": ["noun", "verb", "adj", "adv", "num", "intj", "pron"]
+            },
+            "forms": {
+              "description": "Formy powierzchniowe lematu w tym rozdziale (małe litery).",
+              "type": "array",
+              "items": { "type": "string" }
+            },
+            "phrase_only": {
+              "description": "Lemat występuje w tym rozdziale wyłącznie wewnątrz fraz.",
+              "type": "boolean"
+            }
+          }
+        }
+      }
+    },
+    "games": {
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "gap": {
+          "type": "array",
+          "items": {
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "sentence_id",
+              "token_index",
+              "lemma",
+              "pos",
+              "answer",
+              "gloss",
+              "pre",
+              "post",
+              "opts",
+              "validated",
+              "validator"
+            ],
+            "properties": {
+              "sentence_id": {
+                "pattern": "^g[1-9][0-9]*:c[0-9]{2,}:s[0-9]{4,}$",
+                "description": "Identyfikator zdania, np. `g45:c04:s0072`; nadawany raz, nigdy nie odtwarzany.",
+                "type": "string"
+              },
+              "token_index": {
+                "minimum": 0,
+                "description": "Indeks tokenu z odpowiedzią w `sentence.tokens`.",
+                "type": "integer"
+              },
+              "lemma": { "minLength": 1, "type": "string" },
+              "pos": {
+                "type": "string",
+                "enum": ["noun", "verb", "adj", "adv", "num", "intj", "pron"]
+              },
+              "answer": { "minLength": 1, "type": "string" },
+              "gloss": {
+                "description": "Polskie znaczenie odpowiedzi w tym zdaniu (mockup: `gloss`).",
+                "type": "string"
+              },
+              "pre": {
+                "description": "Tekst zdania przed luką (mockup: `pre`).",
+                "type": "string"
+              },
+              "post": { "description": "Tekst zdania po luce (mockup: `post`).", "type": "string" },
+              "opts": {
+                "minItems": 2,
+                "type": "array",
+                "items": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": ["w", "src"],
+                  "properties": {
+                    "w": { "minLength": 1, "type": "string" },
+                    "src": {
+                      "description": "`current_chapter` = bieżący rozdział (mockup: cur / „bieżący rozdział”), `previous_chapters` = wcześniejsze rozdziały (prev), `general_list` = ogólna lista częstych słów NGSL (ngsl).",
+                      "type": "string",
+                      "enum": ["current_chapter", "previous_chapters", "general_list"]
+                    }
+                  }
+                }
+              },
+              "validated": {
+                "description": "Przeszło walidatory; tylko `true` wchodzi do losowania.",
+                "type": "boolean"
+              },
+              "validator": {
+                "pattern": "^[a-z][a-z0-9-]*@[0-9]+$",
+                "description": "Walidator w postaci `nazwa@wersja`.",
+                "type": "string"
+              }
+            }
+          }
+        },
+        "scramble": {
+          "type": "array",
+          "items": {
+            "additionalProperties": false,
+            "type": "object",
+            "required": ["sentence_id", "validated", "validator"],
+            "properties": {
+              "sentence_id": {
+                "pattern": "^g[1-9][0-9]*:c[0-9]{2,}:s[0-9]{4,}$",
+                "description": "Identyfikator zdania, np. `g45:c04:s0072`; nadawany raz, nigdy nie odtwarzany.",
+                "type": "string"
+              },
+              "validated": {
+                "description": "Przeszło walidatory; tylko `true` wchodzi do losowania.",
+                "type": "boolean"
+              },
+              "validator": {
+                "pattern": "^[a-z][a-z0-9-]*@[0-9]+$",
+                "description": "Walidator w postaci `nazwa@wersja`.",
+                "type": "string"
+              }
+            }
+          }
+        },
+        "definition": {
+          "type": "array",
+          "items": {
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "sentence_id",
+              "lemma",
+              "pos",
+              "def",
+              "dist",
+              "gloss",
+              "leak",
+              "validated",
+              "validator"
+            ],
+            "properties": {
+              "sentence_id": {
+                "pattern": "^g[1-9][0-9]*:c[0-9]{2,}:s[0-9]{4,}$",
+                "description": "Identyfikator zdania, np. `g45:c04:s0072`; nadawany raz, nigdy nie odtwarzany.",
+                "type": "string"
+              },
+              "lemma": { "minLength": 1, "type": "string" },
+              "pos": {
+                "type": "string",
+                "enum": ["noun", "verb", "adj", "adv", "num", "intj", "pron"]
+              },
+              "def": {
+                "minLength": 1,
+                "description": "Angielska definicja bez słowa i jego form.",
+                "type": "string"
+              },
+              "dist": {
+                "minItems": 3,
+                "maxItems": 3,
+                "type": "array",
+                "items": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": ["w", "src"],
+                  "properties": {
+                    "w": { "minLength": 1, "type": "string" },
+                    "src": {
+                      "description": "`current_chapter` = bieżący rozdział (mockup: cur / „bieżący rozdział”), `previous_chapters` = wcześniejsze rozdziały (prev), `general_list` = ogólna lista częstych słów NGSL (ngsl).",
+                      "type": "string",
+                      "enum": ["current_chapter", "previous_chapters", "general_list"]
+                    }
+                  }
+                }
+              },
+              "gloss": { "description": "Polskie znaczenie hasła.", "type": "string" },
+              "leak": {
+                "anyOf": [
+                  {
+                    "additionalProperties": false,
+                    "type": "object",
+                    "required": ["type", "word", "by"],
+                    "properties": {
+                      "type": {
+                        "description": "Mockup: „forma dokładna” / „forma fleksyjna” / „forma derywacyjna”.",
+                        "type": "string",
+                        "enum": ["exact", "inflectional", "derivational"]
+                      },
+                      "word": { "minLength": 1, "type": "string" },
+                      "by": {
+                        "description": "Jak wykryto wyciek (mockup: `by`).",
+                        "type": "string"
+                      }
+                    }
+                  },
+                  { "type": "null" }
+                ]
+              },
+              "validated": {
+                "description": "Przeszło walidatory; tylko `true` wchodzi do losowania.",
+                "type": "boolean"
+              },
+              "validator": {
+                "pattern": "^[a-z][a-z0-9-]*@[0-9]+$",
+                "description": "Walidator w postaci `nazwa@wersja`.",
+                "type": "string"
+              }
+            }
+          }
+        },
+        "substitution": {
+          "type": "array",
+          "items": {
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "sentence_id",
+              "token_index",
+              "lemma",
+              "pos",
+              "orig",
+              "sub",
+              "bad",
+              "field",
+              "why",
+              "gloss",
+              "validated",
+              "validator"
+            ],
+            "properties": {
+              "sentence_id": {
+                "pattern": "^g[1-9][0-9]*:c[0-9]{2,}:s[0-9]{4,}$",
+                "description": "Identyfikator zdania, np. `g45:c04:s0072`; nadawany raz, nigdy nie odtwarzany.",
+                "type": "string"
+              },
+              "token_index": {
+                "minimum": 0,
+                "description": "Indeks tokenu podmienianego w `sentence.tokens`.",
+                "type": "integer"
+              },
+              "lemma": { "minLength": 1, "type": "string" },
+              "pos": {
+                "type": "string",
+                "enum": ["noun", "verb", "adj", "adv", "num", "intj", "pron"]
+              },
+              "orig": { "minLength": 1, "type": "string" },
+              "sub": { "minLength": 1, "type": "string" },
+              "bad": {
+                "description": "Po podstawieniu zdanie jest nadal poprawne — zadanie nie ma dobrej odpowiedzi.",
+                "type": "boolean"
+              },
+              "field": {
+                "description": "Pole znaczeniowe, np. „uderzanie: strike · hit · knock · beat”.",
+                "type": "string"
+              },
+              "why": {
+                "description": "Wyjaśnienie po polsku, czemu podstawienie nie pasuje.",
+                "type": "string"
+              },
+              "gloss": {
+                "additionalProperties": false,
+                "type": "object",
+                "required": ["orig", "sub"],
+                "properties": {
+                  "orig": {
+                    "additionalProperties": false,
+                    "type": "object",
+                    "required": ["lemma", "gl"],
+                    "properties": {
+                      "lemma": { "minLength": 1, "type": "string" },
+                      "gl": { "type": "string" }
+                    }
+                  },
+                  "sub": {
+                    "additionalProperties": false,
+                    "type": "object",
+                    "required": ["lemma", "gl"],
+                    "properties": {
+                      "lemma": { "minLength": 1, "type": "string" },
+                      "gl": { "type": "string" }
+                    }
+                  }
+                }
+              },
+              "token_gloss": {
+                "description": "Polskie znaczenia słów zdania (mockup: G4PL[..].t), klucz = forma małymi literami.",
+                "type": "object",
+                "patternProperties": { "^(.*)$": { "type": "string" } }
+              },
+              "validated": {
+                "description": "Przeszło walidatory; tylko `true` wchodzi do losowania.",
+                "type": "boolean"
+              },
+              "validator": {
+                "pattern": "^[a-z][a-z0-9-]*@[0-9]+$",
+                "description": "Walidator w postaci `nazwa@wersja`.",
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "provenance": {
+      "additionalProperties": false,
+      "type": "object",
+      "required": ["pipeline_version", "model", "prompt_version", "generated_at"],
+      "properties": {
+        "pipeline_version": { "minLength": 1, "type": "string" },
+        "model": {
+          "additionalProperties": false,
+          "type": "object",
+          "required": ["name", "version"],
+          "properties": {
+            "name": { "minLength": 1, "type": "string" },
+            "version": { "type": "string" }
+          }
+        },
+        "prompt_version": { "minLength": 1, "type": "string" },
+        "generated_at": {
+          "pattern": "^[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]{1,9})?(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$",
+          "description": "Czas ISO 8601 z jawną strefą (Z albo ±hh:mm).",
+          "type": "string"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:education-game:schema:book-manifest:v1",
+  "additionalProperties": false,
+  "title": "BookManifest",
+  "description": "Manifest książki `manifest.json`. Mały (kilka KB) i wgrywany po każdym rozdziale; `provenance` opisuje ostatni zapis manifestu — pochodzenie treści każdego rozdziału jest w jego paczce.",
+  "type": "object",
+  "required": ["schema_version", "book", "chapters", "provenance"],
+  "properties": {
+    "schema_version": {
+      "pattern": "^2\\.(?:0|[1-9][0-9]*)$",
+      "description": "Wersja formatu książki `MAJOR.MINOR`; ten pakiet obsługuje MAJOR = 2.",
+      "type": "string"
+    },
+    "book": {
+      "additionalProperties": false,
+      "type": "object",
+      "required": ["book_id", "title", "author", "source", "text_hash"],
+      "properties": {
+        "book_id": {
+          "pattern": "^gutenberg:[1-9][0-9]*$",
+          "description": "Identyfikator lektury, np. `gutenberg:45`.",
+          "type": "string"
+        },
+        "title": { "minLength": 1, "type": "string" },
+        "author": { "minLength": 1, "type": "string" },
+        "source": {
+          "additionalProperties": false,
+          "type": "object",
+          "required": ["type", "id"],
+          "properties": {
+            "type": { "const": "gutenberg", "type": "string" },
+            "id": { "minimum": 1, "type": "integer" },
+            "repo": { "minLength": 1, "type": "string" },
+            "file": { "minLength": 1, "type": "string" },
+            "url": { "pattern": "^https?://[^\\s]+$", "type": "string" }
+          }
+        },
+        "text_hash": { "pattern": "^[0-9a-f]{64}$", "type": "string" }
+      }
+    },
+    "chapters": {
+      "minItems": 1,
+      "description": "WSZYSTKIE rozdziały lektury (także jeszcze niegotowe), rosnąco po `n`.",
+      "type": "array",
+      "items": {
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["n", "title", "status", "sentence_count", "package"],
+        "properties": {
+          "n": { "minimum": 1, "type": "integer" },
+          "title": { "minLength": 1, "type": "string" },
+          "status": {
+            "description": "`pending` = rozdziału jeszcze nie ma (brak `package`, `sentence_count` = null); `ready` = paczka rozdziału wgrana i zgodna z podanym `sha256`.",
+            "type": "string",
+            "enum": ["pending", "ready"]
+          },
+          "sentence_count": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "description": "Znane dopiero po segmentacji rozdziału (`ready`).",
+                "type": "integer"
+              },
+              { "type": "null" }
+            ]
+          },
+          "package": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "type": "object",
+                "required": ["sha256", "size", "schema_version"],
+                "properties": {
+                  "sha256": { "pattern": "^[0-9a-f]{64}$", "type": "string" },
+                  "size": {
+                    "minimum": 0,
+                    "description": "Bajty paczki rozdziału (tak jak zwraca ją API).",
+                    "type": "integer"
+                  },
+                  "schema_version": {
+                    "pattern": "^2\\.(?:0|[1-9][0-9]*)$",
+                    "description": "Wersja formatu książki `MAJOR.MINOR`; ten pakiet obsługuje MAJOR = 2.",
+                    "type": "string"
+                  }
+                }
+              },
+              { "type": "null" }
+            ]
+          }
+        }
+      }
+    },
+    "provenance": {
+      "additionalProperties": false,
+      "type": "object",
+      "required": ["pipeline_version", "model", "prompt_version", "generated_at"],
+      "properties": {
+        "pipeline_version": { "minLength": 1, "type": "string" },
+        "model": {
+          "additionalProperties": false,
+          "type": "object",
+          "required": ["name", "version"],
+          "properties": {
+            "name": { "minLength": 1, "type": "string" },
+            "version": { "type": "string" }
+          }
+        },
+        "prompt_version": { "minLength": 1, "type": "string" },
+        "generated_at": {
+          "pattern": "^[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]{1,9})?(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$",
+          "description": "Czas ISO 8601 z jawną strefą (Z albo ±hh:mm).",
+          "type": "string"
+        }
+      }
+    }
+  }
+}

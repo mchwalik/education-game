@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:education-game:schema:event-payload.import_done:v1",
+  "additionalProperties": false,
+  "description": "Zdarzenie serwerowe po `PUT /v1/books/:id/manifest`, gdy żaden rozdział nie jest `pending`; `package_sha256` = sha256 manifestu, `size` = manifest + paczki rozdziałów, `schema_version` = wersja manifestu (`2.x`).",
+  "type": "object",
+  "required": ["job_id", "package_sha256", "size"],
+  "properties": {
+    "job_id": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+          "type": "string"
+        },
+        { "type": "null" }
+      ]
+    },
+    "package_sha256": { "pattern": "^[0-9a-f]{64}$", "type": "string" },
+    "size": {
+      "minimum": 0,
+      "description": "Łączny rozmiar w bajtach: manifest + wszystkie paczki rozdziałów.",
+      "type": "integer"
+    },
+    "text_hash": { "pattern": "^[0-9a-f]{64}$", "type": "string" },
+    "sentence_count": { "minimum": 0, "type": "integer" },
+    "chapter_count": { "minimum": 1, "type": "integer" },
+    "schema_version": {
+      "pattern": "^2\\.(?:0|[1-9][0-9]*)$",
+      "description": "Wersja formatu książki `MAJOR.MINOR`; ten pakiet obsługuje MAJOR = 2.",
+      "type": "string"
+    }
+  }
+}
