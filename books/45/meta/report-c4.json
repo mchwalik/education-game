@@ -1,0 +1,112 @@
+{
+  "pipeline_version": "0.1.0",
+  "book_id": "gutenberg:45",
+  "job_id": null,
+  "mock": false,
+  "chapters_requested": [
+    4
+  ],
+  "chapters_total": 38,
+  "chapters_processed": [
+    4
+  ],
+  "chapters_skipped_ready": [],
+  "chapters_ready": [
+    4
+  ],
+  "counts": {
+    "sentences": 152,
+    "paragraphs_processed": 45,
+    "phrases": 54,
+    "games": {
+      "gap": 8,
+      "scramble": 30,
+      "definition": 8,
+      "substitution": 8
+    }
+  },
+  "chapter_bytes": {
+    "count": 1,
+    "min": 428095,
+    "median": 428095,
+    "max": 428095,
+    "total": 428095,
+    "manifest": 4564,
+    "by_chapter": {
+      "4": 428095
+    }
+  },
+  "schema_validation": {
+    "status": "ok",
+    "errors": []
+  },
+  "timing": {
+    "totals_s": {
+      "fetch": 0.566,
+      "clean": 0.036,
+      "load_models": 3.526,
+      "segment": 10.473,
+      "package": 0.009,
+      "validate": 0.181,
+      "annotate": 0.21,
+      "enrich": 4.684
+    },
+    "calls": {
+      "fetch": 1,
+      "clean": 1,
+      "load_models": 1,
+      "segment": 2,
+      "package": 3,
+      "validate": 3,
+      "annotate": 1,
+      "enrich": 1
+    },
+    "per_chapter_s": {
+      "4": {
+        "segment": 0.0,
+        "annotate": 0.21,
+        "package": 0.009,
+        "validate": 0.141
+      }
+    },
+    "wall_total_s": 21.585
+  },
+  "llm": {
+    "requests": 0,
+    "failed": 0,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0,
+    "total_tokens": 0,
+    "by_stage": {},
+    "mode": "batch",
+    "estimated_cost": null,
+    "cost_note": "nieustalone — brak cen w zmiennych środowiskowych: EG_PRICE_INPUT_PER_MTOK, EG_PRICE_OUTPUT_PER_MTOK; raport pokazuje same tokeny"
+  },
+  "budget": {
+    "limit_tokens": 20000000,
+    "used_tokens": 0
+  },
+  "model": {
+    "name": "claude-sonnet-5-5",
+    "version": "claude-sonnet-5-5"
+  },
+  "prompt_version": "enrich-v2",
+  "warnings": [
+    "g45:c04:s0030: ctx 'masz wrażenie' słowa 'feel' nie występuje dosłownie w tłumaczeniu",
+    "g45:c04:s0035: ctx 'cieszę się' słowa 'glad' nie występuje dosłownie w tłumaczeniu",
+    "g45:c04:s0068: ctx 'stołem' słowa 'table' nie występuje dosłownie w tłumaczeniu",
+    "g45:c04:s0101: ctx 'powstrzymać się' słowa 'help' nie występuje dosłownie w tłumaczeniu",
+    "c4: luka g45:c04:s0041 odrzucona przez walidator",
+    "c4: luka g45:c04:s0079 odrzucona przez walidator",
+    "c4: luka g45:c04:s0096 odrzucona przez walidator",
+    "c4: luka g45:c04:s0136 odrzucona przez walidator"
+  ],
+  "cache": {
+    "hits": 15,
+    "writes": 0,
+    "truncated_hits": 1,
+    "dir": "out/book/llm-cache"
+  }
+}
