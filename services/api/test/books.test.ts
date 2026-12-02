@@ -266,7 +266,7 @@ describe('manifest + paczki rozdzialow (pipeline -> R2 -> uzytkownik)', () => {
       body: c1,
     });
     expect(denied.status).toBe(401);
-    expect(await baseEnv.BUCKET.head(`books/${id}/chapters/01.json`)).toBeNull();
+    expect(await baseEnv.BUCKET.head(`books/${id}/chapters/01/${await sha(c1)}.json`)).toBeNull();
 
     const d1 = await sha(c1);
     const size1 = new TextEncoder().encode(c1).byteLength;
@@ -283,8 +283,12 @@ describe('manifest + paczki rozdzialow (pipeline -> R2 -> uzytkownik)', () => {
       sha256: d1,
       size: size1,
     });
-    expect(await (await baseEnv.BUCKET.get(`books/${id}/chapters/01.json`))!.text()).toBe(c1);
+    expect(await (await baseEnv.BUCKET.get(`books/${id}/chapters/01/${d1}.json`))!.text()).toBe(c1);
     expect(await chaptersOf(h, id)).toEqual(['1:uploaded', '2:pending']);
+    // A5: kandydat nie jest serwowany, dopoki manifest go nie zatwierdzi
+    expect(
+      (await h.handle(`/v1/books/${id}/chapters/1`, { headers: await h.authHeaders() })).status,
+    ).toBe(404);
 
     // manifest z rozdzialem 1 ready, 2 pending -> importing, zdarzenie chapter_ready, brak import_done
     const m1 = await putManifest(h, id, manifestFor(id, 2, { 1: { sha256: d1, size: size1 } }));
@@ -404,30 +408,182 @@ describe('manifest + paczki rozdzialow (pipeline -> R2 -> uzytkownik)', () => {
     ).toBe(400);
   });
 
-  it("podmiana tresci rozdzialu po 'ready' -> 'uploaded' do czasu nowego manifestu, potem znowu chapter_ready", async () => {
+  it('A5: podmiana tresci po ready - klient dostaje wersje zatwierdzona do czasu nowego manifestu', async () => {
     const h = await harness();
     const id = uniqBook();
     await postBook(h, { book_id: id });
     const a = chapterBody(1);
     const da = await sha(a);
+    const sizeA = new TextEncoder().encode(a).byteLength;
     await putChapter(h, id, 1, a);
-    await putManifest(
-      h,
-      id,
-      manifestFor(id, 1, { 1: { sha256: da, size: new TextEncoder().encode(a).byteLength } }),
-    );
+    await putManifest(h, id, manifestFor(id, 1, { 1: { sha256: da, size: sizeA } }));
     expect(await chaptersOf(h, id)).toEqual(['1:ready']);
     const b = chapterBody(1, { sentences: [{ x: 1 }] });
     const db = await sha(b);
     await putChapter(h, id, 1, b);
-    expect(await chaptersOf(h, id)).toEqual(['1:uploaded']);
+    // nadal ready (stara wersja), ale z update_pending; GET zwraca STARA tresc z jej ETag
+    expect(await chaptersOf(h, id)).toEqual(['1:ready']);
+    const info = await (
+      await h.handle(`/v1/books/${id}`, { headers: await h.authHeaders() })
+    ).json<{ chapters: { sha256: string; update_pending: boolean }[] }>();
+    expect(info.chapters[0]).toMatchObject({ sha256: da, update_pending: true });
+    const g = await h.handle(`/v1/books/${id}/chapters/1`, { headers: await h.authHeaders() });
+    expect(g.headers.get('etag')).toBe(`"${da}"`);
+    expect(await g.text()).toBe(a);
+    // oba obiekty istnieja w R2 (nowa tresc nie nadpisala starej)
+    expect(await baseEnv.BUCKET.head(`books/${id}/chapters/01/${da}.json`)).not.toBeNull();
+    expect(await baseEnv.BUCKET.head(`books/${id}/chapters/01/${db}.json`)).not.toBeNull();
+    // manifest z dotychczasowa wersja nadal jest przyjmowany (kandydat nie psuje zywej wersji)
+    expect(
+      (await putManifest(h, id, manifestFor(id, 1, { 1: { sha256: da, size: sizeA } }))).status,
+    ).toBe(201);
+    // zatwierdzenie nowej wersji
     await putManifest(
       h,
       id,
       manifestFor(id, 1, { 1: { sha256: db, size: new TextEncoder().encode(b).byteLength } }),
     );
-    expect(await chaptersOf(h, id)).toEqual(['1:ready']);
+    const g2 = await h.handle(`/v1/books/${id}/chapters/1`, { headers: await h.authHeaders() });
+    expect(g2.headers.get('etag')).toBe(`"${db}"`);
+    expect(await g2.text()).toBe(b);
     expect((await eventsFor(id)).filter((e) => e.type === 'import_chapter_ready')).toHaveLength(2);
+  });
+
+  it('A5: manifest cofajacy gotowy rozdzial -> 409 chapter_regression; jawny reimport pozwala', async () => {
+    const h = await harness();
+    const id = uniqBook();
+    await postBook(h, { book_id: id });
+    const a = chapterBody(1);
+    const da = await sha(a);
+    const sizeA = new TextEncoder().encode(a).byteLength;
+    await putChapter(h, id, 1, a);
+    await putManifest(h, id, manifestFor(id, 2, { 1: { sha256: da, size: sizeA } }));
+    const regress = await putManifest(h, id, manifestFor(id, 2, {}));
+    expect(regress.status).toBe(409);
+    expect(await regress.json()).toMatchObject({
+      error: 'chapter_regression',
+      details: [{ chapter: 1, reason: 'ready_to_pending' }],
+    });
+    expect(await chaptersOf(h, id)).toEqual(['1:ready', '2:pending']);
+    // manifest z mniejsza liczba rozdzialow tez jest cofnieciem
+    expect((await putManifest(h, id, manifestFor(id, 2, {}, { chapters: [] }))).status).toBe(400);
+    // ponowny przebieg, ktory zachowuje gotowe rozdzialy, przechodzi
+    expect(
+      (await putManifest(h, id, manifestFor(id, 2, { 1: { sha256: da, size: sizeA } }))).status,
+    ).toBe(201);
+    // jawny reimport zezwala na cofniecie
+    const re = await postBook(h, { book_id: id, reimport: true });
+    expect(re.status).toBe(202);
+    expect((await putManifest(h, id, manifestFor(id, 2, {}))).status).toBe(201);
+    expect(await chaptersOf(h, id)).toEqual(['1:uploaded', '2:pending']);
+    expect(
+      (await h.handle(`/v1/books/${id}/chapters/1`, { headers: await h.authHeaders() })).status,
+    ).toBe(404);
+  });
+
+  it('wznowienie: status started zwraca ready_chapters (opcjonalnie), kandydat po nieudanym przebiegu nie psuje manifestu', async () => {
+    const h = await harness();
+    const id = uniqBook();
+    await postBook(h, { book_id: id });
+    const a = chapterBody(1);
+    const da = await sha(a);
+    const sizeA = new TextEncoder().encode(a).byteLength;
+    await putChapter(h, id, 1, a);
+    await putManifest(h, id, manifestFor(id, 2, { 1: { sha256: da, size: sizeA } }));
+    await putChapter(h, id, 1, chapterBody(1, { sentences: [{ x: 2 }] })); // kandydat z przerwanego przebiegu
+    const plain = await status(h, id, {
+      state: 'started',
+      chapters_total: 2,
+      text_hash: TEXT_HASH,
+    });
+    expect(await plain.json()).not.toHaveProperty('ready_chapters');
+    const res = await status(h, id, {
+      state: 'started',
+      chapters_total: 2,
+      text_hash: TEXT_HASH,
+      include_ready_chapters: true,
+    });
+    const body = await res.json<{ book: { epoch: number }; ready_chapters: unknown[] }>();
+    expect(body.book.epoch).toBe(1);
+    expect(body.ready_chapters).toEqual([{ n: 1, sha256: da, size: sizeA, sentence_count: 1 }]);
+    // manifest zachowujacy zywa wersje przechodzi mimo nowszego kandydata
+    expect(
+      (await putManifest(h, id, manifestFor(id, 2, { 1: { sha256: da, size: sizeA } }))).status,
+    ).toBe(201);
+  });
+
+  it('A6: zmiana text_hash ksiazki z gotowymi rozdzialami -> 409; new_edition: nowa epoka i kasowanie', async () => {
+    const h = await harness();
+    const id = uniqBook();
+    await postBook(h, { book_id: id });
+    await status(h, id, { state: 'started', chapters_total: 1, text_hash: TEXT_HASH });
+    const a = chapterBody(1);
+    const da = await sha(a);
+    const sizeA = new TextEncoder().encode(a).byteLength;
+    await putChapter(h, id, 1, a);
+    await putManifest(h, id, manifestFor(id, 1, { 1: { sha256: da, size: sizeA } }));
+
+    const OTHER = 'b'.repeat(64);
+    const denied = await status(h, id, { state: 'started', chapters_total: 1, text_hash: OTHER });
+    expect(denied.status).toBe(409);
+    expect(await denied.json()).toMatchObject({ error: 'text_hash_changed' });
+    // blad nie podmienia text_hash
+    await status(h, id, { state: 'error', message: 'x', text_hash: OTHER });
+    const textHashOf = async () =>
+      (await baseEnv.DB.prepare('SELECT text_hash, epoch FROM books WHERE book_id = ?')
+        .bind(id)
+        .first<{ text_hash: string; epoch: number }>())!;
+    expect(await textHashOf()).toEqual({ text_hash: TEXT_HASH, epoch: 1 });
+    // manifest z innym text_hash tez odrzucony
+    const m = manifestFor(id, 1, { 1: { sha256: da, size: sizeA } });
+    (m.book as { text_hash: string }).text_hash = OTHER;
+    const mr = await putManifest(h, id, m);
+    expect(mr.status).toBe(409);
+    expect(await mr.json()).toMatchObject({ error: 'text_hash_changed' });
+    // paczka z innym X-Text-Hash (juz wczesniej: text_hash_mismatch)
+    expect((await putChapter(h, id, 1, a, { 'x-text-hash': OTHER })).status).toBe(409);
+    // sam reimport (bez new_edition) nie zmienia zasady
+    await postBook(h, { book_id: id, reimport: true });
+    expect(
+      (await status(h, id, { state: 'started', chapters_total: 1, text_hash: OTHER })).status,
+    ).toBe(409);
+
+    // jawna nowa edycja
+    expect((await postBook(h, { book_id: id, new_edition: true })).status).toBe(202);
+    const ok = await status(h, id, { state: 'started', chapters_total: 1, text_hash: OTHER });
+    expect(ok.status).toBe(200);
+    expect(
+      (await ok.json<{ book: { epoch: number; chapters_ready: number } }>()).book,
+    ).toMatchObject({
+      epoch: 2,
+      chapters_ready: 0,
+    });
+    expect(await textHashOf()).toEqual({ text_hash: OTHER, epoch: 2 });
+    expect(await chaptersOf(h, id)).toEqual(['1:pending']);
+    expect(
+      (await h.handle(`/v1/books/${id}/manifest`, { headers: await h.authHeaders() })).status,
+    ).toBe(404);
+    expect(await baseEnv.BUCKET.head(`books/${id}/chapters/01/${da}.json`)).toBeNull();
+    // zgoda jest jednorazowa
+    expect(
+      (await status(h, id, { state: 'started', chapters_total: 1, text_hash: TEXT_HASH })).status,
+    ).toBe(200); // brak gotowych rozdzialow - nic do przenumerowania
+  });
+
+  it('A6: zmiana text_hash ksiazki bez gotowych rozdzialow jest dozwolona (nic nie opublikowano)', async () => {
+    const h = await harness();
+    const id = uniqBook();
+    await postBook(h, { book_id: id });
+    await status(h, id, { state: 'started', chapters_total: 1, text_hash: TEXT_HASH });
+    await putChapter(h, id, 1, chapterBody(1)); // tylko kandydat
+    const r = await status(h, id, {
+      state: 'started',
+      chapters_total: 1,
+      text_hash: 'c'.repeat(64),
+    });
+    expect(r.status).toBe(200);
+    expect((await r.json<{ book: { epoch: number } }>()).book.epoch).toBe(1);
+    expect(await chaptersOf(h, id)).toEqual(['1:pending']);
   });
 
   it('manifest: 409 gdy wymienia nieobecny rozdzial albo inny sha256/rozmiar; 400 gdy niezgodny z kontraktem', async () => {
@@ -520,7 +676,9 @@ describe('manifest + paczki rozdzialow (pipeline -> R2 -> uzytkownik)', () => {
         })
       ).status,
     ).toBe(400);
-    expect(await baseEnv.BUCKET.head(`books/${id}/chapters/01.json`)).toBeNull();
+    expect(await baseEnv.BUCKET.list({ prefix: `books/${id}/chapters/` })).toMatchObject({
+      objects: [],
+    });
   });
 
   it('GET manifestu / rozdzialu przed wgraniem -> 404; stare trasy /package nie istnieja', async () => {

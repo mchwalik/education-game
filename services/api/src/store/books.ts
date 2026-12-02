@@ -16,6 +16,12 @@ export interface BookRow {
   manifest_sha256: string | null;
   manifest_size: number | null;
   manifest_uploaded_at: string | null;
+  /** Epoka tekstu (A6): rosnie tylko przez jawne new_edition; sentence_id sa stabilne w obrebie epoki. */
+  epoch: number;
+  /** Jawna zgoda na reimport: manifest moze oznaczyc rozdzialy `ready` jako niegotowe (A5). */
+  reimport_authorized: number;
+  /** Jawna zgoda na nowa edycje tekstu: wolno zmienic text_hash (A6). */
+  new_edition_authorized: number;
   created_at: string;
   updated_at: string;
 }
@@ -31,6 +37,10 @@ export interface JobRow {
   finished_at: string | null;
 }
 
+/**
+ * Wiersz rozdzialu = DWIE wersje (A5): kandydat (r2_key/sha256/size - ostatnio wgrany) i wersja zywa
+ * (announced_sha256/live_r2_key/live_size/sentence_count - zatwierdzona przez manifest; tylko ja serwuje GET).
+ */
 export interface ChapterRow {
   book_id: string;
   n: number;
@@ -40,12 +50,18 @@ export interface ChapterRow {
   schema_version: string | null;
   uploaded_at: string;
   announced_sha256: string | null;
+  live_r2_key: string | null;
+  live_size: number | null;
+  sentence_count: number | null;
 }
 
 export const manifestKey = (bookId: string): string => `books/${bookId}/manifest.json`;
-/** Numer rozdzialu dopelniony do 2 cyfr, jak w `sentence_id` (c04); powyzej 99 - tyle cyfr, ile trzeba. */
-export const chapterKey = (bookId: string, n: number): string =>
-  `books/${bookId}/chapters/${String(n).padStart(2, '0')}.json`;
+/**
+ * Klucz R2 wersji rozdzialu: numer dopelniony do 2 cyfr (jak w `sentence_id`, c04) + sha256 tresci (A5) - nowa tresc nigdy
+ * nie nadpisuje obiektu, ktory moze byc wskazywany przez zatwierdzony manifest.
+ */
+export const chapterKey = (bookId: string, n: number, sha256: string): string =>
+  `books/${bookId}/chapters/${String(n).padStart(2, '0')}/${sha256}.json`;
 
 export async function listBooks(db: D1Database): Promise<BookRow[]> {
   const { results } = await db
@@ -69,18 +85,34 @@ export async function listJobs(db: D1Database, bookId: string): Promise<JobRow[]
 /** Tworzy ksiazke (jesli brak) i nowe zadanie importu w jednej transakcji. */
 export async function createBookAndJob(
   db: D1Database,
-  b: { book_id: string; title: string | null; author: string | null },
+  b: {
+    book_id: string;
+    title: string | null;
+    author: string | null;
+    reimport?: boolean;
+    newEdition?: boolean;
+  },
 ): Promise<{ jobId: string }> {
   const now = nowIso();
   const jobId = uuidv7();
   await db.batch([
     db
       .prepare(
-        "INSERT INTO books (book_id, title, author, status, created_at, updated_at) VALUES (?, ?, ?, 'queued', ?, ?) " +
+        'INSERT INTO books (book_id, title, author, status, reimport_authorized, new_edition_authorized, created_at, updated_at) ' +
+          "VALUES (?, ?, ?, 'queued', ?, ?, ?, ?) " +
           "ON CONFLICT(book_id) DO UPDATE SET status = 'queued', status_detail = NULL, " +
+          'reimport_authorized = excluded.reimport_authorized, new_edition_authorized = excluded.new_edition_authorized, ' +
           'title = COALESCE(excluded.title, books.title), author = COALESCE(excluded.author, books.author), updated_at = excluded.updated_at',
       )
-      .bind(b.book_id, b.title, b.author, now, now),
+      .bind(
+        b.book_id,
+        b.title,
+        b.author,
+        b.reimport || b.newEdition ? 1 : 0,
+        b.newEdition ? 1 : 0,
+        now,
+        now,
+      ),
     db
       .prepare(
         "INSERT INTO book_jobs (job_id, book_id, status, created_at, updated_at) VALUES (?, ?, 'dispatching', ?, ?)",
@@ -151,10 +183,13 @@ export async function getChapter(
     .first<ChapterRow>();
 }
 
-/** Zapis (lub podmiana) wgranego rozdzialu; `announced_sha256` zostaje - decyduje o nim wylacznie manifest. */
+/** Zapis (lub podmiana) KANDYDATA; wersja zywa (announced_sha256, live_*) zostaje - decyduje o niej wylacznie manifest. */
 export function upsertChapterStmt(
   db: D1Database,
-  c: Omit<ChapterRow, 'announced_sha256'>,
+  c: Pick<
+    ChapterRow,
+    'book_id' | 'n' | 'r2_key' | 'sha256' | 'size' | 'schema_version' | 'uploaded_at'
+  >,
 ): D1PreparedStatement {
   return db
     .prepare(
@@ -163,4 +198,21 @@ export function upsertChapterStmt(
         'schema_version = excluded.schema_version, uploaded_at = excluded.uploaded_at',
     )
     .bind(c.book_id, c.n, c.r2_key, c.sha256, c.size, c.schema_version, c.uploaded_at);
+}
+
+/** Rozdzialy z wersja zywa (zatwierdzona przez manifest). */
+export const liveChapters = (rows: ChapterRow[]): ChapterRow[] =>
+  rows.filter((r) => r.announced_sha256 !== null);
+
+/** Kasuje wiersze rozdzialow i zeruje wskaznik manifestu ksiazki (nowa edycja tekstu albo przestarzali kandydaci). */
+export function wipeChaptersStmts(db: D1Database, bookId: string): D1PreparedStatement[] {
+  return [
+    db.prepare('DELETE FROM book_chapters WHERE book_id = ?').bind(bookId),
+    db
+      .prepare(
+        'UPDATE books SET manifest_key = NULL, manifest_sha256 = NULL, manifest_size = NULL, manifest_uploaded_at = NULL, ' +
+          'chapters_ready = 0 WHERE book_id = ?',
+      )
+      .bind(bookId),
+  ];
 }

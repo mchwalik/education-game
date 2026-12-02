@@ -28,6 +28,10 @@
       "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
       "description": "UUID v7 (czasowo uporządkowany), nadawany przez urządzenie.",
       "type": "string"
+    },
+    "include_ready_chapters": {
+      "description": "Tylko `started`: odpowiedź zawiera `ready_chapters` (gotowe rozdziały do pominięcia i zachowania w manifeście).",
+      "type": "boolean"
     }
   }
 }

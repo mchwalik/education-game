@@ -17,6 +17,7 @@ class Recorder:
     def __init__(self):
         self.calls = []
         self.fail_next = []  # statusy do zwrócenia przed sukcesem
+        self.status_response = {}  # odpowiedź na POST /status (np. ready_chapters)
 
 
 @pytest.fixture()
@@ -37,7 +38,7 @@ def server():
             self.send_response(201 if self.command == "PUT" else 200)
             self.send_header("Content-Type", "application/json")
             self.end_headers()
-            self.wfile.write(b"{}")
+            self.wfile.write(json.dumps(rec.status_response).encode() if self.path.endswith("/status") else b"{}")
 
         do_PUT = do_POST = _go
 

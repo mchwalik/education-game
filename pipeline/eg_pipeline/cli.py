@@ -6,6 +6,11 @@ import sys
 from pathlib import Path
 
 from .config import LLMConfig
+from .llm import LLMError
+
+
+# kod wyjścia 3 = przebieg przerwany do wznowienia (limit czasu / anulowana partia); workflow może uruchomić go ponownie
+EXIT_INCOMPLETE = 3
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -15,6 +20,10 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--book", type=int, required=True, help="numer Project Gutenberg, np. 45")
     r.add_argument("--mock", action="store_true", help="atrapa modelu językowego (bez API, deterministyczna)")
     r.add_argument("--chapters", help="zakres rozdziałów, np. 1-2 albo 1,4-5 (domyślnie wszystkie)")
+    r.add_argument("--from-chapter", type=int, help="wznowienie: przetwarzaj rozdziały od N do końca (wcześniejsze pomijane)")
+    r.add_argument("--reimport", action="store_true", help="regeneruj też rozdziały już gotowe w API (domyślnie są pomijane i zachowane w manifeście)")
+    r.add_argument("--ignore-canonical", action="store_true", help="NIE przerywaj przy rozbieżności z liczbami kanonicznymi (świadomie nowa edycja tekstu)")
+    r.add_argument("--cache-dir", type=Path, help="cache odpowiedzi modelu (domyślnie <out>/llm-cache)")
     r.add_argument("--out", type=Path, default=Path("out/book"), help="katalog wyjściowy (manifest.json, chapters/NN.json, report.json)")
     r.add_argument("--upload", action="store_true", help="wyślij do API (API_BASE_URL, PIPELINE_TOKEN)")
     r.add_argument("--llm-mode", choices=["sync", "batch"], help="nadpisuje EG_LLM_MODE")
@@ -40,7 +49,7 @@ def main(argv: list[str] | None = None) -> int:
         res = verify(args.book, args.source_file)
         print(json.dumps(res, ensure_ascii=False, indent=2))
         return 0 if res["match"] in (True, None) else 2
-    from .pipeline import run
+    from .pipeline import RunIncomplete, run
 
     cfg = LLMConfig()
     if args.llm_mode:
@@ -48,8 +57,12 @@ def main(argv: list[str] | None = None) -> int:
     try:
         res = run(
             args.book, out_dir=args.out, mock=args.mock, chapters_spec=args.chapters, upload=args.upload,
-            source_file=args.source_file, llm_cfg=cfg,
+            source_file=args.source_file, llm_cfg=cfg, from_chapter=args.from_chapter, reimport=args.reimport,
+            ignore_canonical=args.ignore_canonical, cache_dir=args.cache_dir,
         )
+    except RunIncomplete as e:
+        print(f"WZNOWIENIE: {e}", file=sys.stderr)
+        return EXIT_INCOMPLETE
     except Exception as e:  # noqa: BLE001
         print(f"BŁĄD: {type(e).__name__}: {e}", file=sys.stderr)
         return 1

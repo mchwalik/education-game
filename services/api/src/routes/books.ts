@@ -17,12 +17,14 @@ import {
   getChapter as getChapterRow,
   getJob,
   latestOpenJob,
+  liveChapters,
   listBooks,
   listChapters,
   listJobs,
   manifestKey,
   markDispatch,
   upsertChapterStmt,
+  wipeChaptersStmts,
   type BookRow,
   type ChapterRow,
 } from '../store/books';
@@ -47,6 +49,7 @@ function publicBook(b: BookRow) {
     chapters_total: b.chapters_total,
     text_hash: b.text_hash,
     schema_version: b.schema_version,
+    epoch: b.epoch,
     manifest: b.manifest_key
       ? { sha256: b.manifest_sha256, size: b.manifest_size, uploaded_at: b.manifest_uploaded_at }
       : null,
@@ -66,24 +69,37 @@ export async function getBooks(db: D1Database): Promise<Response> {
   return json({ books: (await listBooks(db)).map(publicBook) });
 }
 
-/** Status importu kazdego rozdzialu: pending (brak paczki) / uploaded (wgrana, manifest jeszcze jej nie wymienia) / ready (manifest wymienia ja z tym samym sha256). */
+/**
+ * Status importu kazdego rozdzialu: pending (brak paczki) / uploaded (jest kandydat, brak wersji zatwierdzonej przez manifest)
+ * / ready (manifest wymienil wersje; `update_pending` = wgrano juz nowszego kandydata, ktorego manifest jeszcze nie zatwierdzil).
+ */
 function chapterStatuses(book: BookRow, rows: ChapterRow[]) {
   const byN = new Map(rows.map((r) => [r.n, r]));
   const total = Math.max(book.chapters_total ?? 0, ...rows.map((r) => r.n));
   const out = [];
   for (let n = 1; n <= total; n++) {
     const r = byN.get(n);
-    out.push(
-      r
-        ? {
-            n,
-            status: r.announced_sha256 === r.sha256 ? 'ready' : 'uploaded',
-            sha256: r.sha256,
-            size: r.size,
-            uploaded_at: r.uploaded_at,
-          }
-        : { n, status: 'pending', sha256: null, size: null, uploaded_at: null },
-    );
+    if (!r) {
+      out.push({ n, status: 'pending', sha256: null, size: null, uploaded_at: null });
+    } else if (r.announced_sha256 !== null) {
+      out.push({
+        n,
+        status: 'ready',
+        sha256: r.announced_sha256,
+        size: r.live_size ?? r.size,
+        sentence_count: r.sentence_count,
+        update_pending: r.sha256 !== r.announced_sha256,
+        uploaded_at: r.uploaded_at,
+      });
+    } else {
+      out.push({
+        n,
+        status: 'uploaded',
+        sha256: r.sha256,
+        size: r.size,
+        uploaded_at: r.uploaded_at,
+      });
+    }
   }
   return out;
 }
@@ -99,7 +115,9 @@ export async function getBookOne(db: D1Database, bookId: string): Promise<Respon
 }
 
 /**
- * POST /v1/books { book_id, title?, author?, reimport? }
+ * POST /v1/books { book_id, title?, author?, reimport?, new_edition? }
+ * reimport=true: jawna zgoda, by manifest mogl oznaczyc gotowe rozdzialy jako niegotowe (A5; bez niej 409 chapter_regression).
+ * new_edition=true (implikuje reimport): jawna zgoda na ZMIANE text_hash (A6) - nowa epoka, rozdzialy kasowane (bez niej 409 text_hash_changed).
  * Zapisuje ksiazke + zadanie importu i wysyla repository_dispatch (event_type "import_book", client_payload {book_id, job_id}).
  * Idempotentnie: ksiazka juz gotowa albo w toku nie jest wysylana ponownie (chyba ze reimport=true).
  * Jeden ksztalt odpowiedzi: { book, job, dispatched } (+ note, gdy nic nie wyslano); 502 niesie { book, job }.
@@ -117,7 +135,8 @@ export async function postBook(
     throw new HttpError(400, 'validation_failed', 'Niepoprawny book_id (np. gutenberg:45).');
   const title = optString(body.title, 'title', 300);
   const author = optString(body.author, 'author', 300);
-  const reimport = body.reimport === true;
+  const newEdition = body.new_edition === true;
+  const reimport = body.reimport === true || newEdition;
 
   const existing = await getBook(env.DB, bookId);
   if (
@@ -136,7 +155,13 @@ export async function postBook(
     );
   }
 
-  const { jobId } = await createBookAndJob(env.DB, { book_id: bookId, title, author });
+  const { jobId } = await createBookAndJob(env.DB, {
+    book_id: bookId,
+    title,
+    author,
+    reimport,
+    newEdition,
+  });
   const result = await dispatchImportBook(env, doFetch, { book_id: bookId, job_id: jobId });
   await markDispatch(env.DB, bookId, jobId, result.ok, result.httpStatus, result.error);
   const book = (await getBook(env.DB, bookId))!;
@@ -165,7 +190,8 @@ export async function postBook(
 
 /**
  * POST /v1/books/:id/status  (pipeline, Bearer PIPELINE_TOKEN)
- * { state: "started" | "error", chapters_total?, message?, title?, author?, text_hash?, schema_version?, event_id? }
+ * { state: "started" | "error", chapters_total?, message?, title?, author?, text_hash?, schema_version?, event_id?, include_ready_chapters? }
+ * include_ready_chapters=true (tylko przy `started`): odpowiedz dostaje tez `ready_chapters: [{n, sha256, size, sentence_count}]`.
  * "started" oznacza zadanie jako running i zapisuje metadane; "error" dopisuje zdarzenie import_error do dziennika.
  * Gotowosc rozdzialow NIE jest zglaszana tutaj - wynika z manifestu (PUT /manifest).
  */
@@ -218,15 +244,41 @@ export async function postBookStatus(
   const now = nowIso();
   const job = await latestOpenJob(env.DB, bookId);
   const stmts: D1PreparedStatement[] = [];
-  const metaSet =
-    'title = COALESCE(?, title), author = COALESCE(?, author), text_hash = COALESCE(?, text_hash), ' +
-    'schema_version = COALESCE(?, schema_version), chapters_total = COALESCE(?, chapters_total), updated_at = ?';
-  const metaArgs = [title, author, textHash, schemaVersion, chaptersTotal, now];
+  const metaCommon =
+    'title = COALESCE(?, title), author = COALESCE(?, author), schema_version = COALESCE(?, schema_version), ' +
+    'chapters_total = COALESCE(?, chapters_total), updated_at = ?';
+  const metaCommonArgs = [title, author, schemaVersion, chaptersTotal, now];
   if (state === 'started') {
+    // A6: zmiana text_hash przy ksiazce z gotowymi rozdzialami przenumerowalaby sentence_id pod klientami -> 409,
+    // chyba ze jawna nowa edycja (POST /v1/books {new_edition:true}): wtedy nowa epoka i rozdzialy kasowane.
+    const chapterRows = await listChapters(env.DB, bookId);
+    const live = liveChapters(chapterRows);
+    const textChanged = textHash !== null && book.text_hash !== null && book.text_hash !== textHash;
+    let epoch = book.epoch;
+    let wipe = false;
+    if (textChanged) {
+      if (live.length > 0 || book.chapters_ready > 0) {
+        if (!book.new_edition_authorized) {
+          throw new HttpError(
+            409,
+            'text_hash_changed',
+            'text_hash rozni sie od text_hash ksiazki z gotowymi rozdzialami: zmiana tekstu przenumerowalaby sentence_id. ' +
+              'Wymagany jawny reimport nowej edycji (POST /v1/books {book_id, new_edition: true}).',
+            { current: book.text_hash, received: textHash, epoch: book.epoch },
+          );
+        }
+        epoch = book.epoch + 1;
+      }
+      wipe = true; // rozdzialy (takze kandydaci) i manifest dotycza starego tekstu
+    }
+    if (wipe) {
+      stmts.push(...wipeChaptersStmts(env.DB, bookId));
+    }
     stmts.push(
       env.DB.prepare(
-        `UPDATE books SET status = 'importing', status_detail = NULL, ${metaSet} WHERE book_id = ?`,
-      ).bind(...metaArgs, bookId),
+        `UPDATE books SET status = 'importing', status_detail = NULL, text_hash = COALESCE(?, text_hash), epoch = ?, ` +
+          `new_edition_authorized = 0, ${metaCommon} WHERE book_id = ?`,
+      ).bind(textHash, epoch, ...metaCommonArgs, bookId),
     );
     if (job)
       stmts.push(
@@ -234,29 +286,46 @@ export async function postBookStatus(
           "UPDATE book_jobs SET status = 'running', updated_at = ? WHERE job_id = ?",
         ).bind(now, job.job_id),
       );
-  } else {
+    await env.DB.batch(stmts);
+    if (wipe) {
+      const keys = chapterRows.flatMap(
+        (r) => [r.r2_key, r.live_r2_key].filter((k) => !!k) as string[],
+      );
+      if (keys.length) await env.BUCKET.delete([...new Set(keys)]);
+    }
+    const after = (await getBook(env.DB, bookId))!;
+    // Pipeline (include_ready_chapters: true) dostaje liste rozdzialow juz gotowych: do pominiecia i do zachowania w manifescie
+    // (A5, wznowienie). Pole opcjonalne, zeby nie zmieniac ksztaltu odpowiedzi dla pozostalych wywolujacych (kontrakt).
+    const payload: Record<string, unknown> = { book: publicBook(after) };
+    if (body.include_ready_chapters === true) {
+      payload.ready_chapters = liveChapters(await listChapters(env.DB, bookId)).map((r) => ({
+        n: r.n,
+        sha256: r.announced_sha256,
+        size: r.live_size ?? r.size,
+        sentence_count: r.sentence_count,
+      }));
+    }
+    return json(payload);
+  }
+  // error: text_hash tylko gdy ksiazka jeszcze go nie ma (blad nie moze podmienic tekstu ksiazki)
+  stmts.push(
+    env.DB.prepare(
+      `UPDATE books SET status = 'error', status_detail = ?, text_hash = COALESCE(text_hash, ?), ${metaCommon} WHERE book_id = ?`,
+    ).bind(message ?? 'import_error', textHash, ...metaCommonArgs, bookId),
+  );
+  if (job)
     stmts.push(
       env.DB.prepare(
-        `UPDATE books SET status = 'error', status_detail = ?, ${metaSet} WHERE book_id = ?`,
-      ).bind(message ?? 'import_error', ...metaArgs, bookId),
+        "UPDATE book_jobs SET status = 'error', detail = ?, updated_at = ?, finished_at = ? WHERE job_id = ?",
+      ).bind(message ?? 'import_error', now, now, job.job_id),
     );
-    if (job)
-      stmts.push(
-        env.DB.prepare(
-          "UPDATE book_jobs SET status = 'error', detail = ?, updated_at = ?, finished_at = ? WHERE job_id = ?",
-        ).bind(message ?? 'import_error', now, now, job.job_id),
-      );
-  }
   await env.DB.batch(stmts);
-
-  if (state === 'error') {
-    await appendServerEvent(env.DB, {
-      event_id: eventId,
-      type: 'import_error',
-      book_id: bookId,
-      payload: { message: message ?? 'import_error', job_id: job?.job_id ?? null },
-    });
-  }
+  await appendServerEvent(env.DB, {
+    event_id: eventId,
+    type: 'import_error',
+    book_id: bookId,
+    payload: { message: message ?? 'import_error', job_id: job?.job_id ?? null },
+  });
   return json({ book: publicBook((await getBook(env.DB, bookId))!) });
 }
 
@@ -307,7 +376,8 @@ export function chapterParam(s: string): number {
  * Cialo = JSON paczki rozdzialu (Content-Type: application/json). Opcjonalne naglowki: X-Content-Sha256 (weryfikowany),
  * X-Text-Hash (porownywany z text_hash ksiazki, gdy ten jest znany), X-Schema-Version.
  * CELOWO nie parsujemy JSON-a w Workerze (limit CPU na planie Free); schemat i spojnosc sprawdza pipeline.
- * Idempotentny: ten sam numer nadpisuje. Rozdzial staje sie "ready" dopiero, gdy wymieni go manifest.
+ * Idempotentny. Wgrana paczka to KANDYDAT (osobny obiekt R2 z sha256 w kluczu); wersja serwowana klientom nie zmienia sie,
+ * dopoki manifest wymieniajacy ten sha256 nie zostanie przyjety (A5).
  */
 export async function putChapter(
   request: Request,
@@ -343,7 +413,8 @@ export async function putChapter(
   if (schemaVersion !== null && !/^[0-9A-Za-z._-]{1,32}$/.test(schemaVersion))
     throw new HttpError(400, 'validation_failed', 'X-Schema-Version: niepoprawny format.');
 
-  const key = chapterKey(bookId, n);
+  // A5: obiekt pod kluczem z sha256 tresci - nie nadpisuje wersji, ktora moze wskazywac zatwierdzony manifest.
+  const key = chapterKey(bookId, n, sha);
   await env.BUCKET.put(key, bytes, {
     httpMetadata: { contentType: 'application/json' },
     customMetadata: { book_id: bookId, chapter: String(n), sha256: sha },
@@ -371,9 +442,16 @@ export async function getChapter(
   n: number,
 ): Promise<Response> {
   const row = await getChapterRow(env.DB, bookId, n);
-  if (!row)
+  // serwujemy WYLACZNIE wersje zatwierdzona przez manifest (A5), nie ostatnio wgranego kandydata
+  if (!row || row.announced_sha256 === null)
     throw new HttpError(404, 'not_found', 'Paczka tego rozdzialu nie jest jeszcze dostepna.');
-  return serveR2Json(request, env, row.r2_key, row.sha256, 'Obiekt rozdzialu nie istnieje w R2.');
+  return serveR2Json(
+    request,
+    env,
+    row.live_r2_key ?? row.r2_key,
+    row.announced_sha256,
+    'Obiekt rozdzialu nie istnieje w R2.',
+  );
 }
 
 /** GET /v1/books/:id/manifest - manifest z R2 (ETag = sha256, If-None-Match -> 304). */
@@ -454,13 +532,43 @@ export async function putManifest(
       'book_id manifestu rozni sie od book_id w sciezce.',
     );
 
+  // A6: manifest nie zmienia text_hash ksiazki (zmiane przyjmuje tylko POST status `started` po jawnym new_edition).
+  if (book.text_hash !== null && manifest.book.text_hash !== book.text_hash) {
+    throw new HttpError(
+      409,
+      'text_hash_changed',
+      'text_hash manifestu rozni sie od text_hash ksiazki (zmiana tekstu wymaga jawnego reimportu nowej edycji).',
+      { current: book.text_hash, received: manifest.book.text_hash },
+    );
+  }
+
   const rows = new Map((await listChapters(env.DB, bookId)).map((r) => [r.n, r]));
+  const readyNs = new Set(manifest.chapters.filter((c) => c.status === 'ready').map((c) => c.n));
+
+  // A5: manifest nie cofa gotowych rozdzialow (ready -> pending / zniknal) bez jawnego reimportu
+  const regressions = [...rows.values()]
+    .filter((r) => r.announced_sha256 !== null && !readyNs.has(r.n))
+    .map((r) => ({ chapter: r.n, reason: 'ready_to_pending' }));
+  if (regressions.length && !book.reimport_authorized) {
+    throw new HttpError(
+      409,
+      'chapter_regression',
+      'Manifest oznacza gotowe rozdzialy jako niegotowe. Ponowny przebieg ma zachowac gotowe rozdzialy; ' +
+        'cofniecie wymaga jawnego reimportu (POST /v1/books {book_id, reimport: true}).',
+      regressions.slice(0, 50),
+    );
+  }
+
+  // kazdy rozdzial `ready` musi wskazywac wersje zywa (bez zmian) albo ostatnio wgranego kandydata
   const mismatches: { chapter: number; reason: string }[] = [];
   for (const c of manifest.chapters) {
     if (c.status !== 'ready' || !c.package) continue;
     const r = rows.get(c.n);
     if (!r) mismatches.push({ chapter: c.n, reason: 'not_uploaded' });
-    else if (r.sha256 !== c.package.sha256)
+    else if (r.announced_sha256 === c.package.sha256) {
+      if ((r.live_size ?? r.size) !== c.package.size)
+        mismatches.push({ chapter: c.n, reason: 'size_differs' });
+    } else if (r.sha256 !== c.package.sha256)
       mismatches.push({ chapter: c.n, reason: 'sha256_differs' });
     else if (r.size !== c.package.size) mismatches.push({ chapter: c.n, reason: 'size_differs' });
   }
@@ -488,7 +596,8 @@ export async function putManifest(
     env.DB.prepare(
       'UPDATE books SET manifest_key = ?, manifest_sha256 = ?, manifest_size = ?, manifest_uploaded_at = ?, ' +
         'title = ?, author = ?, text_hash = ?, schema_version = ?, chapters_total = ?, chapters_ready = ?, ' +
-        'status = ?, status_detail = NULL, updated_at = ? WHERE book_id = ?',
+        'status = ?, status_detail = NULL, reimport_authorized = CASE WHEN ? THEN 0 ELSE reimport_authorized END, ' +
+        'updated_at = ? WHERE book_id = ?',
     ).bind(
       key,
       sha,
@@ -501,15 +610,40 @@ export async function putManifest(
       total,
       ready.length,
       allReady ? 'ready' : 'importing',
+      allReady ? 1 : 0,
       now,
       bookId,
     ),
   ];
   for (const c of newlyReady) {
+    // kandydat (r2_key/size) staje sie wersja zywa DOPIERO teraz (A5)
     stmts.push(
       env.DB.prepare(
-        'UPDATE book_chapters SET announced_sha256 = ? WHERE book_id = ? AND n = ?',
-      ).bind(c.package!.sha256, bookId, c.n),
+        'UPDATE book_chapters SET announced_sha256 = ?, live_r2_key = r2_key, live_size = size, sentence_count = ? ' +
+          'WHERE book_id = ? AND n = ?',
+      ).bind(c.package!.sha256, c.sentence_count ?? null, bookId, c.n),
+    );
+  }
+  for (const c of ready) {
+    // uzupelnienie sentence_count dla rozdzialow zywych sprzed migracji
+    if (
+      rows.get(c.n)!.announced_sha256 === c.package!.sha256 &&
+      rows.get(c.n)!.sentence_count === null
+    ) {
+      stmts.push(
+        env.DB.prepare(
+          'UPDATE book_chapters SET sentence_count = ? WHERE book_id = ? AND n = ? AND sentence_count IS NULL',
+        ).bind(c.sentence_count ?? null, bookId, c.n),
+      );
+    }
+  }
+  for (const r of regressions) {
+    // dozwolone tylko przy jawnym reimporcie: wersja zywa zostaje wyczyszczona
+    stmts.push(
+      env.DB.prepare(
+        'UPDATE book_chapters SET announced_sha256 = NULL, live_r2_key = NULL, live_size = NULL, sentence_count = NULL ' +
+          'WHERE book_id = ? AND n = ?',
+      ).bind(bookId, r.chapter),
     );
   }
   if (job) {

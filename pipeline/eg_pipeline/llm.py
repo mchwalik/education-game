@@ -15,9 +15,11 @@ Klucz: wyłącznie zmienna `ANTHROPIC_API_KEY` (czyta ją `anthropic.Anthropic()
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import time
+from pathlib import Path
 from dataclasses import dataclass, field
 from typing import Any, Callable, Protocol
 
@@ -30,8 +32,70 @@ class LLMError(RuntimeError):
     pass
 
 
-class BudgetExceeded(LLMError):
+class StopWithPartial(LLMError):
+    """Zatrzymanie w trakcie wywołania; `partial` = poprawne dotąd odpowiedzi (custom_id -> LLMResponse), by wywołujący mógł je zapisać."""
+
+    def __init__(self, message: str, partial: dict | None = None) -> None:
+        super().__init__(message)
+        self.partial: dict[str, LLMResponse] = partial or {}
+
+
+class BudgetExceeded(StopWithPartial):
+    """Twarde zatrzymanie: następne wywołanie mogłoby przekroczyć budżet tokenów. Nic nie zostało wysłane po tym punkcie."""
+
+    def __init__(self, message: str, *, used: int, estimate: int, budget: int, requests: int = 1,
+                 custom_id: str | None = None, partial: dict | None = None) -> None:
+        super().__init__(message, partial)
+        self.used, self.estimate, self.budget, self.requests, self.custom_id = used, estimate, budget, requests, custom_id
+
+    def report(self) -> dict:
+        return {
+            "budget_tokens": self.budget, "used_tokens": self.used, "call_estimate_tokens": self.estimate,
+            "call_requests": self.requests, "first_request": self.custom_id,
+            "hint": "Wznów przebieg: gotowe odpowiedzi są w cache (nie zapłacisz drugi raz). Podnieś EG_TOKEN_BUDGET albo zmniejsz "
+                    "EG_CHAPTERS_PER_WAVE / EG_LLM_MAX_TOKENS.",
+        }
+
+
+class ResumableStop(StopWithPartial):
+    """Przebieg przerwany tak, że można go wznowić (cache + stan w API): limit czasu przebiegu albo anulowana partia."""
+
+
+class BatchTimeout(ResumableStop):
     pass
+
+
+class DeadlineReached(ResumableStop):
+    pass
+
+
+# Dolna granica długości tokenu: token ma co najmniej 1 bajt UTF-8, więc liczba bajtów tekstu jest GÓRNYM ograniczeniem liczby
+# tokenów wejścia (bez zgadywania współczynnika). Jest pesymistyczna (rzeczywiście kilka razy mniej) — to celowo: budżet ma być
+# twardym bezpiecznikiem. Rzeczywiste zużycie raport pokazuje obok szacunku.
+BYTES_PER_TOKEN_LOWER_BOUND = 1
+
+
+def estimate_request_tokens(rq: "LLMRequest") -> int:
+    """Górna granica tokenów jednego żądania: wejście (bajty system+user) + wyjście (max_tokens)."""
+    return (len(rq.system.encode("utf-8")) + len(rq.user.encode("utf-8"))) // BYTES_PER_TOKEN_LOWER_BOUND + rq.max_tokens
+
+
+def request_key(model: str, rq: "LLMRequest", salt: str = "") -> str:
+    h = hashlib.sha256()
+    for part in (model, salt, rq.system, rq.user, str(rq.max_tokens)):
+        h.update(part.encode("utf-8"))
+        h.update(b"\x00")
+    return h.hexdigest()
+
+
+def require_budget(cfg: LLMConfig) -> int:
+    """Prawdziwy przebieg wymaga jawnego limitu (jak EG_LLM_MODEL): bez niego odmawiamy startu."""
+    if not cfg.token_budget or cfg.token_budget <= 0:
+        raise LLMError(
+            "Nie ustawiono EG_TOKEN_BUDGET — prawdziwy przebieg wymaga twardego limitu tokenów (wejście+wyjście) na przebieg. "
+            "Ustaw konserwatywną wartość (zmienna Actions EG_TOKEN_BUDGET); wartość wybiera Marcin."
+        )
+    return cfg.token_budget
 
 
 @dataclass
@@ -115,9 +179,16 @@ class LLMClient(Protocol):
     def complete(self, requests: list[LLMRequest]) -> list[LLMResponse]: ...
 
 
-def _check_budget(usage: Usage, cfg: LLMConfig) -> None:
-    if cfg.token_budget and usage.total >= cfg.token_budget:
-        raise BudgetExceeded(f"przekroczony budżet tokenów: {usage.total} >= {cfg.token_budget}")
+def _check_budget(usage: Usage, cfg: LLMConfig, requests: list[LLMRequest], partial: dict | None = None) -> None:
+    """Przed KAŻDYM wywołaniem (sync: żądaniem; batch: całą partią): zużycie + górny szacunek wywołania musi mieścić się w budżecie."""
+    budget = require_budget(cfg)
+    estimate = sum(estimate_request_tokens(rq) for rq in requests)
+    if usage.total + estimate > budget:
+        raise BudgetExceeded(
+            f"budżet tokenów: zużyto {usage.total}, szacunek wywołania ({len(requests)} żądań) {estimate}, limit {budget} — stop",
+            used=usage.total, estimate=estimate, budget=budget, requests=len(requests),
+            custom_id=requests[0].custom_id if requests else None, partial=partial,
+        )
 
 
 def _system_blocks(system: str) -> list[dict]:
@@ -145,6 +216,7 @@ class AnthropicSyncClient:
     def __init__(self, cfg: LLMConfig, client: Any | None = None) -> None:
         if not cfg.model or cfg.model == MODEL_PLACEHOLDER:
             raise LLMError("Nie ustawiono EG_LLM_MODEL — wybór modelu zostaje do decyzji Marcina (patrz README).")
+        require_budget(cfg)
         if client is None:
             import anthropic
 
@@ -154,11 +226,15 @@ class AnthropicSyncClient:
         self.model_name = cfg.model
         self.model_version = ""  # uzupełniane z `message.model` po pierwszej odpowiedzi
         self.usage = Usage()
+        self.deadline: float | None = None  # time.monotonic() końca przebiegu (ustawia pipeline)
 
     def complete(self, requests: list[LLMRequest]) -> list[LLMResponse]:
-        out = []
+        out: list[LLMResponse] = []
         for rq in requests:
-            _check_budget(self.usage, self.cfg)
+            partial = {r.custom_id: r for r in out if not r.error}
+            if self.deadline is not None and time.monotonic() > self.deadline:
+                raise DeadlineReached("limit czasu przebiegu — przerwano przed kolejnym żądaniem (wznów przebieg)", partial)
+            _check_budget(self.usage, self.cfg, [rq], partial)
             try:
                 msg = self._client.messages.create(
                     model=self.cfg.model,
@@ -185,9 +261,11 @@ class AnthropicBatchClient:
         cfg: LLMConfig,
         client: Any | None = None,
         sleep: Callable[[float], None] = time.sleep,
+        state_dir: Path | None = None,
     ) -> None:
         if not cfg.model or cfg.model == MODEL_PLACEHOLDER:
             raise LLMError("Nie ustawiono EG_LLM_MODEL — wybór modelu zostaje do decyzji Marcina (patrz README).")
+        require_budget(cfg)
         if client is None:
             import anthropic
 
@@ -195,42 +273,33 @@ class AnthropicBatchClient:
         self._client = client
         self.cfg = cfg
         self._sleep = sleep
+        self.state_dir = Path(state_dir) if state_dir else None
         self.model_name = cfg.model
         self.model_version = ""
         self.usage = Usage()
+        self.deadline: float | None = None  # time.monotonic() końca przebiegu (ustawia pipeline)
+        self.cancel_grace_seconds = 300  # ile czekamy na zakończenie anulowanej partii (żeby odebrać to, co już policzono)
 
-    def complete(self, requests: list[LLMRequest]) -> list[LLMResponse]:
-        if not requests:
-            return []
-        _check_budget(self.usage, self.cfg)
-        for rq in requests:
-            if not CUSTOM_ID_RE.match(rq.custom_id):
-                raise LLMError(f"niepoprawny custom_id: {rq.custom_id!r}")
-        stage_of = {rq.custom_id: rq.stage for rq in requests}
-        batch = self._client.messages.batches.create(
-            requests=[
-                {
-                    "custom_id": rq.custom_id,
-                    "params": {
-                        "model": self.cfg.model,
-                        "max_tokens": rq.max_tokens,
-                        "system": _system_blocks(rq.system),
-                        "messages": [{"role": "user", "content": rq.user}],
-                    },
-                }
-                for rq in requests
-            ]
-        )
-        deadline = time.monotonic() + self.cfg.batch_timeout_seconds
-        while True:
-            batch = self._client.messages.batches.retrieve(batch.id)
-            if batch.processing_status == "ended":
-                break
-            if time.monotonic() > deadline:
-                raise LLMError(f"partia {batch.id} nie zakończyła się w {self.cfg.batch_timeout_seconds} s")
-            self._sleep(self.cfg.batch_poll_seconds)
+    # --- stan partii w toku: ponowny przebieg DOŁĄCZA do niej zamiast tworzyć (i płacić za) drugą ---------------------------
+    def _state_file(self, requests: list[LLMRequest]) -> Path | None:
+        if not self.state_dir:
+            return None
+        wave = hashlib.sha256("\n".join(sorted(request_key(self.cfg.model, rq) for rq in requests)).encode()).hexdigest()
+        return self.state_dir / f"batch-{wave[:32]}.json"
+
+    def _reattach(self, path: Path | None) -> Any | None:
+        if not path or not path.exists():
+            return None
+        try:
+            bid = json.loads(path.read_text(encoding="utf-8"))["batch_id"]
+            batch = self._client.messages.batches.retrieve(bid)
+        except Exception:  # noqa: BLE001 — nieczytelny stan / partia nie istnieje: utwórz nową
+            return None
+        return batch if getattr(batch, "processing_status", "") in ("in_progress", "ended") else None
+
+    def _collect(self, batch_id: str, requests: list[LLMRequest]) -> dict[str, LLMResponse]:
         got: dict[str, LLMResponse] = {}
-        for entry in self._client.messages.batches.results(batch.id):
+        for entry in self._client.messages.batches.results(batch_id):
             res = entry.result
             if res.type == "succeeded":
                 self.model_version = getattr(res.message, "model", "") or self.model_version
@@ -240,12 +309,80 @@ class AnthropicBatchClient:
                 detail = getattr(getattr(res, "error", None), "error", None)
                 r = LLMResponse(entry.custom_id, None, f"{res.type}: {getattr(detail, 'message', '') or ''}".strip())
             got[entry.custom_id] = r
+        return got
+
+    def _account(self, requests: list[LLMRequest], got: dict[str, LLMResponse]) -> list[LLMResponse]:
         out = []
         for rq in requests:
             r = got.get(rq.custom_id) or LLMResponse(rq.custom_id, None, "brak wyniku w partii")
-            self.usage.add(r, stage_of[rq.custom_id])
+            self.usage.add(r, rq.stage)
             out.append(r)
         return out
+
+    def _cancel(self, batch_id: str, requests: list[LLMRequest]) -> dict[str, LLMResponse]:
+        """Anuluje partię (inaczej liczyłaby się dalej i była rozliczana) i odbiera wyniki, które zdążyły się policzyć."""
+        try:
+            self._client.messages.batches.cancel(batch_id)
+        except Exception:  # noqa: BLE001
+            return {}
+        waited = 0.0
+        while waited <= self.cancel_grace_seconds:
+            if self._client.messages.batches.retrieve(batch_id).processing_status == "ended":
+                return {k: v for k, v in self._collect(batch_id, requests).items()}
+            self._sleep(self.cfg.batch_poll_seconds)
+            waited += max(self.cfg.batch_poll_seconds, 1)
+        return {}
+
+    def complete(self, requests: list[LLMRequest]) -> list[LLMResponse]:
+        if not requests:
+            return []
+        for rq in requests:
+            if not CUSTOM_ID_RE.match(rq.custom_id):
+                raise LLMError(f"niepoprawny custom_id: {rq.custom_id!r}")
+        state_path = self._state_file(requests)
+        batch = self._reattach(state_path)
+        if batch is None:
+            if self.deadline is not None and time.monotonic() > self.deadline:
+                raise DeadlineReached("limit czasu przebiegu — partia nie została wysłana (wznów przebieg)")
+            _check_budget(self.usage, self.cfg, requests)
+            batch = self._client.messages.batches.create(
+                requests=[
+                    {
+                        "custom_id": rq.custom_id,
+                        "params": {
+                            "model": self.cfg.model,
+                            "max_tokens": rq.max_tokens,
+                            "system": _system_blocks(rq.system),
+                            "messages": [{"role": "user", "content": rq.user}],
+                        },
+                    }
+                    for rq in requests
+                ]
+            )
+            if state_path:
+                state_path.parent.mkdir(parents=True, exist_ok=True)
+                state_path.write_text(json.dumps({"batch_id": batch.id}), encoding="utf-8")
+        limit = time.monotonic() + self.cfg.batch_timeout_seconds
+        by = "limit czasu partii"
+        if self.deadline is not None and self.deadline < limit:
+            limit, by = self.deadline, "limit czasu przebiegu"
+        while True:
+            batch = self._client.messages.batches.retrieve(batch.id)
+            if batch.processing_status == "ended":
+                break
+            if time.monotonic() > limit:
+                got = self._cancel(batch.id, requests)
+                partial = {k: v for k, v in got.items() if not v.error}
+                self._account(requests, got)  # rozliczone zużycie tego, co zdążyło się policzyć
+                if state_path and got:
+                    state_path.unlink(missing_ok=True)
+                cls = DeadlineReached if by == "limit czasu przebiegu" else BatchTimeout
+                raise cls(f"partia {batch.id} nie zakończyła się w limicie ({by}) — anulowano; odebrano {len(partial)}/{len(requests)} odpowiedzi", partial)
+            self._sleep(self.cfg.batch_poll_seconds)
+        got = self._collect(batch.id, requests)
+        if state_path:
+            state_path.unlink(missing_ok=True)
+        return self._account(requests, got)
 
 
 class MockLLM:
@@ -271,11 +408,11 @@ class MockLLM:
         return out
 
 
-def make_client(cfg: LLMConfig, mock: bool) -> LLMClient:
+def make_client(cfg: LLMConfig, mock: bool, state_dir: Path | None = None) -> LLMClient:
     if mock:
         return MockLLM()
     if cfg.mode == "batch":
-        return AnthropicBatchClient(cfg)
+        return AnthropicBatchClient(cfg, state_dir=state_dir)
     if cfg.mode == "sync":
         return AnthropicSyncClient(cfg)
     raise LLMError(f"nieznany EG_LLM_MODE: {cfg.mode!r} (sync|batch)")

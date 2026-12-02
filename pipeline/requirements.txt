@@ -9,6 +9,12 @@ stanza==1.15.1
 anthropic==2.16.0
 requests==2.34.2
 jsonschema==4.26.0
+# walidatory gier 3 i 4 (validators.py): nltk — stemmery do wycieku derywacyjnego (wymagane)
+nltk==3.10.4
+# gra 4: ocena dopasowania podstawienia małym modelem językowym (distilgpt2, Apache-2.0, wagi ok. 337 MB pobierane z Hugging Face
+# przy pierwszym użyciu; w Actions cache `~/.cache/huggingface`). Bez tego pakietu (albo przy EG_FIT_MODEL=off) podstawienia
+# „pokrewne” są odrzucane, więc w puli zostają tylko oczywiste.
+transformers==5.25.0
 referencing==0.37.0
 # model spaCy (wheel z GitHub Releases explosion/spacy-models, status 200 zmierzony 02.12.2026)
 en_core_web_sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl

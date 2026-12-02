@@ -52,7 +52,7 @@ model, więc parsowanie, walidacja i scalanie przechodzą identyczną ścieżkę
 ## Testy
 
 ```bash
-cd pipeline && python -m pytest                 # 83 testy (stanza i spaCy ładowane raz na sesję)
+cd pipeline && python -m pytest                 # ok. 130 testów (stanza i spaCy ładowane raz na sesję)
 EG_REAL_TESTS=1 python -m pytest tests/test_real45.py   # prawdziwy tekst #45 z sieci (kilka minut CPU)
 ```
 
@@ -70,7 +70,10 @@ nagłówki, ponowienia, zgłoszenie błędu; CLI).
 | `EG_SENTENCES_PER_REQUEST` | zdań na żądanie | 12 |
 | `EG_LLM_MAX_TOKENS` | limit odpowiedzi na żądanie | 8000 |
 | `EG_GAMES_PER_CHAPTER` | zdań-kandydatów do gier na rozdział | 8 |
-| `EG_TOKEN_BUDGET` | twardy limit tokenów (wejście+wyjście) na przebieg; 0 = brak | brak (**do decyzji**) |
+| `EG_TOKEN_BUDGET` | twardy limit tokenów (wejście+wyjście) na przebieg; **WYMAGANY w prawdziwym przebiegu** (bez niego odmowa startu, jak przy `EG_LLM_MODEL`); w `--mock` niepotrzebny | brak (wartość wybiera Marcin) |
+| `EG_CHAPTERS_PER_WAVE` | ile rozdziałów w jednym wywołaniu modelu (fala); tryb batch: jedna partia na falę | batch: wszystkie wybrane; sync: 1 |
+| `EG_RUN_DEADLINE_SECONDS` | limit czasu przebiegu; po nim anulowanie partii i wyjście „do wznowienia” (kod 3); 0 = bez limitu; musi być mniejszy niż `timeout-minutes` w `book.yml` | 13200 |
+| `EG_FIT_MODEL` | model językowy oceny dopasowania podstawienia (gra 4, `validators.py`); `off` = bez modelu (podstawienia pokrewne odrzucane) | `distilbert/distilgpt2` |
 | `EG_PRICE_INPUT_PER_MTOK`, `EG_PRICE_OUTPUT_PER_MTOK` | ceny za milion tokenów do raportu kosztu | brak → koszt „nieustalony” |
 | `EG_BATCH_DISCOUNT` | zniżka Batch API w szacunku kosztu | 0.5 (z dokumentacji, patrz niżej) |
 | `EG_BATCH_POLL_SECONDS`, `EG_BATCH_TIMEOUT_SECONDS` | odpytywanie partii | 30 s, 7200 s |
@@ -94,12 +97,45 @@ aktualnego cennika Anthropic.
   sumują tokeny w `Usage` (raport kosztu per etap), sprawdzają budżet przed każdym wywołaniem/partią, a błędne odpowiedzi
   (zły JSON, ucięcie `max_tokens`, `errored`/`expired`) wracają jako błąd pojedynczego żądania; `enrich.run_json` powtarza je raz.
   Blok systemowy ma `cache_control: ephemeral` (jak w przykładzie z dokumentacji Batch API).
-- Rozdział = jedna partia (żądania zdań + żądanie gier), po jej zakończeniu rozdział jest pakowany i wysyłany.
+- **Fala** (`EG_CHAPTERS_PER_WAVE`) = kilka rozdziałów w jednym wywołaniu: żądania zdań i gier wszystkich rozdziałów fali idą razem
+  (żądanie gier nie zależy od odpowiedzi zdań). W trybie batch domyślnie cała książka to jedna partia (dawniej ≥ 2 KOLEJNE partie na rozdział,
+  ≥ 76 dla 38 rozdziałów — nie mieściło się w limicie zadania); w sync fala = 1 rozdział (pierwszy rozdział gotowy od razu). Po odpowiedzi fali
+  każdy rozdział jest pakowany, walidowany i wysyłany osobno.
+- **Limit czasu**: partia po przekroczeniu `EG_BATCH_TIMEOUT_SECONDS` albo `EG_RUN_DEADLINE_SECONDS` jest **anulowana** (`batches.cancel`),
+  odbierane są wyniki, które zdążyły się policzyć (zapis do cache), a przebieg kończy się kodem 3 („do wznowienia”) i zgłoszeniem `error` do API
+  (`PRZERWANO DO WZNOWIENIA …`). Partia w toku jest zapamiętana (`llm-cache/batches/`): ponowny przebieg DOŁĄCZA do niej zamiast tworzyć drugą.
+
+## Budżet tokenów (twardy bezpiecznik)
+
+- `EG_TOKEN_BUDGET` jest wymagany w prawdziwym przebiegu. Przed KAŻDYM wywołaniem (sync: żądaniem; batch: całą partią) sprawdzamy
+  `zużycie + szacunek wywołania <= budżet`; szacunek to górna granica: bajty `system+user` (token ma ≥ 1 bajt, więc to nie jest zgadywanie
+  współczynnika) + `max_tokens` wyjścia. Przekroczenie = twarde zatrzymanie **przed wysłaniem**: `BudgetExceeded`, raport w `report.json`
+  (`budget_stop`: limit, zużycie, szacunek wywołania, podpowiedź), status `error` w API, kod wyjścia 1. Szacunek jest pesymistyczny — po pierwszym
+  przebiegu porównaj z rzeczywistym `llm.input_tokens/output_tokens` w raporcie i dobierz budżet.
+- Budżet jest **per przebieg** (nie per książka/miesiąc); ponowienia błędnych odpowiedzi sumują się. Odpowiedzi z cache nie kosztują i nie liczą się.
+  Nadal obowiązuje limit wydatków w konsoli Anthropic jako ostateczny bezpiecznik.
+
+## Wznawianie
+
+- **Cache odpowiedzi modelu**: `<out>/llm-cache/<sha256>.json` (jedna odpowiedź = jeden plik, klucz = model + wersja promptu + treść żądania).
+  Zapisywane są tylko odpowiedzi poprawnie sparsowane; zapis atomowy. Ponowny przebieg (po błędzie uploadu, budżecie, limicie czasu) nie płaci za to,
+  co już ma. W Actions katalog trzeba zachować między przebiegami (`actions/cache` albo artefakt — patrz „Zmiany w book.yml”).
+- **Rozdziały gotowe**: przy `started` pipeline prosi API o listę rozdziałów `ready` (`include_ready_chapters`), pomija je i zachowuje w manifeście
+  (API odrzuca manifest, który je cofa — 409 `chapter_regression`). Bez API: wznowienie z `manifest.json` i `chapters/` w katalogu wyjściowym.
+- `--from-chapter N` — tylko rozdziały N..koniec; `--reimport` — regeneruj także rozdziały już gotowe (stare wersje zostają w manifeście, dopóki nowa
+  nie zostanie wysłana i zatwierdzona). Kody wyjścia: 0 ok, 1 błąd (także budżet), 3 przerwano do wznowienia.
+
+## Liczby kanoniczne w przebiegu (A6)
+
+Dla książek z `canonical.json` (teraz #45) `run` sprawdza rozdziały, akapity i zdania PRZED wydatkiem i uploadem (segmentuje całą książkę, ok. minuty CPU)
+i przerywa przy rozbieżności (`CanonicalMismatch`); gotowy rozdział z API o innej liczbie zdań też przerywa. `--ignore-canonical` tylko dla świadomej nowej
+edycji (z `new_edition` w API). Dla książek bez liczb kanonicznych: ostrzeżenie w raporcie.
 
 ## Kontrakt z API Workera (`services/api`)
 
-1. `POST /v1/books/gutenberg%3A45/status` `{"state":"started","chapters_total":38,"title":…,"author":…,"text_hash":…,"schema_version":"2.0"}`
-2. `PUT /v1/books/gutenberg%3A45/manifest` — początkowy manifest (wszystkie rozdziały `pending`).
+1. `POST /v1/books/gutenberg%3A45/status` `{"state":"started","chapters_total":38,"title":…,"author":…,"text_hash":…,"schema_version":"2.0","include_ready_chapters":true}`
+   → odpowiedź `{book, ready_chapters:[{n, sha256, size, sentence_count}]}`. Inny `text_hash` przy książce z gotowymi rozdziałami = 409 `text_hash_changed`.
+2. `PUT /v1/books/gutenberg%3A45/manifest` — początkowy manifest (rozdziały gotowe zachowane, reszta `pending`).
 3. Po każdym rozdziale: `PUT …/chapters/N` (tylko ten rozdział; nagłówki `X-Content-Sha256`, `X-Text-Hash`, `X-Schema-Version`),
    potem `PUT …/manifest` z rozdziałem `ready` (sha256 + rozmiar). Gdy wszystkie rozdziały są `ready` → `import_done`.
 4. Błąd: `POST …/status` `{"state":"error","message":…}`; krok „Zgłoś błąd do API” w workflow robi to samo, gdy pipeline padł przed zgłoszeniem.
@@ -129,15 +165,28 @@ Walidacja jest per rozdział (schemat + spójność + kontrola krzyżowa z manif
 
 Po stronie Workera dispatch wymaga `GITHUB_DISPATCH_TOKEN` i `GITHUB_REPO` (patrz `services/api`).
 
+## Zmiany potrzebne w `.github/workflows/book.yml` (poza zakresem agenta PIPELINE — do wdrożenia przez koordynatora)
+
+1. `env`: przekazać `EG_CHAPTERS_PER_WAVE`, `EG_RUN_DEADLINE_SECONDS`, `EG_FIT_MODEL` z `vars.*` (test `test_workflow` ma je na liście „jeszcze nie w workflow”);
+   ustawić `EG_TOKEN_BUDGET` (bez niego prawdziwy przebieg odmawia startu).
+2. Cache odpowiedzi modelu między przebiegami: `actions/cache` na `out/book/llm-cache`, klucz `llm-cache-<book>-${{ github.run_id }}`,
+   `restore-keys: llm-cache-<book>-`, zapis także po błędzie (`if: always()`); wpisy są adresowane treścią, więc przestarzałe są nieszkodliwe.
+   Katalog nie jest ukryty, więc trafia też do artefaktu (`upload-artifact` pomija katalogi zaczynające się od kropki).
+3. Cache `~/.cache/huggingface` (model gry 4) obok cache `~/.cache/stanza`; `pip install -r requirements.txt` instaluje już `nltk` i `transformers`.
+4. `timeout-minutes` zostaje 240; `EG_RUN_DEADLINE_SECONDS` (domyślnie 13200) musi być od niego mniejszy z zapasem na upload i podsumowanie.
+5. Kod wyjścia 3 = „do wznowienia”: krok pipeline'u powinien go traktować jako sukces warunkowy i (opcjonalnie) uruchomić workflow ponownie;
+   krok „Zgłoś błąd do API” nie powinien nadpisywać statusu (plik `.error_reported` już jest zapisywany).
+6. Grupa współbieżności po znormalizowanym numerze książki (`45`, nie `gutenberg:45`) i przekazanie `job_id` — patrz recenzja B4.
+
 ## Do decyzji Marcina (świadomie nierozstrzygnięte)
 
 1. **Domyślny model Claude** (`EG_LLM_MODEL`) — w kodzie jest tylko placeholder; bez ustawienia prawdziwy przebieg się nie uruchomi.
    Dokumentacja Anthropic opisuje rodzinę modeli i ceny; wybór (jakość tłumaczeń i glos kontekstowych vs. koszt) wymaga próby na kilku rozdziałach.
-2. **Budżet tokenów** (`EG_TOKEN_BUDGET`) i tryb `sync` vs `batch` (batch tańszy wg dokumentacji, ale asynchroniczny — pierwszy rozdział
+2. **Wartość budżetu tokenów** (`EG_TOKEN_BUDGET`, wymagana) i tryb `sync` vs `batch` (batch tańszy wg dokumentacji, ale asynchroniczny — pierwszy rozdział
    pojawia się po zakończeniu pierwszej partii, nie po sekundach).
-3. **Walidatory gier 3 (Definicja) i 4 (Podstawienie)** — jest tylko interfejs (`validators.py`: `GameValidator`, `ValidationResult`, rejestr
-   `REGISTRY`) i atrapy `definition-leak@0` / `substitution-check@0`, które NIE zatwierdzają żadnego zadania (`validated=false`).
-   Gry 1 i 2 mają tylko walidację strukturalną (`gap-structure@1`, `scramble-structure@1`). Dopóki walidatory 3 i 4 nie powstaną, aplikacja nie ma z czego losować zadań Definicji i Podstawienia.
+3. **Walidatory gier 3 i 4** są (`definition-leak@1`, `substitution-check@1`, patrz docstring `validators.py`); progi gry 4 są „DO KALIBRACJI”
+   na kilkudziesięciu ocenionych ręcznie przykładach po pierwszym prawdziwym przebiegu. Gra 4 używa modelu językowego (distilgpt2, `transformers`,
+   wagi ok. 337 MB z Hugging Face): w Actions trzeba cache'ować `~/.cache/huggingface`; bez modelu podstawienia pokrewne są odrzucane.
 4. Jakość i prompty `enrich-v1` (`prompts.py`) — napisane pod format, nie dostrojone na prawdziwym modelu (brak klucza). Każda zmiana promptu = nowy `PROMPT_VERSION`.
 
 ## Znane ograniczenia

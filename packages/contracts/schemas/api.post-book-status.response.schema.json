@@ -20,6 +20,7 @@
         "chapters_total",
         "text_hash",
         "schema_version",
+        "epoch",
         "manifest",
         "created_at",
         "updated_at"
@@ -44,6 +45,11 @@
           "anyOf": [{ "pattern": "^[0-9a-f]{64}$", "type": "string" }, { "type": "null" }]
         },
         "schema_version": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+        "epoch": {
+          "minimum": 1,
+          "description": "Epoka tekstu książki: `sentence_id` są stabilne w obrębie epoki; rośnie tylko przy jawnej nowej edycji (`new_edition`), kiedy rozdziały są kasowane. Klient po zmianie epoki traktuje książkę jak nową (zapisane `sentence_id` nie wskazują już tych zdań).",
+          "type": "integer"
+        },
         "manifest": {
           "anyOf": [
             {
@@ -73,6 +79,21 @@
           "pattern": "^[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]{1,9})?(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$",
           "description": "Czas ISO 8601 z jawną strefą (Z albo ±hh:mm).",
           "type": "string"
+        }
+      }
+    },
+    "ready_chapters": {
+      "description": "Rozdziały z wersją zatwierdzoną przez manifest (tylko przy `include_ready_chapters`).",
+      "type": "array",
+      "items": {
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["n", "sha256", "size", "sentence_count"],
+        "properties": {
+          "n": { "minimum": 1, "type": "integer" },
+          "sha256": { "pattern": "^[0-9a-f]{64}$", "type": "string" },
+          "size": { "minimum": 0, "description": "Bajty.", "type": "integer" },
+          "sentence_count": { "anyOf": [{ "minimum": 0, "type": "integer" }, { "type": "null" }] }
         }
       }
     }

@@ -18,7 +18,11 @@
       "anyOf": [{ "minLength": 1, "maxLength": 300, "type": "string" }, { "type": "null" }]
     },
     "reimport": {
-      "description": "Wymuś nowy import mimo książki gotowej / w toku / w kolejce.",
+      "description": "Wymuś nowy import mimo książki gotowej / w toku / w kolejce. Jawna zgoda, by manifest oznaczył gotowe rozdziały jako niegotowe (inaczej 409 `chapter_regression`).",
+      "type": "boolean"
+    },
+    "new_edition": {
+      "description": "Jawna nowa edycja tekstu (implikuje `reimport`): zezwala na zmianę `text_hash` (inaczej 409 `text_hash_changed`); epoka rośnie, rozdziały są kasowane.",
       "type": "boolean"
     }
   }

@@ -16,6 +16,7 @@ Uwierzytelnienie: `Authorization: Bearer <PIPELINE_TOKEN>`; gdy Worker stoi za C
 from __future__ import annotations
 
 import json
+import os
 import time
 import urllib.error
 import urllib.parse
@@ -27,6 +28,16 @@ from .config import UploadConfig
 
 class UploadError(RuntimeError):
     pass
+
+
+def uuid7() -> str:
+    """UUID v7 (RFC 9562): 48 bitów czasu w ms + losowe; API wymaga go jako `event_id` (idempotentne ponawianie zgłoszeń)."""
+    ms = int(time.time() * 1000) & ((1 << 48) - 1)
+    rnd = int.from_bytes(os.urandom(10), "big")
+    rand_a, rand_b = (rnd >> 62) & 0xFFF, rnd & ((1 << 62) - 1)
+    n = (ms << 80) | (0x7 << 76) | (rand_a << 64) | (0b10 << 62) | rand_b
+    h = f"{n:032x}"
+    return f"{h[:8]}-{h[8:12]}-{h[12:16]}-{h[16:20]}-{h[20:]}"
 
 
 class ApiClient:

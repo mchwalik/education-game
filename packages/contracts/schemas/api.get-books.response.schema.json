@@ -22,6 +22,7 @@
           "chapters_total",
           "text_hash",
           "schema_version",
+          "epoch",
           "manifest",
           "created_at",
           "updated_at"
@@ -46,6 +47,11 @@
             "anyOf": [{ "pattern": "^[0-9a-f]{64}$", "type": "string" }, { "type": "null" }]
           },
           "schema_version": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+          "epoch": {
+            "minimum": 1,
+            "description": "Epoka tekstu książki: `sentence_id` są stabilne w obrębie epoki; rośnie tylko przy jawnej nowej edycji (`new_edition`), kiedy rozdziały są kasowane. Klient po zmianie epoki traktuje książkę jak nową (zapisane `sentence_id` nie wskazują już tych zdań).",
+            "type": "integer"
+          },
           "manifest": {
             "anyOf": [
               {

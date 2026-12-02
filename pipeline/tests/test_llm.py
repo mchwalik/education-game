@@ -5,7 +5,8 @@ import pytest
 
 from eg_pipeline.config import MODEL_PLACEHOLDER, LLMConfig
 from eg_pipeline.llm import (
-    AnthropicBatchClient, AnthropicSyncClient, BudgetExceeded, LLMError, LLMRequest, MockLLM, make_client, parse_json_text,
+    AnthropicBatchClient, AnthropicSyncClient, BatchTimeout, BudgetExceeded, DeadlineReached, LLMError, LLMRequest, MockLLM,
+    estimate_request_tokens, make_client, parse_json_text, require_budget,
 )
 
 
@@ -27,6 +28,7 @@ class FakeMessages:
 
 
 def cfg(**kw):
+    kw.setdefault("token_budget", 10_000_000)
     return LLMConfig(model="test-model", **kw)
 
 
@@ -66,15 +68,20 @@ def test_budget_exceeded_stops_before_next_call():
 
 class FakeBatches:
     def __init__(self, statuses, results):
-        self.statuses, self._results, self.created = statuses, results, None
+        self.statuses, self._results, self.created, self.cancelled, self.creates = statuses, results, None, [], 0
 
     def create(self, requests):
         self.created = requests
+        self.creates += 1
         return NS(id="msgbatch_1", processing_status="in_progress")
 
     def retrieve(self, bid):
         assert bid == "msgbatch_1"
-        return NS(id=bid, processing_status=self.statuses.pop(0))
+        return NS(id=bid, processing_status=self.statuses.pop(0) if self.statuses else "ended")
+
+    def cancel(self, bid):
+        self.cancelled.append(bid)
+        return NS(id=bid, processing_status="canceling")
 
     def results(self, bid):
         return iter(self._results)
@@ -106,11 +113,91 @@ def test_batch_rejects_bad_custom_id():
         c.complete([LLMRequest("bad id!", "s", "u", 1)])
 
 
-def test_batch_timeout():
-    fb = FakeBatches(["in_progress"] * 50, [])
+def test_batch_timeout_cancels_batch_and_hands_back_finished_results():
+    fb = FakeBatches(["in_progress", "ended"], [entry("a", '{"k":1}', i=7, o=3), entry("b", typ="canceled")])
     c = AnthropicBatchClient(cfg(batch_timeout_seconds=-1), client=NS(messages=NS(batches=fb)), sleep=lambda s: None)
-    with pytest.raises(LLMError, match="nie zakończyła"):
+    with pytest.raises(BatchTimeout, match="nie zakończyła") as ei:
+        c.complete([LLMRequest("a", "s", "u", 1), LLMRequest("b", "s", "u", 1)])
+    assert fb.cancelled == ["msgbatch_1"]  # partia anulowana, nie liczy się dalej
+    assert set(ei.value.partial) == {"a"} and ei.value.partial["a"].text == '{"k":1}'
+    assert c.usage.input_tokens == 7  # zużycie tego, co zdążyło się policzyć, jest rozliczone
+
+
+def test_batch_run_deadline_cancels_too():
+    fb = FakeBatches(["in_progress", "ended"], [])
+    c = AnthropicBatchClient(cfg(), client=NS(messages=NS(batches=fb)), sleep=lambda s: None)
+    c.deadline = 0.0  # już minął
+    with pytest.raises(DeadlineReached):
         c.complete([LLMRequest("a", "s", "u", 1)])
+    assert fb.creates == 0  # po terminie nie wysyłamy nowej partii
+
+
+def test_batch_reattaches_to_inflight_batch_instead_of_creating_second(tmp_path):
+    reqs = [LLMRequest("a", "S", "U", 5)]
+    fb = FakeBatches(["in_progress"], [])
+    c1 = AnthropicBatchClient(cfg(batch_timeout_seconds=-1), client=NS(messages=NS(batches=fb)), sleep=lambda s: None, state_dir=tmp_path)
+    fb.cancel = lambda bid: (_ for _ in ()).throw(RuntimeError("anulowanie nie wyszło"))  # job zabity przed anulowaniem
+    with pytest.raises(BatchTimeout):
+        c1.complete(reqs)
+    assert fb.creates == 1 and list(tmp_path.glob("batch-*.json"))
+    fb2 = FakeBatches(["ended"], [entry("a", "{}")])
+    fb2.creates = 0
+    c2 = AnthropicBatchClient(cfg(), client=NS(messages=NS(batches=fb2)), sleep=lambda s: None, state_dir=tmp_path)
+    out = c2.complete(reqs)
+    assert out[0].text == "{}" and fb2.creates == 0 and not list(tmp_path.glob("batch-*.json"))
+
+
+def test_budget_is_required_for_real_clients():
+    no_budget = LLMConfig(model="m", token_budget=None)
+    with pytest.raises(LLMError, match="EG_TOKEN_BUDGET"):
+        require_budget(no_budget)
+    with pytest.raises(LLMError, match="EG_TOKEN_BUDGET"):
+        AnthropicSyncClient(no_budget, client=object())
+    with pytest.raises(LLMError, match="EG_TOKEN_BUDGET"):
+        AnthropicBatchClient(no_budget, client=object())
+    with pytest.raises(LLMError, match="EG_TOKEN_BUDGET"):
+        make_client(no_budget, mock=False)
+    assert isinstance(make_client(no_budget, mock=True), MockLLM)  # mock nie wydaje tokenów
+
+
+def test_budget_default_is_not_set_from_environment(monkeypatch):
+    monkeypatch.delenv("EG_TOKEN_BUDGET", raising=False)
+    assert LLMConfig(model="m").token_budget is None
+    monkeypatch.setenv("EG_TOKEN_BUDGET", "123")
+    assert LLMConfig(model="m").token_budget == 123
+
+
+def test_estimate_is_upper_bound_input_bytes_plus_max_tokens():
+    rq = LLMRequest("a", "sys", "żółć", 50)  # "żółć" = 4 znaki, 8 bajtów UTF-8
+    assert estimate_request_tokens(rq) == 3 + 8 + 50
+
+
+def test_sync_budget_checked_before_each_call_with_estimate():
+    # zużycie 0 + szacunek (2 bajty + 100) = 102 > 100: nie wolno wysłać nawet pierwszego żądania
+    fake = NS(messages=FakeMessages([msg("{}")]))
+    c = AnthropicSyncClient(cfg(token_budget=100), client=fake)
+    with pytest.raises(BudgetExceeded) as ei:
+        c.complete([LLMRequest("a", "s", "u", 100)])
+    assert fake.messages.calls == []
+    e = ei.value
+    assert (e.used, e.estimate, e.budget, e.custom_id) == (0, 102, 100, "a") and "EG_TOKEN_BUDGET" in e.report()["hint"]
+
+
+def test_sync_budget_stop_keeps_finished_responses_for_the_cache():
+    fake = NS(messages=FakeMessages([msg('{"a":1}', 40, 20), msg("{}")]))
+    c = AnthropicSyncClient(cfg(token_budget=65), client=fake)
+    with pytest.raises(BudgetExceeded) as ei:
+        c.complete([LLMRequest("a", "s", "u", 5), LLMRequest("b", "s", "u", 5)])
+    # „a” (szacunek 7) mieści się; po nim zużyto 60, szacunek „b” 7 -> 67 > 65: stop, a odpowiedź „a” wraca do zapisu
+    assert list(ei.value.partial) == ["a"] and len(fake.messages.calls) == 1
+
+
+def test_batch_budget_checked_on_whole_batch_estimate_before_sending():
+    fb = FakeBatches([], [])
+    c = AnthropicBatchClient(cfg(token_budget=200), client=NS(messages=NS(batches=fb)), sleep=lambda s: None)
+    with pytest.raises(BudgetExceeded) as ei:
+        c.complete([LLMRequest("a", "s", "u", 100), LLMRequest("b", "s", "u", 100)])  # 2 * 102 = 204 > 200
+    assert fb.creates == 0 and ei.value.requests == 2
 
 
 def test_cost_report_unknown_without_prices_and_with_prices():

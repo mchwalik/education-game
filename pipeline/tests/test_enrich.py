@@ -46,7 +46,7 @@ def test_phrase_from_seventh_sentence_and_token_ph(sents):
     st, _ = run(sents)
     assert len(st.phrases) == 1
     p = st.phrases[0]
-    assert p["key"].startswith("en:") and p["key"].endswith(":phrase")
+    assert p["key"] == p["label"] and not p["key"].startswith("en:")
     assert p["occurrences"][0]["sentence_id"] == "g45:c01:s0007"
     assert [t.ph for t in sents[6].tokens[:4]] == [0, 0, 0, None]
 
@@ -63,10 +63,11 @@ def test_games_items_and_validator_state(sents):
     g = st.games
     assert len(g["gap"]) == len(g["definition"]) == len(g["substitution"]) == len(g["scramble"]) == 3
     assert all(it["validated"] for it in g["gap"]) and {it["validator"] for it in g["gap"]} == {"gap-structure@1"}
-    # gry 3 i 4: tylko interfejs — atrapa walidatora nie zatwierdza niczego
-    assert not any(it["validated"] for it in g["definition"] + g["substitution"])
-    assert {it["validator"] for it in g["definition"]} == {"definition-leak@0"}
-    assert {it["validator"] for it in g["substitution"]} == {"substitution-check@0"}
+    # gry 3 i 4: prawdziwe walidatory @1; atrapa modelu daje podstawienie `lemat-sub` (nieistniejące słowo) — walidator je odrzuca
+    assert {it["validator"] for it in g["definition"]} == {"definition-leak@1"}
+    assert {it["validator"] for it in g["substitution"]} == {"substitution-check@1"}
+    assert not any(it["validated"] for it in g["substitution"])
+    assert all(isinstance(it["validated"], bool) for it in g["definition"])
     gap = g["gap"][0]
     assert gap["opts"][0]["w"] == gap["answer"] and len(gap["opts"]) == 4 and len({o["w"] for o in gap["opts"]}) == 4
     assert all(len(d["dist"]) == 3 for d in g["definition"])
@@ -158,7 +159,7 @@ def test_same_phrase_in_two_sentences_merges_occurrences(sents):
             return out
 
     st, _ = run(sents, SamePhrase())
-    assert len(st.phrases) == 1 and st.phrases[0]["key"] == "en:same phrase:phrase" and len(st.phrases[0]["occurrences"]) == 7
+    assert len(st.phrases) == 1 and st.phrases[0]["key"] == "same phrase" and len(st.phrases[0]["occurrences"]) == 7
 
 
 def test_bad_phrase_label_is_dropped_with_warning(sents):

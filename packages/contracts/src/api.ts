@@ -156,6 +156,12 @@ export const Book = obj(
     chapters_total: nullable(int({ minimum: 0 })),
     text_hash: nullable(Sha256Hex),
     schema_version: nullable(Type.String()),
+    epoch: int({
+      minimum: 1,
+      description:
+        'Epoka tekstu książki: `sentence_id` są stabilne w obrębie epoki; rośnie tylko przy jawnej nowej edycji (`new_edition`), ' +
+        'kiedy rozdziały są kasowane. Klient po zmianie epoki traktuje książkę jak nową (zapisane `sentence_id` nie wskazują już tych zdań).',
+    }),
     manifest: nullable(
       obj(
         {
@@ -196,7 +202,16 @@ export const PostBooksRequest = obj(
     title: OptText(300),
     author: OptText(300),
     reimport: opt(
-      Type.Boolean({ description: 'Wymuś nowy import mimo książki gotowej / w toku / w kolejce.' }),
+      Type.Boolean({
+        description:
+          'Wymuś nowy import mimo książki gotowej / w toku / w kolejce. Jawna zgoda, by manifest oznaczył gotowe rozdziały jako niegotowe (inaczej 409 `chapter_regression`).',
+      }),
+    ),
+    new_edition: opt(
+      Type.Boolean({
+        description:
+          'Jawna nowa edycja tekstu (implikuje `reimport`): zezwala na zmianę `text_hash` (inaczej 409 `text_hash_changed`); epoka rośnie, rozdziały są kasowane.',
+      }),
     ),
   },
   { title: 'PostBooksRequest' },
@@ -239,6 +254,12 @@ export const PostBookStatusRequest = obj(
     text_hash: opt(nullable(Sha256Hex)),
     schema_version: OptText(32),
     event_id: opt(EventId),
+    include_ready_chapters: opt(
+      Type.Boolean({
+        description:
+          'Tylko `started`: odpowiedź zawiera `ready_chapters` (gotowe rozdziały do pominięcia i zachowania w manifeście).',
+      }),
+    ),
   },
   {
     title: 'PostBookStatusRequest',
@@ -248,7 +269,26 @@ export const PostBookStatusRequest = obj(
       'Gotowość rozdziału NIE jest zgłaszana tu — wynika z manifestu (`PUT …/manifest`).',
   },
 );
-export const PostBookStatusResponse = obj({ book: Book }, { title: 'PostBookStatusResponse' });
+export const PostBookStatusResponse = obj(
+  {
+    book: Book,
+    ready_chapters: opt(
+      Type.Array(
+        obj({
+          n: int({ minimum: 1 }),
+          sha256: Sha256Hex,
+          size: int({ minimum: 0, description: 'Bajty.' }),
+          sentence_count: nullable(int({ minimum: 0 })),
+        }),
+        {
+          description:
+            'Rozdziały z wersją zatwierdzoną przez manifest (tylko przy `include_ready_chapters`).',
+        },
+      ),
+    ),
+  },
+  { title: 'PostBookStatusResponse' },
+);
 
 // ---- PUT /v1/books/:id/manifest, PUT /v1/books/:id/chapters/:n  (pipeline) ------------------------
 export const PutManifestResponse = obj(

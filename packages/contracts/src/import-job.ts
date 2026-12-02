@@ -14,6 +14,7 @@ import {
   int,
   nullable,
   obj,
+  opt,
   strEnum,
   BookId,
   IsoTimestamp,
@@ -74,6 +75,17 @@ export const BookChapterStatus = obj(
     sha256: nullable(Sha256Hex),
     size: nullable(int({ minimum: 0, description: 'Bajty.' })),
     uploaded_at: nullable(IsoTimestamp),
+    sentence_count: opt(
+      nullable(
+        int({ minimum: 0, description: 'Liczba zdań zatwierdzonej wersji (tylko `ready`).' }),
+      ),
+    ),
+    update_pending: opt(
+      Type.Boolean({
+        description:
+          'Tylko `ready`: wgrano nowszego kandydata, którego manifest jeszcze nie zatwierdził (klient dostaje wersję zatwierdzoną).',
+      }),
+    ),
   },
   { title: 'BookChapterStatus' },
 );

@@ -13,7 +13,8 @@ from dataclasses import dataclass, field
 from .annotate import ASentence, AToken
 from .config import LLMConfig
 from .labels import LEMMA_POS
-from .llm import LLMClient, LLMRequest, LLMResponse, parse_json_text
+from .cache import ResponseCache
+from .llm import LLMClient, LLMRequest, LLMResponse, StopWithPartial, parse_json_text
 from .prompts import SYSTEM_GAMES, SYSTEM_SENTENCES
 from .validators import REGISTRY, ValidationContext
 from .validators import apply as apply_validator
@@ -58,23 +59,53 @@ def _core(t: str) -> str:
 
 
 # --- wspólny przebieg: żądania -> JSON -> parsowanie, z jednym powtórzeniem błędnych ---------------
-def run_json(llm: LLMClient, requests: list[LLMRequest], parse, attempts: int = 2) -> dict:
+_PARSE_ERRORS = (ValueError, KeyError, TypeError, IndexError)  # JSONDecodeError dziedziczy po ValueError
+
+
+def run_json(llm: LLMClient, requests: list[LLMRequest], parse, attempts: int = 2, cache: ResponseCache | None = None) -> dict:
+    """Żądania -> odpowiedzi -> `parse`. Z `cache` (wznawianie): gotowe, już sparsowane odpowiedzi są brane z dysku bez płacenia,
+    a każda NOWA odpowiedź trafia do cache dopiero PO udanym sparsowaniu (zła odpowiedź nigdy nie jest zapamiętana).
+    Przy zatrzymaniu (budżet / limit czasu / anulowana partia) poprawne odpowiedzi z przerwanego wywołania też są zapisywane."""
     results: dict = {}
-    pending = list(requests)
     errors: dict[str, str] = {}
+    pending: list[LLMRequest] = []
+    for rq in requests:
+        hit = cache.get(rq) if cache else None
+        if hit:
+            try:
+                results[rq.custom_id] = parse(rq, parse_json_text(hit["text"]))
+                cache.hits += 1
+                if hit.get("model_version") and not getattr(llm, "model_version", ""):
+                    llm.model_version = hit["model_version"]
+                continue
+            except _PARSE_ERRORS:
+                pass  # uszkodzony wpis: traktuj jak brak
+        pending.append(rq)
+
+    def accept(rq: LLMRequest, r: LLMResponse) -> bool:
+        try:
+            if r.error or r.text is None:
+                raise ValueError(r.error or "pusta odpowiedź")
+            results[rq.custom_id] = parse(rq, parse_json_text(r.text))
+        except _PARSE_ERRORS as e:
+            errors[rq.custom_id] = f"{type(e).__name__}: {e}"
+            return False
+        if cache:
+            cache.put(rq, r, getattr(llm, "model_version", ""))
+        return True
+
     for _ in range(attempts):
         if not pending:
             break
-        resps: list[LLMResponse] = llm.complete(pending)
-        nxt = []
-        for rq, r in zip(pending, resps):
-            try:
-                if r.error or r.text is None:
-                    raise ValueError(r.error or "pusta odpowiedź")
-                results[rq.custom_id] = parse(rq, parse_json_text(r.text))
-            except (ValueError, KeyError, TypeError, IndexError) as e:  # JSONDecodeError dziedziczy po ValueError
-                errors[rq.custom_id] = f"{type(e).__name__}: {e}"
-                nxt.append(rq)
+        try:
+            resps: list[LLMResponse] = llm.complete(pending)
+        except StopWithPartial as stop:
+            for rq in pending:
+                r = stop.partial.get(rq.custom_id)
+                if r is not None:
+                    accept(rq, r)
+            raise
+        nxt = [rq for rq, r in zip(pending, resps) if not accept(rq, r)]
         pending = nxt
     if pending:
         raise EnrichError("model nie zwrócił poprawnej odpowiedzi dla: " + "; ".join(f"{rq.custom_id} ({errors[rq.custom_id]})" for rq in pending))
@@ -142,7 +173,7 @@ def _apply_sentence(s: ASentence, e: dict, state: BookState) -> None:
             state.warnings.append(f"{s.sentence_id}: odrzucona fraza {label!r}")
             continue
         a, b = int(p["a"]), int(p["b"])
-        key = f"en:{label}:phrase"
+        key = label  # D1: klucz frazy = sam tekst (lemma_key = `en:phrase:<klucz>` powstaje po stronie aplikacji)
         idx = state.phrase_index.get(key)
         surface = " ".join(_plain(t.t) for t in s.tokens[a : b + 1])
         occ = {"sentence_id": s.sentence_id, "a": a, "b": b, "label": surface}
@@ -162,7 +193,7 @@ def _apply_sentence(s: ASentence, e: dict, state: BookState) -> None:
                 t.ph = idx
 
 
-def enrich_sentences(sents: list[ASentence], chapter: int, llm: LLMClient, cfg: LLMConfig, state: BookState) -> None:
+def build_sentence_requests(sents: list[ASentence], chapter: int, cfg: LLMConfig) -> tuple[list[LLMRequest], dict]:
     n = max(1, cfg.sentences_per_request)
     chunks = [sents[i : i + n] for i in range(0, len(sents), n)]
     requests, parsers = [], {}
@@ -172,11 +203,21 @@ def enrich_sentences(sents: list[ASentence], chapter: int, llm: LLMClient, cfg: 
         rq = LLMRequest(cid, SYSTEM_SENTENCES, json.dumps(payload, ensure_ascii=False), cfg.max_tokens, "enrich_sentences")
         requests.append(rq)
         parsers[cid] = _parse_sentences(chunk)
-    results = run_json(llm, requests, lambda rq, data: parsers[rq.custom_id](rq, data))
+    return requests, parsers
+
+
+def apply_sentence_results(sents: list[ASentence], requests: list[LLMRequest], results: dict, state: BookState) -> None:
     by_id = {s.sentence_id: s for s in sents}
     for rq in requests:  # kolejność deterministyczna (frazy dostają indeksy w kolejności tekstu)
         for sid, e in sorted(results[rq.custom_id].items()):
             _apply_sentence(by_id[sid], e, state)
+
+
+def enrich_sentences(sents: list[ASentence], chapter: int, llm: LLMClient, cfg: LLMConfig, state: BookState,
+                     cache: ResponseCache | None = None) -> None:
+    requests, parsers = build_sentence_requests(sents, chapter, cfg)
+    results = run_json(llm, requests, lambda rq, data: parsers[rq.custom_id](rq, data), cache=cache)
+    apply_sentence_results(sents, requests, results, state)
 
 
 # --- gry -----------------------------------------------------------------------------------------
@@ -198,10 +239,11 @@ def _pre_post(s: ASentence, i: int) -> tuple[str, str]:
     return _plain(pre + sepi + lead), _plain(trail + post)
 
 
-def enrich_games(sents: list[ASentence], chapter: int, llm: LLMClient, cfg: LLMConfig, state: BookState, all_sentences: dict) -> None:
+def build_games_request(sents: list[ASentence], chapter: int, cfg: LLMConfig):
+    """(żądanie, parser, kandydaci) albo None, gdy rozdział nie ma kandydatów do gier. Żądanie NIE zależy od wyników zdań."""
     cands = pick_candidates(sents, cfg.games_per_chapter)
     if not cands:
-        return
+        return None
     pool = sorted({t.lem for s in sents for t in s.tokens if is_content(t)})[:60]
     payload = {
         "task": "games",
@@ -216,7 +258,6 @@ def enrich_games(sents: list[ASentence], chapter: int, llm: LLMClient, cfg: LLMC
             for s in cands
         ],
     }
-    by_id = {s.sentence_id: s for s in cands}
 
     def parse(rq, data):
         for key in ("definition", "substitution", "gap"):
@@ -225,8 +266,24 @@ def enrich_games(sents: list[ASentence], chapter: int, llm: LLMClient, cfg: LLMC
         return data
 
     rq = LLMRequest(f"g-c{chapter:02d}", SYSTEM_GAMES, json.dumps(payload, ensure_ascii=False), cfg.max_tokens, "enrich_games")
-    data = run_json(llm, [rq], parse)[rq.custom_id]
-    ctx = ValidationContext(all_sentences)
+    return rq, parse, cands
+
+
+def enrich_games(sents: list[ASentence], chapter: int, llm: LLMClient, cfg: LLMConfig, state: BookState, all_sentences: dict,
+                 cache: ResponseCache | None = None, nlp=None) -> None:
+    built = build_games_request(sents, chapter, cfg)
+    if built is None:
+        return
+    rq, parse, cands = built
+    data = run_json(llm, [rq], parse, cache=cache)[rq.custom_id]
+    apply_games(data, cands, chapter, state, all_sentences, nlp)
+
+
+def apply_games(data: dict, cands: list[ASentence], chapter: int, state: BookState, all_sentences: dict, nlp=None) -> None:
+    by_id = {s.sentence_id: s for s in cands}
+    # nlp = ten sam model spaCy co w adnotacji (bez drugiego ładowania); `pos_index` (lemat -> części mowy) walidator liczy
+    # leniwie z `all_sentences`, czyli z puli ZDAŃ ROZDZIAŁU (źródło dystraktorów), i zapamiętuje w kontekście na czas rozdziału
+    ctx = ValidationContext(all_sentences, nlp=nlp)
 
     def tok_of(item):
         s = by_id.get(item.get("sentence_id"))
@@ -293,6 +350,40 @@ def enrich_games(sents: list[ASentence], chapter: int, llm: LLMClient, cfg: LLMC
         state.games["scramble"].append(apply_validator("scramble", {"sentence_id": s.sentence_id}, ctx))
 
 
-def enrich_chapter(sents: list[ASentence], chapter: int, llm: LLMClient, cfg: LLMConfig, state: BookState, all_sentences: dict) -> None:
-    enrich_sentences(sents, chapter, llm, cfg, state)
-    enrich_games(sents, chapter, llm, cfg, state, all_sentences)
+def enrich_chapter(sents: list[ASentence], chapter: int, llm: LLMClient, cfg: LLMConfig, state: BookState, all_sentences: dict,
+                   cache: ResponseCache | None = None, nlp=None) -> None:
+    enrich_sentences(sents, chapter, llm, cfg, state, cache)
+    enrich_games(sents, chapter, llm, cfg, state, all_sentences, cache, nlp)
+
+
+@dataclass
+class ChapterJob:
+    chapter: int
+    sents: list[ASentence]
+    state: BookState
+    by_id: dict
+
+
+def enrich_wave(jobs: list[ChapterJob], llm: LLMClient, cfg: LLMConfig, cache: ResponseCache | None = None, nlp=None) -> None:
+    """Fala = kilka rozdziałów naraz: żądania zdań I gier wszystkich rozdziałów idą w JEDNYM wywołaniu (w trybie batch: jedna
+    partia zamiast ≥2 kolejnych na rozdział). Żądanie gier nie zależy od odpowiedzi zdań, więc można je wysłać razem.
+    Wyniki są stosowane per rozdział: najpierw zdania (gl/ctx), potem gry — jak w `enrich_chapter`."""
+    requests: list[LLMRequest] = []
+    parsers: dict = {}
+    plans = []
+    for job in jobs:
+        sreqs, sparsers = build_sentence_requests(job.sents, job.chapter, cfg)
+        built = build_games_request(job.sents, job.chapter, cfg)
+        requests += sreqs
+        parsers.update(sparsers)
+        if built:
+            grq, gparse, cands = built
+            requests.append(grq)
+            parsers[grq.custom_id] = gparse
+        plans.append((job, sreqs, built))
+    results = run_json(llm, requests, lambda rq, data: parsers[rq.custom_id](rq, data), cache=cache)
+    for job, sreqs, built in plans:
+        apply_sentence_results(job.sents, sreqs, results, job.state)
+        if built:
+            grq, _p, cands = built
+            apply_games(results[grq.custom_id], cands, job.chapter, job.state, job.by_id, nlp)

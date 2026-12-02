@@ -34,8 +34,15 @@ class LLMConfig:
     sentences_per_request: int = field(default_factory=lambda: _int("EG_SENTENCES_PER_REQUEST", 12))
     batch_poll_seconds: int = field(default_factory=lambda: _int("EG_BATCH_POLL_SECONDS", 30))
     batch_timeout_seconds: int = field(default_factory=lambda: _int("EG_BATCH_TIMEOUT_SECONDS", 3600 * 2))
-    # Budżet: twardy limit tokenów wejścia+wyjścia na przebieg (None = brak limitu; do decyzji Marcina).
+    # Budżet: twardy limit tokenów wejścia+wyjścia na przebieg. WYMAGANY w prawdziwym przebiegu (brak = odmowa startu,
+    # patrz `llm.require_budget`); w trybie --mock nie jest potrzebny. Wartość wybiera Marcin — w kodzie nie ma domyślnej.
     token_budget: int | None = field(default_factory=lambda: _int("EG_TOKEN_BUDGET", 0) or None)
+    # Fala = tyle rozdziałów naraz w jednym wywołaniu modelu. Domyślnie: batch -> wszystkie wybrane rozdziały w jednej partii,
+    # sync -> 1 (rozdział po rozdziale, pierwszy gotowy od razu). Wymuszenie: EG_CHAPTERS_PER_WAVE.
+    chapters_per_wave: int | None = field(default_factory=lambda: _int("EG_CHAPTERS_PER_WAVE", 0) or None)
+    # Limit czasu przebiegu (s): po jego upływie pipeline kończy się „do wznowienia” zamiast dać się zabić przez timeout zadania.
+    # Musi być mniejszy niż `timeout-minutes` w book.yml (240 min = 14400 s; margines na upload i podsumowanie). 0 = bez limitu.
+    run_deadline_seconds: int = field(default_factory=lambda: _int("EG_RUN_DEADLINE_SECONDS", 13200))
     # Ceny za milion tokenów — wyłącznie z konfiguracji (nie wpisujemy ich z pamięci). Brak = koszt „nieustalony”.
     price_input_per_mtok: float | None = field(default_factory=lambda: _float_or_none("EG_PRICE_INPUT_PER_MTOK"))
     price_output_per_mtok: float | None = field(default_factory=lambda: _float_or_none("EG_PRICE_OUTPUT_PER_MTOK"))
