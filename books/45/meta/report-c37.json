@@ -1,0 +1,111 @@
+{
+  "pipeline_version": "0.1.0",
+  "book_id": "gutenberg:45",
+  "job_id": null,
+  "mock": false,
+  "chapters_requested": [
+    37
+  ],
+  "chapters_total": 38,
+  "chapters_processed": [
+    37
+  ],
+  "chapters_skipped_ready": [],
+  "chapters_ready": [
+    37
+  ],
+  "counts": {
+    "sentences": 148,
+    "paragraphs_processed": 43,
+    "phrases": 35,
+    "games": {
+      "gap": 7,
+      "scramble": 27,
+      "definition": 7,
+      "substitution": 7
+    }
+  },
+  "chapter_bytes": {
+    "count": 1,
+    "min": 425018,
+    "median": 425018,
+    "max": 425018,
+    "total": 425018,
+    "manifest": 4564,
+    "by_chapter": {
+      "37": 425018
+    }
+  },
+  "schema_validation": {
+    "status": "ok",
+    "errors": []
+  },
+  "timing": {
+    "totals_s": {
+      "fetch": 0.452,
+      "clean": 0.047,
+      "load_models": 4.294,
+      "segment": 13.972,
+      "package": 0.012,
+      "validate": 0.254,
+      "annotate": 0.271,
+      "enrich": 5.148
+    },
+    "calls": {
+      "fetch": 1,
+      "clean": 1,
+      "load_models": 1,
+      "segment": 2,
+      "package": 3,
+      "validate": 3,
+      "annotate": 1,
+      "enrich": 1
+    },
+    "per_chapter_s": {
+      "37": {
+        "segment": 0.0,
+        "annotate": 0.271,
+        "package": 0.012,
+        "validate": 0.208
+      }
+    },
+    "wall_total_s": 26.661
+  },
+  "llm": {
+    "requests": 0,
+    "failed": 0,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0,
+    "total_tokens": 0,
+    "by_stage": {},
+    "mode": "batch",
+    "estimated_cost": null,
+    "cost_note": "nieustalone — brak cen w zmiennych środowiskowych: EG_PRICE_INPUT_PER_MTOK, EG_PRICE_OUTPUT_PER_MTOK; raport pokazuje same tokeny"
+  },
+  "budget": {
+    "limit_tokens": 20000000,
+    "used_tokens": 0
+  },
+  "model": {
+    "name": "claude-sonnet-5-5",
+    "version": "claude-sonnet-5-5"
+  },
+  "prompt_version": "enrich-v2",
+  "warnings": [
+    "g45:c37:s0067: ctx 'mniż' słowa 'as' nie występuje dosłownie w tłumaczeniu",
+    "c37: brak gry definition dla g45:c37:s0109",
+    "c37: brak gry substitution dla g45:c37:s0109",
+    "c37: brak gry gap dla g45:c37:s0109",
+    "c37: luka g45:c37:s0003 odrzucona przez walidator",
+    "c37: luka g45:c37:s0057 odrzucona przez walidator",
+    "c37: luka g45:c37:s0128 odrzucona przez walidator"
+  ],
+  "cache": {
+    "hits": 15,
+    "writes": 0,
+    "truncated_hits": 1,
+    "dir": "out/book/llm-cache"
+  }
+}
