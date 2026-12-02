@@ -1,0 +1,59 @@
+"""Konfiguracja pipeline'u w jednym miejscu (zmienne środowiskowe).
+
+Żadnego sekretu nie ma w kodzie: ANTHROPIC_API_KEY czyta bezpośrednio pakiet `anthropic`,
+PIPELINE_TOKEN, API_BASE_URL oraz (opcjonalnie) CF_ACCESS_CLIENT_ID / CF_ACCESS_CLIENT_SECRET czyta etap `upload`.
+"""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+
+# Placeholder: wybór modelu zostaje do decyzji Marcina (patrz README). Prawdziwy przebieg
+# (bez --mock) odmawia startu, dopóki EG_LLM_MODEL nie zostanie ustawione na nazwę modelu.
+MODEL_PLACEHOLDER = "DO-USTALENIA-PRZEZ-MARCINA"
+MOCK_MODEL_NAME = "mock-llm"
+
+
+def _int(name: str, default: int) -> int:
+    raw = os.environ.get(name)
+    return int(raw) if raw not in (None, "") else default
+
+
+def _float_or_none(name: str) -> float | None:
+    raw = os.environ.get(name)
+    return float(raw) if raw not in (None, "") else None
+
+
+@dataclass
+class LLMConfig:
+    model: str = field(default_factory=lambda: os.environ.get("EG_LLM_MODEL", MODEL_PLACEHOLDER))
+    # sync = Messages API (po jednym żądaniu); batch = Message Batches API (asynchronicznie).
+    mode: str = field(default_factory=lambda: os.environ.get("EG_LLM_MODE", "sync"))
+    max_tokens: int = field(default_factory=lambda: _int("EG_LLM_MAX_TOKENS", 8000))
+    sentences_per_request: int = field(default_factory=lambda: _int("EG_SENTENCES_PER_REQUEST", 12))
+    batch_poll_seconds: int = field(default_factory=lambda: _int("EG_BATCH_POLL_SECONDS", 30))
+    batch_timeout_seconds: int = field(default_factory=lambda: _int("EG_BATCH_TIMEOUT_SECONDS", 3600 * 2))
+    # Budżet: twardy limit tokenów wejścia+wyjścia na przebieg (None = brak limitu; do decyzji Marcina).
+    token_budget: int | None = field(default_factory=lambda: _int("EG_TOKEN_BUDGET", 0) or None)
+    # Ceny za milion tokenów — wyłącznie z konfiguracji (nie wpisujemy ich z pamięci). Brak = koszt „nieustalony”.
+    price_input_per_mtok: float | None = field(default_factory=lambda: _float_or_none("EG_PRICE_INPUT_PER_MTOK"))
+    price_output_per_mtok: float | None = field(default_factory=lambda: _float_or_none("EG_PRICE_OUTPUT_PER_MTOK"))
+    # Zniżka Batch API: dokumentacja Anthropic (FAQ „How does the Message Batches API affect pricing?")
+    # podaje 50 procent; wartość można nadpisać.
+    batch_discount: float = field(default_factory=lambda: float(os.environ.get("EG_BATCH_DISCOUNT", "0.5")))
+    games_per_chapter: int = field(default_factory=lambda: _int("EG_GAMES_PER_CHAPTER", 8))
+
+
+@dataclass
+class UploadConfig:
+    api_base_url: str | None = field(default_factory=lambda: os.environ.get("API_BASE_URL") or None)
+    token: str | None = field(default_factory=lambda: os.environ.get("PIPELINE_TOKEN") or None, repr=False)
+    # Service token Cloudflare Access (nagłówki CF-Access-Client-Id / CF-Access-Client-Secret): potrzebny, gdy Worker
+    # jest za bramką Access. Oba albo żaden; wartości nigdy nie trafiają do logów ani do repr().
+    cf_access_client_id: str | None = field(default_factory=lambda: os.environ.get("CF_ACCESS_CLIENT_ID") or None, repr=False)
+    cf_access_client_secret: str | None = field(
+        default_factory=lambda: os.environ.get("CF_ACCESS_CLIENT_SECRET") or None, repr=False
+    )
+    timeout: float = 60.0
+    retries: int = 3

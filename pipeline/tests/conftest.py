@@ -1,0 +1,79 @@
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+SYNTH = """The Project Gutenberg EBook of Tiny Tale, by A. Writer\r
+\r
+Title: Tiny Tale\r
+\r
+Author: A. Writer\r
+\r
+*** START OF THIS PROJECT GUTENBERG EBOOK TINY TALE ***\r
+\r
+\r
+TINY TALE\r
+\r
+Table of Contents\r
+\r
+     CHAPTER I          The Beginning\r
+     CHAPTER II         The Middle\r
+     CHAPTER III        The End\r
+\r
+\r
+CHAPTER I. The Beginning\r
+\r
+\r
+|MRS. Lynde sat by her window, knitting "cotton" quilts--she had knitted\r
+sixteen of them. She was _never_ idle.\r
+\r
+"Marilla!" she cried. "Come here."\r
+\r
+\r
+CHAPTER II. The Middle\r
+\r
+Anne’s “dreams” were bright; the æsthetic hall gave up the ghost.\r
+\r
+He did not give up. — Then he left.\r
+\r
+\r
+CHAPTER III\r
+\r
+The End\r
+\r
+|It was over at last. Matthew looked on and ferreted it out.\r
+\r
+End of Project Gutenberg's Tiny Tale, by A. Writer\r
+\r
+*** END OF THIS PROJECT GUTENBERG EBOOK TINY TALE ***\r
+\r
+license text that must not appear\r
+"""
+
+
+@pytest.fixture(scope="session")
+def synth_bytes() -> bytes:
+    return SYNTH.encode("utf-8")
+
+
+@pytest.fixture(scope="session")
+def synth_file(tmp_path_factory, synth_bytes) -> Path:
+    p = tmp_path_factory.mktemp("src") / "999.txt"
+    p.write_bytes(synth_bytes)
+    return p
+
+
+@pytest.fixture(scope="session")
+def segmenter():
+    from eg_pipeline.segment import StanzaSegmenter
+
+    return StanzaSegmenter()
+
+
+@pytest.fixture(scope="session")
+def nlp():
+    from eg_pipeline.annotate import load_spacy
+
+    return load_spacy()

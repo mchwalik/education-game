@@ -1,0 +1,179 @@
+name: book
+
+# Przygotowanie książki (Project Gutenberg -> manifest.json + chapters/NN.json -> upload do API Workera).
+#  - repository_dispatch (type: import_book): wysyła Worker po POST /v1/books;
+#    client_payload: { book_id: "gutenberg:45", job_id: "<uuid>" }  (patrz services/api/src/github.ts)
+#  - workflow_dispatch: ręcznie z zakładki Actions (np. próba w trybie mock).
+# Sekrety (Settings -> Secrets and variables -> Actions): ANTHROPIC_API_KEY, PIPELINE_TOKEN, API_BASE_URL oraz — gdy Worker
+# stoi za Cloudflare Access — CF_ACCESS_CLIENT_ID i CF_ACCESS_CLIENT_SECRET (service token Access, oba albo żaden).
+# Zmienne repozytorium (Variables): EG_LLM_MODEL (model — decyzja Marcina) i opcjonalnie pozostałe EG_* z pipeline/README.md
+# (EG_LLM_MODE sync|batch, EG_SENTENCES_PER_REQUEST, EG_LLM_MAX_TOKENS, EG_GAMES_PER_CHAPTER, EG_TOKEN_BUDGET,
+# EG_PRICE_INPUT_PER_MTOK, EG_PRICE_OUTPUT_PER_MTOK, EG_BATCH_DISCOUNT, EG_BATCH_POLL_SECONDS, EG_BATCH_TIMEOUT_SECONDS).
+# Puste/nieustawione zmienne = wartości domyślne z pipeline/eg_pipeline/config.py.
+
+on:
+  repository_dispatch:
+    types: [import_book]
+  workflow_dispatch:
+    inputs:
+      book_id:
+        description: 'Identyfikator książki (gutenberg:45 albo samo 45)'
+        required: true
+        default: 'gutenberg:45'
+      chapters:
+        description: 'Zakres rozdziałów, np. 1-2 (puste = cała książka)'
+        required: false
+        default: ''
+      mock:
+        description: 'Atrapa modelu językowego (bez Claude API, bez kosztów)'
+        type: boolean
+        default: true
+      upload:
+        description: 'Wyślij wynik do API (wymaga sekretów API_BASE_URL i PIPELINE_TOKEN; za Access także CF_ACCESS_*)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: book-${{ github.event.client_payload.book_id || inputs.book_id }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    defaults:
+      run:
+        working-directory: pipeline
+    env:
+      # Wartości z zewnątrz trafiają do powłoki wyłącznie przez zmienne środowiskowe (nie przez ${{ }} w skrypcie).
+      RAW_BOOK_ID: ${{ github.event.client_payload.book_id || inputs.book_id }}
+      CHAPTERS: ${{ inputs.chapters }}
+      IS_DISPATCH: ${{ github.event_name == 'repository_dispatch' }}
+      INPUT_MOCK: ${{ inputs.mock }}
+      INPUT_UPLOAD: ${{ inputs.upload }}
+      EG_LLM_MODEL: ${{ vars.EG_LLM_MODEL }}
+      EG_LLM_MODE: ${{ vars.EG_LLM_MODE || 'batch' }}
+      EG_SENTENCES_PER_REQUEST: ${{ vars.EG_SENTENCES_PER_REQUEST }}
+      EG_LLM_MAX_TOKENS: ${{ vars.EG_LLM_MAX_TOKENS }}
+      EG_GAMES_PER_CHAPTER: ${{ vars.EG_GAMES_PER_CHAPTER }}
+      EG_TOKEN_BUDGET: ${{ vars.EG_TOKEN_BUDGET }}
+      EG_PRICE_INPUT_PER_MTOK: ${{ vars.EG_PRICE_INPUT_PER_MTOK }}
+      EG_PRICE_OUTPUT_PER_MTOK: ${{ vars.EG_PRICE_OUTPUT_PER_MTOK }}
+      # config.py parsuje tę zmienną jako float (pusty tekst by go przewrócił), stąd wartość domyślna jak w config.py
+      EG_BATCH_DISCOUNT: ${{ vars.EG_BATCH_DISCOUNT || '0.5' }}
+      EG_BATCH_POLL_SECONDS: ${{ vars.EG_BATCH_POLL_SECONDS }}
+      EG_BATCH_TIMEOUT_SECONDS: ${{ vars.EG_BATCH_TIMEOUT_SECONDS }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      PIPELINE_TOKEN: ${{ secrets.PIPELINE_TOKEN }}
+      API_BASE_URL: ${{ secrets.API_BASE_URL }}
+      CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+      CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+    steps:
+      - name: Ustal numer książki i tryb
+        id: params
+        working-directory: .
+        run: |
+          set -euo pipefail
+          num="${RAW_BOOK_ID#gutenberg:}"
+          if ! [[ "$num" =~ ^[1-9][0-9]*$ ]]; then
+            echo "Niepoprawny book_id: '$RAW_BOOK_ID' (oczekiwano gutenberg:<liczba>)" >&2
+            exit 1
+          fi
+          # repository_dispatch = zawsze prawdziwy przebieg z uploadem; ręczny = wg pól formularza
+          if [ "$IS_DISPATCH" = "true" ]; then mock=false; upload=true; else mock="$INPUT_MOCK"; upload="$INPUT_UPLOAD"; fi
+          {
+            echo "num=$num"
+            echo "mock=$mock"
+            echo "upload=$upload"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: pipeline/requirements.txt
+
+      - name: Zależności (torch w wersji CPU, potem reszta przypięta)
+        run: |
+          python -m pip install --upgrade pip
+          pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu
+          pip install -r requirements-dev.txt
+
+      - name: Cache modeli stanza
+        id: stanza-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/stanza
+          key: stanza-en-tokenize-${{ runner.os }}-stanza1.15.1
+
+      - name: Model stanza (tylko gdy brak w cache)
+        if: steps.stanza-cache.outputs.cache-hit != 'true'
+        run: python -m eg_pipeline models
+
+      - name: Testy (atrapa, bez sieci poza instalacją)
+        run: python -m pytest
+
+      - name: Pipeline
+        env:
+          NUM: ${{ steps.params.outputs.num }}
+          MOCK: ${{ steps.params.outputs.mock }}
+          UPLOAD: ${{ steps.params.outputs.upload }}
+        run: |
+          set -euo pipefail
+          args=(run --book "$NUM" --out out/book)
+          [ "$MOCK" = "true" ] && args+=(--mock)
+          [ "$UPLOAD" = "true" ] && args+=(--upload)
+          [ -n "$CHAPTERS" ] && args+=(--chapters "$CHAPTERS")
+          python -m eg_pipeline "${args[@]}"
+
+      - name: Podsumowanie (czas, tokeny, koszt)
+        if: always()
+        run: |
+          [ -f out/book/report.json ] || exit 0
+          python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          r = json.load(open("out/book/report.json"))
+          print("### Raport pipeline'u\n")
+          if "error" in r:
+              print("Błąd:", r["error"]); raise SystemExit
+          print("- zdania:", r["counts"]["sentences"], "| rozdziały:", r["chapters_requested"][:1], "...", r["chapters_requested"][-1:])
+          print("- czas całkowity:", r["timing"]["wall_total_s"], "s; etapy:", r["timing"]["totals_s"])
+          print("- model:", r["model"], "| prompt:", r["prompt_version"])
+          print("- LLM:", {k: r["llm"][k] for k in ("mode", "requests", "input_tokens", "output_tokens", "estimated_cost")})
+          print("- walidacja schematem:", r["schema_validation"]["status"])
+          PY
+
+      - name: Zgłoś błąd do API (gdy pipeline nie zdążył sam)
+        if: failure() || cancelled()
+        env:
+          NUM: ${{ steps.params.outputs.num }}
+          UPLOAD: ${{ steps.params.outputs.upload }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          [ -n "${NUM:-}" ] || exit 0
+          [ "${UPLOAD:-false}" = "true" ] || exit 0
+          [ -n "${API_BASE_URL:-}" ] && [ -n "${PIPELINE_TOKEN:-}" ] || exit 0
+          [ -f out/book/.error_reported ] && exit 0
+          hdr=(-H "Authorization: Bearer ${PIPELINE_TOKEN}" -H "Content-Type: application/json")
+          if [ -n "${CF_ACCESS_CLIENT_ID:-}" ] && [ -n "${CF_ACCESS_CLIENT_SECRET:-}" ]; then
+            hdr+=(-H "CF-Access-Client-Id: ${CF_ACCESS_CLIENT_ID}" -H "CF-Access-Client-Secret: ${CF_ACCESS_CLIENT_SECRET}")
+          fi
+          curl -sS --max-time 30 -X POST "${API_BASE_URL%/}/v1/books/gutenberg%3A${NUM}/status" "${hdr[@]}" \
+            -d "{\"state\":\"error\",\"message\":\"Workflow przerwany lub nieudany: ${RUN_URL}\"}" || true
+
+      - name: Raport, manifest i paczki rozdziałów jako artefakt
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: book-${{ steps.params.outputs.num || 'unknown' }}-${{ github.run_id }}
+          path: |
+            pipeline/out/book/manifest.json
+            pipeline/out/book/chapters/*.json
+            pipeline/out/book/report.json
+          if-no-files-found: ignore
+          retention-days: 7

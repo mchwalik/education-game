@@ -1,0 +1,14 @@
+# Przypięte wersje (zweryfikowane 02.12.2026 w sandboxie: Python 3.13; workflow używa 3.13).
+# torch: stanza go wymaga; w CI instalujemy wariant CPU osobno (patrz .github/workflows/book.yml i README),
+# żeby pip nie ściągał kilku GB bibliotek CUDA:
+#   pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu
+torch==2.15.0
+numpy==2.5.3
+spacy==3.8.18
+stanza==1.15.1
+anthropic==2.16.0
+requests==2.34.2
+jsonschema==4.26.0
+referencing==0.37.0
+# model spaCy (wheel z GitHub Releases explosion/spacy-models, status 200 zmierzony 02.12.2026)
+en_core_web_sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
