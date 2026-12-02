@@ -1,4 +1,4 @@
 {
-  "_source": "docs/BRIEF.md — liczby kanoniczne (edycja GITenberg, stanza tokenize per akapit)",
-  "45": {"sentences": 6751, "paragraphs": 1787, "chapters": 38}
+  "_source": "docs/BRIEF.md — liczby kanoniczne (edycja GITenberg, stanza tokenize per akapit); 02.12.2026 po kontroli jakości: wersaliki otwarcia rozdziałów -> zwykła pisownia (MRS. przestało być osobnym zdaniem) i 5 wierszy cytowanych w środku zdania dołączonych do poprzedniego akapitu: 6751 -> 6746 zdań, 1787 -> 1782 akapitów (różnice sprawdzone zdanie po zdaniu)",
+  "45": {"sentences": 6746, "paragraphs": 1782, "chapters": 38}
 }

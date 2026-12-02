@@ -104,6 +104,9 @@ def load_spacy(model: str = "en_core_web_sm"):
     return spacy.load(model, disable=["ner"])
 
 
+PROPN_FIX = {"amod": "ADJ", "acomp": "ADJ", "advmod": "ADV", "npadvmod": "ADV", "ROOT": "NOUN"}
+
+
 def annotate_sentences(recs: list[SentenceRec], gutenberg_id: int, nlp) -> list[ASentence]:
     docs = list(nlp.pipe([r.text for r in recs], batch_size=64))
     out: list[ASentence] = []
@@ -137,6 +140,9 @@ def annotate_sentences(recs: list[SentenceRec], gutenberg_id: int, nlp) -> list[
             upos = tok.pos_ if tok.pos_ in UPOS_ALLOWED else "X"
             ptype = (tok.morph.get("PronType") or [None])[0]
             dep = tok.dep_ or None
+            if upos == "PROPN" and tok.text[:1].islower():
+                # nazwa własna zawsze z wielkiej litery: spaCy (model sm) myli zwykłe słowa (headlong, brook, red, alarm, earl…)
+                upos = PROPN_FIX.get(dep or "", "NOUN")
             head_chunk = tok2chunk.get(tok.head.i) if tok.head.i != tok.i else None
             func = is_func(upos, ptype, dep)
             pn = upos == "PROPN"

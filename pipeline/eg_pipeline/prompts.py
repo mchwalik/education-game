@@ -37,7 +37,9 @@ Rules for "words":
   no brackets, no alternatives with "/". If the token has no separate equivalent in "pl", give the Polish word(s) that carry its
   meaning in "pl" (still copied exactly);
 - "gl" is the dictionary entry, not the inflected form: verbs in the infinitive (e.g. "patrzeć; wyglądać"), nouns in the
-  nominative singular, adjectives in the masculine nominative singular. Never leave "gl" or "ctx" empty.
+  nominative singular, adjectives in the masculine nominative singular. Never leave "gl" or "ctx" empty;
+- "gl" lists only senses of the token's OWN part of speech (its upos): e.g. "hollow" as ADJ -> "pusty; wklęsły", as NOUN ->
+  "dolina; zagłębienie" — never mix adjective and noun senses in one "gl".
 
 Rules for "pl" (consistent across ALL batches of the book, because batches are translated separately):
 - keep personal and place names from "names" in their ORIGINAL English spelling (e.g. Anne, Marilla, Avonlea, Green Gables);

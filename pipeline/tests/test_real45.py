@@ -11,5 +11,5 @@ pytestmark = pytest.mark.skipif(os.environ.get("EG_REAL_TESTS") != "1", reason="
 
 def test_canonical_counts_book_45(segmenter):
     res = verify(45, segmenter=segmenter)
-    assert res["got"] == {"sentences": 6751, "paragraphs": 1787, "chapters": 38}
+    assert res["got"] == {"sentences": 6746, "paragraphs": 1782, "chapters": 38}
     assert res["match"] is True

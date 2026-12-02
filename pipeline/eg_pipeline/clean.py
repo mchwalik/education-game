@@ -181,13 +181,36 @@ def strip_emphasis(text: str) -> tuple[str, list[tuple[int, int]]]:
     return "".join(out), spans
 
 
+_ALLCAPS_OPEN = re.compile(r"^([\"'“‘_]*)((?:[A-Z][A-Z'’]+\.?)(?:\s+[A-Z][A-Z'’]+\.?)*)(?=[\s,;:!?\-—\"”’_]|$)")
+_SENT_END = re.compile(r"[.!?:\"”’')\]_]\s*$")
+
+
+def decap_opening(text: str) -> str:
+    """Wersaliki na początku rozdziału („MRS. Rachel”, „DEAR ME, there”, „IT'S time”) -> zwykła pisownia („Mrs.”, „Dear me”, „It's”).
+    Wersaliki psuły podział na zdania („MRS.” jako osobne zdanie) i tagowanie. Długość tekstu się nie zmienia (kursywa bez zmian)."""
+    m = _ALLCAPS_OPEN.match(text)
+    if not m:
+        return text
+    words = m.group(2).split(" ")
+    if len(words) == 1 and len(words[0].rstrip(".")) < 2:
+        return text
+    fixed = []
+    for k, w in enumerate(words):
+        low = w.lower()
+        fixed.append(low[:1].upper() + low[1:] if k == 0 else low)
+    out = " ".join(fixed)
+    return text[: m.start(2)] + out + text[m.end(2) :]
+
+
 def _make_paragraphs(block_lines: list[str]) -> list[Paragraph]:
     paras: list[Paragraph] = []
+    verse: list[bool] = []  # akapit z samych wciętych linii = cytat wiersza
     cur: list[str] = []
 
     def flush() -> None:
         if not cur:
             return
+        is_verse = all(ln[:2] == "  " for ln in cur)
         joined = " ".join(s.strip() for s in cur)
         cur.clear()
         joined = re.sub(r"\s+", " ", joined).strip()
@@ -197,6 +220,7 @@ def _make_paragraphs(block_lines: list[str]) -> list[Paragraph]:
         text, spans = strip_emphasis(joined)  # (7)
         if text:
             paras.append(Paragraph(text, spans))
+            verse.append(is_verse)
 
     for ln in block_lines:
         if ln.strip():
@@ -204,7 +228,19 @@ def _make_paragraphs(block_lines: list[str]) -> list[Paragraph]:
         else:
             flush()
     flush()
-    return paras
+    # wiersz cytowany W ŚRODKU zdania („…purple; while / The little birds sang…”): poprzedni akapit nie kończy zdania,
+    # więc wiersz jest jego dalszym ciągiem — łączymy w jeden akapit (inaczej zdanie rozpadało się na dwa akapity)
+    out: list[Paragraph] = []
+    for par, is_verse in zip(paras, verse):
+        if is_verse and out and not _SENT_END.search(out[-1].text):
+            prev = out[-1]
+            shift = len(prev.text) + 1
+            out[-1] = Paragraph(prev.text + " " + par.text, prev.italics + [(a + shift, b + shift) for a, b in par.italics])
+        else:
+            out.append(par)
+    if out:
+        out[0] = Paragraph(decap_opening(out[0].text), out[0].italics)
+    return out
 
 
 def text_hash_of(chapters: list[Chapter]) -> str:

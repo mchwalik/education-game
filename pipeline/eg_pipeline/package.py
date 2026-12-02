@@ -82,6 +82,7 @@ def build_chapter_package(
 
     lex: dict[str, dict] = {}
     gl_votes: dict[str, Counter] = {}
+    pos_votes: dict = {}
     for s in sentences:
         for t in s.tokens:
             if not is_content(t):
@@ -89,11 +90,19 @@ def build_chapter_package(
             e = lex.setdefault(t.lem, {"gl": "", "pos": LEMMA_POS[t.upos], "forms": []})
             if t.k and t.k not in e["forms"]:
                 e["forms"].append(t.k)
+            pos_votes.setdefault(t.lem, Counter())[LEMMA_POS[t.upos]] += 1
             if t.gl:
-                gl_votes.setdefault(t.lem, Counter())[t.gl] += 1
+                gl_votes.setdefault(t.lem, Counter())[(LEMMA_POS[t.upos], t.gl)] += 1
     for lem, e in lex.items():
+        # jedna część mowy na hasło (najczęstsza w rozdziale) i glosa tylko z wystąpień w tej części mowy —
+        # wcześniej pos z pierwszego wystąpienia, a glosa z dowolnego (np. „hollow”: adj z glosą rzeczownika)
+        pv = pos_votes.get(lem)
+        if pv:
+            e["pos"] = sorted(pv.items(), key=lambda kv: (-kv[1], kv[0]))[0][0]
         if lem in gl_votes:
-            e["gl"] = sorted(gl_votes[lem].items(), key=lambda kv: (-kv[1], kv[0]))[0][0]
+            same = {g: n for (pos, g), n in gl_votes[lem].items() if pos == e["pos"]}
+            pool = same or {g: n for (_pos, g), n in gl_votes[lem].items()}
+            e["gl"] = sorted(pool.items(), key=lambda kv: (-kv[1], kv[0]))[0][0]
         e["forms"].sort()
         if lem in phrase_only:
             e["phrase_only"] = True

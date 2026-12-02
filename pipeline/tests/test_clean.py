@@ -68,7 +68,7 @@ def test_req5_toc_compact_convention_b():
 # (6) inicjał `|`
 def test_req6_pipe_initial_removed(synth_bytes):
     b = clean_book(synth_bytes)
-    assert b.chapters[0].paragraphs[0].text.startswith("MRS. Lynde")
+    assert b.chapters[0].paragraphs[0].text.startswith("Mrs. Lynde")  # wersaliki otwarcia rozdziału -> zwykła pisownia (kontrola jakości 02.12)
     assert all("|" not in p.text for c in b.chapters for p in c.paragraphs)
 
 
@@ -112,3 +112,28 @@ def test_meta_and_counts(synth_bytes):
 
 def test_roman():
     assert [roman_to_int(x) for x in ("I", "IV", "XXXVIII", "12")] == [1, 4, 38, 12]
+
+
+# kontrola jakości 02.12.2026: wersaliki otwarcia rozdziału i wiersz cytowany w środku zdania
+@pytest.mark.parametrize("raw,fixed", [
+    ("MRS. Rachel Lynde lived", "Mrs. Rachel Lynde lived"),
+    ("DEAR ME, there is nothing", "Dear me, there is nothing"),
+    ("IT'S time Anne was in", "It's time Anne was in"),
+    ("MATTHEW--Matthew--what", "Matthew--Matthew--what"),
+    ("WELL, how do you", "Well, how do you"),
+    ("A quiet day", "A quiet day"),
+    ("Marilla, walking home", "Marilla, walking home"),
+])
+def test_decap_opening(raw, fixed):
+    from eg_pipeline.clean import decap_opening
+    assert decap_opening(raw) == fixed and len(decap_opening(raw)) == len(raw)
+
+
+def test_verse_inside_sentence_joins_previous_paragraph():
+    from eg_pipeline.clean import _make_paragraphs
+    lines = ["It was pearl and purple; while", "", "  \"The little birds sang as if it were",
+             "  The one day of summer in all the year.\"", "", "  When twilight drops her curtain down", "",
+             "Next paragraph."]
+    paras = _make_paragraphs(lines)
+    assert paras[0].text.endswith('while "The little birds sang as if it were The one day of summer in all the year."')
+    assert len(paras) == 3  # wiersz po pełnym zdaniu zostaje osobnym akapitem

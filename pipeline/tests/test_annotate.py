@@ -84,3 +84,16 @@ def test_contraction_core_is_first_word(nlp):
     s = ann(nlp, "He doesn't go.")
     t = s.tokens[1]
     assert t.t == "doesn't" and t.k == "doesn't" and t.func  # rdzeń „does” = AUX
+
+
+def test_lowercase_words_are_never_proper_nouns(nlp):
+    # kontrola jakości 02.12.2026: spaCy sm oznaczał zwykłe słowa jako PROPN (headlong, brook, red, alarm, earl…)
+    from eg_pipeline.annotate import annotate_sentences
+    from eg_pipeline.segment import SentenceRec
+    texts = ["Rachel Lynde lived where the brook ran headlong down the red hill.", "The earl raised the alarm."]
+    ss = annotate_sentences([SentenceRec(1, 0, i + 1, t) for i, t in enumerate(texts)], 45, nlp)
+    for s in ss:
+        for t in s.tokens:
+            if t.t[:1].islower():
+                assert not t.pn and t.upos != "PROPN", t.t
+    assert any(t.pn for t in ss[0].tokens if t.t in ("Rachel", "Lynde"))

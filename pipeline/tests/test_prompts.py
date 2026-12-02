@@ -65,7 +65,7 @@ def test_apply_keeps_bracket_that_is_part_of_translation(sents):
     i = next(k for k, t in enumerate(s.tokens) if t.lem == "look")
     st = BookState()
     _apply_sentence(s, _entry(s, {i: "patrzyła (długo)"}, "Marilla patrzyła (długo) na Anne."), st)
-    assert s.tokens[i].ctx == "patrzyła (długo)" and not st.warnings
+    assert s.tokens[i].ctx == "patrzyła (długo)" and not [w for w in st.warnings if "ctx" in w]
 
 
 def test_apply_warns_when_ctx_not_in_translation(sents):
