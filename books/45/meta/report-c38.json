@@ -1,0 +1,112 @@
+{
+  "pipeline_version": "0.1.0",
+  "book_id": "gutenberg:45",
+  "job_id": null,
+  "mock": false,
+  "chapters_requested": [
+    38
+  ],
+  "chapters_total": 38,
+  "chapters_processed": [
+    38
+  ],
+  "chapters_skipped_ready": [],
+  "chapters_ready": [
+    38
+  ],
+  "counts": {
+    "sentences": 237,
+    "paragraphs_processed": 64,
+    "phrases": 46,
+    "games": {
+      "gap": 7,
+      "scramble": 30,
+      "definition": 7,
+      "substitution": 7
+    }
+  },
+  "chapter_bytes": {
+    "count": 1,
+    "min": 526232,
+    "median": 526232,
+    "max": 526232,
+    "total": 526232,
+    "manifest": 4564,
+    "by_chapter": {
+      "38": 526232
+    }
+  },
+  "schema_validation": {
+    "status": "ok",
+    "errors": []
+  },
+  "timing": {
+    "totals_s": {
+      "fetch": 0.133,
+      "clean": 0.048,
+      "load_models": 3.699,
+      "segment": 14.354,
+      "package": 0.013,
+      "validate": 0.284,
+      "annotate": 0.339,
+      "enrich": 4.862
+    },
+    "calls": {
+      "fetch": 1,
+      "clean": 1,
+      "load_models": 1,
+      "segment": 2,
+      "package": 3,
+      "validate": 3,
+      "annotate": 1,
+      "enrich": 1
+    },
+    "per_chapter_s": {
+      "38": {
+        "segment": 0.0,
+        "annotate": 0.339,
+        "package": 0.013,
+        "validate": 0.238
+      }
+    },
+    "wall_total_s": 26.055
+  },
+  "llm": {
+    "requests": 0,
+    "failed": 0,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0,
+    "total_tokens": 0,
+    "by_stage": {},
+    "mode": "batch",
+    "estimated_cost": null,
+    "cost_note": "nieustalone — brak cen w zmiennych środowiskowych: EG_PRICE_INPUT_PER_MTOK, EG_PRICE_OUTPUT_PER_MTOK; raport pokazuje same tokeny"
+  },
+  "budget": {
+    "limit_tokens": 20000000,
+    "used_tokens": 0
+  },
+  "model": {
+    "name": "claude-sonnet-5-5",
+    "version": "claude-sonnet-5-5"
+  },
+  "prompt_version": "enrich-v2",
+  "warnings": [
+    "g45:c38:s0128: ctx 'uprzeć się' słowa 'stick' nie występuje dosłownie w tłumaczeniu",
+    "g45:c38:s0225: ctx 'godzinę' słowa 'hour' nie występuje dosłownie w tłumaczeniu",
+    "c38: brak gry definition dla g45:c38:s0212",
+    "c38: brak gry substitution dla g45:c38:s0212",
+    "c38: brak gry gap dla g45:c38:s0212",
+    "c38: luka g45:c38:s0062 odrzucona przez walidator",
+    "c38: luka g45:c38:s0125 odrzucona przez walidator",
+    "c38: luka g45:c38:s0155 odrzucona przez walidator"
+  ],
+  "cache": {
+    "hits": 22,
+    "writes": 0,
+    "truncated_hits": 1,
+    "dir": "out/book/llm-cache"
+  }
+}
