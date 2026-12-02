@@ -354,8 +354,7 @@ async function detectWebGpu(): Promise<boolean> {
   try {
     const gpu = (
       globalThis.navigator as
-        | (Navigator & { gpu?: { requestAdapter(): Promise<unknown> } })
-        | undefined
+        (Navigator & { gpu?: { requestAdapter(): Promise<unknown> } }) | undefined
     )?.gpu;
     return !!gpu && !!(await gpu.requestAdapter());
   } catch {

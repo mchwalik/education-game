@@ -20,8 +20,7 @@ export interface ValidationIssue {
 }
 
 export type ValidationResult<T> =
-  | { ok: true; value: T; issues: [] }
-  | { ok: false; issues: ValidationIssue[] };
+  { ok: true; value: T; issues: [] } | { ok: false; issues: ValidationIssue[] };
 
 type Inferred<N extends SchemaName> = Static<(typeof SCHEMAS)[N]>;
 
