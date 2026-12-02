@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Education game — makiety z uwagami</title>
+<style>
+:root{--bg:#14161a;--panel:#1d2026;--panel2:#262a31;--line:#353a43;--ink:#eef0f3;--ink2:#a9b0bb;--acc:#f0a64a;--ok:#5cc28a;--bad:#e2685f;--bar:58px}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+#frame{position:fixed;left:0;right:0;top:0;bottom:calc(var(--bar) + env(safe-area-inset-bottom));width:100%;height:calc(100% - var(--bar) - env(safe-area-inset-bottom));border:0;background:#fff}
+#bar{position:fixed;left:0;right:0;bottom:0;height:calc(var(--bar) + env(safe-area-inset-bottom));padding:8px 10px calc(8px + env(safe-area-inset-bottom));display:flex;gap:8px;align-items:center;background:var(--panel);border-top:1px solid var(--line);z-index:5}
+#where{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:4px 10px;color:var(--ink);text-align:left;font:inherit;cursor:pointer}
+#where .id{font-size:11px;color:var(--acc);font-weight:700;letter-spacing:.04em}
+#where .nm{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+button{font:inherit;cursor:pointer}
+.btn{border:1px solid var(--line);background:var(--panel2);color:var(--ink);border-radius:10px;height:42px;padding:0 12px;white-space:nowrap}
+.btn.acc{background:var(--acc);border-color:var(--acc);color:#1b1610;font-weight:700}
+.btn:disabled{opacity:.5}
+#cnt{display:inline-block;min-width:18px;padding:0 5px;border-radius:9px;background:var(--line);font-size:12px;margin-left:4px}
+.sheet{position:fixed;left:0;right:0;bottom:0;max-height:88%;overflow:auto;background:var(--panel);border-top:1px solid var(--line);border-radius:16px 16px 0 0;padding:14px 14px calc(16px + env(safe-area-inset-bottom));z-index:20;transform:translateY(105%);transition:transform .2s ease;box-shadow:0 -10px 30px rgba(0,0,0,.45)}
+.sheet.open{transform:none}
+#scrim{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:15;display:none}
+#scrim.on{display:block}
+.sheet h2{margin:0 0 8px;font-size:16px}
+.ctx{display:flex;gap:10px;align-items:flex-start;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:8px;margin-bottom:10px}
+.ctx img{width:64px;height:auto;max-height:120px;object-fit:cover;object-position:top;border-radius:6px;border:1px solid var(--line);background:#fff}
+.ctx .t{font-size:13px;color:var(--ink2);min-width:0}
+.ctx .t b{color:var(--ink);display:block;font-size:14px}
+textarea{width:100%;min-height:110px;resize:vertical;background:#0f1114;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px;font:16px/1.4 inherit}
+.hint{font-size:12px;color:var(--ink2);margin:6px 0 10px}
+.row{display:flex;gap:8px;justify-content:flex-end;align-items:center;flex-wrap:wrap}
+#mic.live{background:var(--bad);border-color:var(--bad);color:#fff}
+#partial{color:var(--ink2);font-style:italic;font-size:13px;min-height:1em;margin-top:4px}
+.picker a{display:block;padding:12px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px;color:var(--ink);text-decoration:none;background:var(--panel2)}
+.picker a small{display:block;color:var(--ink2)}
+.picker a.cur{border-color:var(--acc)}
+.item{border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:8px;background:var(--panel2)}
+.item .h{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--ink2);margin-bottom:4px}
+.item .h b{color:var(--acc)}
+.item .txt{white-space:pre-wrap}
+.item .ans{margin-top:6px;padding:6px 8px;border-left:3px solid var(--ok);font-size:13px;color:var(--ink2);white-space:pre-wrap}
+.st{font-size:11px;padding:1px 6px;border-radius:8px;border:1px solid var(--line)}
+.st.nowa{color:var(--acc);border-color:var(--acc)}
+.st.zrobione{color:var(--ok);border-color:var(--ok)}
+.st.odrzucone,.st.pytanie{color:var(--bad);border-color:var(--bad)}
+#toast{position:fixed;left:50%;bottom:calc(var(--bar) + 14px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ok);color:#0f1a13;padding:8px 14px;border-radius:20px;font-weight:600;z-index:30;display:none}
+#warn{font-size:12px;color:var(--bad);margin-top:6px}
+</style>
+</head>
+<body>
+<iframe id="frame" src="about:blank" title="Makieta"></iframe>
+
+<div id="bar">
+  <button id="where" aria-label="Zmień ekran"><span class="id" id="whereId">—</span><span class="nm" id="whereNm">ładowanie…</span></button>
+  <button class="btn" id="listBtn" aria-label="Moje uwagi">Uwagi<span id="cnt">0</span></button>
+  <button class="btn acc" id="noteBtn">🎤 Uwaga</button>
+</div>
+
+<div id="scrim"></div>
+
+<section class="sheet" id="noteSheet" aria-label="Nowa uwaga">
+  <h2>Uwaga do tego ekranu</h2>
+  <div class="ctx"><img id="shot" alt="" hidden><div class="t"><b id="ctxName">—</b><span id="ctxDetail"></span></div></div>
+  <textarea id="txt" placeholder="Powiedz albo wpisz, co chcesz zmienić na tym ekranie…"></textarea>
+  <div id="partial"></div>
+  <div class="hint" id="hint">Na telefonie: stuknij w pole i użyj mikrofonu na klawiaturze.</div>
+  <div class="row">
+    <button class="btn" id="mic" hidden>🎤 Dyktuj</button>
+    <button class="btn" id="cancel">Anuluj</button>
+    <button class="btn acc" id="send">Wyślij</button>
+  </div>
+  <div id="warn"></div>
+</section>
+
+<section class="sheet picker" id="pickSheet" aria-label="Wybór ekranu">
+  <h2>Przejdź do ekranu</h2>
+  <div id="pickList"></div>
+  <div class="row"><button class="btn" data-close>Zamknij</button></div>
+</section>
+
+<section class="sheet" id="listSheet" aria-label="Moje uwagi">
+  <h2>Wysłane uwagi</h2>
+  <div id="items"><p class="hint">Brak uwag.</p></div>
+  <div class="row"><button class="btn" data-close>Zamknij</button></div>
+</section>
+
+<div id="toast"></div>
+
+<script>
+var BUST = Date.now();
+document.getElementById('frame').src = 'screens/biblioteka.html?v=' + BUST;
+(function(){
+'use strict';
+var SCREENS = [
+  {file:'biblioteka.html', code:'BIB', name:'Biblioteka'},
+  {file:'czytanie.html',   code:'CZY', name:'Czytanie'},
+  {file:'utrwalanie.html', code:'UTR', name:'Utrwalanie'},
+  {file:'kolekcja.html',   code:'KOL', name:'Kolekcja'}
+];
+var $ = function(s){return document.querySelector(s);};
+var frame = $('#frame');
+var db = null, dict = null, assets = null, userId = null;
+var pending = null;      // kontekst zamrożony w chwili otwarcia uwagi
+var items = [];
+var h2cLoaded = false;
+
+/* ---------- rozpoznanie ekranu i stanu ---------- */
+function curScreen(){
+  try{
+    var p = frame.contentWindow.location.pathname.split('/').pop();
+    for(var i=0;i<SCREENS.length;i++) if(SCREENS[i].file===p) return SCREENS[i];
+  }catch(e){}
+  return {file:'?', code:'???', name:'nieznany ekran'};
+}
+function txt(el){return (el && (el.innerText || el.textContent) || '').replace(/\s+/g,' ').trim();}
+function visible(doc, win, el){
+  var r = el.getBoundingClientRect();
+  if(r.width===0 && r.height===0) return false;
+  var cs = win.getComputedStyle(el);
+  if(cs.display==='none' || cs.visibility==='hidden') return false;
+  return r.bottom>0 && r.top<win.innerHeight;
+}
+function describe(){
+  var sc = curScreen(), out = {screen:sc.code, file:sc.file, screenName:sc.name, parts:[]};
+  try{
+    var win = frame.contentWindow, doc = frame.contentDocument;
+    // zakładki / aktywne widoki
+    doc.querySelectorAll('.tabs [role="tab"][aria-selected="true"], [role="tablist"] [role="tab"][aria-selected="true"], .tab[aria-current="page"]').forEach(function(el){
+      if(el.closest('nav')) return; var t = txt(el); if(t) out.parts.push(t);
+    });
+    // otwarte okna dialogowe / arkusze
+    doc.querySelectorAll('dialog[open], [role="dialog"], [aria-modal="true"]').forEach(function(el){
+      if(visible(doc,win,el)){ var h = el.querySelector('h1,h2,h3,h4'); out.parts.push('okno: '+(txt(h)||txt(el).slice(0,60))); }
+    });
+    // nagłówki w widoku
+    var heads = [];
+    doc.querySelectorAll('h1,h2,h3').forEach(function(h){ if(visible(doc,win,h)){ var t=txt(h); if(t && heads.indexOf(t)<0) heads.push(t);} });
+    out.headings = heads.slice(0,6);
+    out.scrollY = Math.round(win.scrollY || doc.documentElement.scrollTop || 0);
+    out.viewport = win.innerWidth+'×'+win.innerHeight;
+    // tekst widoczny w oknie
+    var walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT, null), n, buf = [], len = 0, range = doc.createRange();
+    while((n = walker.nextNode()) && len < 1200){
+      var s = n.nodeValue.replace(/\s+/g,' ').trim(); if(!s) continue;
+      var pe = n.parentElement; if(!pe || /^(SCRIPT|STYLE|NOSCRIPT)$/.test(pe.tagName)) continue;
+      range.selectNodeContents(n); var r = range.getBoundingClientRect();
+      if(r.height===0 || r.bottom<0 || r.top>win.innerHeight) continue;
+      var cs = win.getComputedStyle(pe); if(cs.visibility==='hidden' || cs.opacity==='0') continue;
+      buf.push(s); len += s.length+1;
+    }
+    out.visibleText = buf.join(' | ').slice(0,1200);
+  }catch(e){ out.error = String(e); }
+  return out;
+}
+function label(d){
+  return d.screenName + (d.parts && d.parts.length ? ' · ' + d.parts.join(' · ') : '');
+}
+function refreshWhere(){
+  var d = describe();
+  $('#whereId').textContent = d.screen;
+  $('#whereNm').textContent = label(d);
+}
+frame.addEventListener('load', function(){
+  refreshWhere();
+  try{
+    var doc = frame.contentDocument;
+    /* zawsze świeża wersja ekranów (bez starej kopii z pamięci przeglądarki) */
+    doc.querySelectorAll('a[href$=".html"]').forEach(function(a){ var h = a.getAttribute('href'); if(!/^[a-z]+:/i.test(h)) a.setAttribute('href', h + '?v=' + BUST); });
+    doc.addEventListener('click', function(){ setTimeout(refreshWhere, 60); }, true);
+    // linki do zewnętrznych artefaktów (gdyby jakieś zostały) — otwieraj w tej ramce
+    doc.querySelectorAll('a[target="_blank"]').forEach(function(a){ if(/\.html$/.test(a.getAttribute('href')||'')) a.removeAttribute('target'); });
+  }catch(e){}
+});
+
+/* ---------- zrzut ekranu ---------- */
+function loadH2C(win){
+  return new Promise(function(res, rej){
+    if(win.html2canvas) return res();
+    var s = win.document.createElement('script'); s.src = '../h2c.js';
+    s.onload = function(){res();}; s.onerror = function(){rej(new Error('h2c'));};
+    win.document.head.appendChild(s);
+  });
+}
+function screenshot(){
+  var win = frame.contentWindow, doc = frame.contentDocument;
+  return loadH2C(win).then(function(){
+    return win.html2canvas(doc.documentElement, {
+      x: win.scrollX, y: win.scrollY, width: win.innerWidth, height: win.innerHeight,
+      windowWidth: win.innerWidth, windowHeight: win.innerHeight, scale: Math.min(2, win.devicePixelRatio||1),
+      logging:false, backgroundColor:null, useCORS:false
+    });
+  }).then(function(c){
+    return new Promise(function(res){ c.toBlob(function(b){ res({blob:b, url:c.toDataURL('image/jpeg',.5)}); }, 'image/jpeg', .7); });
+  });
+}
+
+/* ---------- arkusze ---------- */
+function openSheet(id){ document.querySelectorAll('.sheet').forEach(function(s){s.classList.remove('open');}); $(id).classList.add('open'); $('#scrim').classList.add('on'); }
+function closeSheets(){ document.querySelectorAll('.sheet').forEach(function(s){s.classList.remove('open');}); $('#scrim').classList.remove('on'); stopMic(); }
+$('#scrim').onclick = closeSheets;
+document.querySelectorAll('[data-close]').forEach(function(b){ b.onclick = closeSheets; });
+$('#cancel').onclick = function(){ pending = null; closeSheets(); };
+
+/* wybór ekranu */
+$('#where').onclick = function(){
+  var cur = curScreen().file, box = $('#pickList'); box.textContent = '';
+  SCREENS.forEach(function(s){
+    var a = document.createElement('a'); a.href = '#'; if(s.file===cur) a.className='cur';
+    a.textContent = s.code + ' · ' + s.name;
+    a.onclick = function(e){ e.preventDefault(); frame.src = 'screens/'+s.file+'?v='+BUST; closeSheets(); };
+    box.appendChild(a);
+  });
+  openSheet('#pickSheet');
+};
+
+/* nowa uwaga: kontekst zamrażany w chwili otwarcia */
+$('#noteBtn').onclick = function(){
+  var d = describe();
+  pending = {ctx:d, shot:null, shotP:null};
+  $('#ctxName').textContent = d.screen + ' · ' + label(d);
+  $('#ctxDetail').textContent = (d.headings && d.headings.length ? 'Widać: ' + d.headings.join(' / ') : '') + ' · przewinięcie ' + d.scrollY + ' px';
+  $('#shot').hidden = true; $('#warn').textContent = '';
+  $('#txt').value = ''; $('#partial').textContent = '';
+  var p = pending;
+  p.shotP = screenshot().then(function(s){ p.shot = s; $('#shot').src = s.url; $('#shot').hidden = false; return s; })
+                        .catch(function(e){ p.shotErr = 'h2c: ' + String(e && e.message || e).slice(0,200); return null; });
+  openSheet('#noteSheet');
+  // na telefonie od razu fokus, żeby klawiatura z mikrofonem była pod ręką
+  setTimeout(function(){ if(!dict) $('#txt').focus(); }, 250);
+};
+
+/* dyktowanie (Chrome / aplikacja na komputerze) */
+var micOn = false;
+function stopMic(){ if(dict && micOn){ dict.stop().catch(function(){}); } }
+$('#mic').onclick = function(){
+  if(!dict) return;
+  if(micOn){ stopMic(); return; }
+  dict.start().catch(function(e){
+    var r = e && (e.code || e.message || e);
+    if(String(r).indexOf('not_granted')>=0){ $('#mic').hidden = true; $('#hint').textContent = 'Brak zgody na mikrofon — wpisz albo użyj mikrofonu klawiatury.'; }
+  });
+};
+
+/* wysyłka */
+function nextNo(){ var m = 0; items.forEach(function(it){ if(it.no>m) m = it.no; }); return m+1; }
+$('#send').onclick = function(){
+  var text = $('#txt').value.trim();
+  if(!text){ $('#warn').textContent = 'Uwaga jest pusta.'; return; }
+  if(!pending){ return; }
+  if(!db){ $('#warn').textContent = 'Zapis niedostępny w tym widoku (brak bazy). Skopiuj tekst i wklej w czacie.'; return; }
+  var p = pending, btn = $('#send'); btn.disabled = true; $('#warn').textContent = 'Zapisuję…';
+  stopMic();
+  Promise.resolve(p.shotP).then(function(){
+    if(!p.shot || !p.shot.blob){ if(!p.shotErr) p.shotErr = 'brak zrzutu'; return null; }
+    if(!assets){ p.shotErr = 'assets niedostępne'; return null; }
+    return assets.upload(p.shot.blob).catch(function(e){ p.shotErr = 'upload: ' + String(e && (e.code || e.message) || e).slice(0,200); return null; });
+  }).then(function(up){
+    var no = nextNo();
+    var id = 'U' + String(no).padStart(3,'0') + '-' + Date.now().toString(36);
+    var row = {
+      no: no, text: text, status: 'nowa', answer: '',
+      screen: p.ctx.screen, file: p.ctx.file, screenName: p.ctx.screenName,
+      state: (p.ctx.parts||[]).join(' · '), headings: p.ctx.headings || [],
+      scrollY: p.ctx.scrollY || 0, viewport: p.ctx.viewport || '',
+      visibleText: p.ctx.visibleText || '',
+      shotId: up ? up.id : '', shotErr: p.shotErr || '', createdAt: new Date().toISOString(), by: userId || ''
+    };
+    return db.collection('uwagi').doc(id).set(row);
+  }).then(function(){
+    pending = null; btn.disabled = false; $('#warn').textContent = ''; closeSheets(); toast('Wysłano');
+  }).catch(function(e){
+    btn.disabled = false; $('#warn').textContent = 'Nie zapisano: ' + (e && e.message || e) + '. Tekst został w polu.';
+  });
+};
+function toast(m){ var t = $('#toast'); t.textContent = m; t.style.display = 'block'; setTimeout(function(){ t.style.display='none'; }, 1600); }
+
+/* lista uwag */
+$('#listBtn').onclick = function(){ renderList(); openSheet('#listSheet'); };
+function renderList(){
+  var box = $('#items'); box.textContent = '';
+  if(!items.length){ var p = document.createElement('p'); p.className='hint'; p.textContent = db ? 'Brak uwag.' : 'Lista niedostępna w tym widoku.'; box.appendChild(p); return; }
+  items.slice().sort(function(a,b){return b.no-a.no;}).forEach(function(it){
+    var d = document.createElement('div'); d.className='item';
+    var h = document.createElement('div'); h.className='h';
+    var l = document.createElement('span'); var b = document.createElement('b'); b.textContent = '#'+it.no+' '+(it.screen||'');
+    l.appendChild(b); l.appendChild(document.createTextNode(' ' + (it.state || it.screenName || '')));
+    var st = document.createElement('span'); st.className = 'st ' + (it.status||'nowa'); st.textContent = it.status || 'nowa';
+    h.appendChild(l); h.appendChild(st); d.appendChild(h);
+    var t = document.createElement('div'); t.className='txt'; t.textContent = it.text || ''; d.appendChild(t);
+    if(it.answer){ var a = document.createElement('div'); a.className='ans'; a.textContent = 'Claude: ' + it.answer; d.appendChild(a); }
+    box.appendChild(d);
+  });
+}
+
+
+/* ---------- most odsłuchu dla ekranów w ramce: głos Claude (tts) ---------- */
+var ttsP = (window.claude && window.claude.use) ? window.claude.use('tts').catch(function(){ return null; }) : Promise.resolve(null);
+window.__appSpeak = function(text, opts){
+  return ttsP.then(function(t){
+    if(!t) throw new Error('tts-unavailable');
+    var o = {language: (opts && opts.language) || 'en'};
+    if(opts && opts.rate) o.rate = opts.rate;
+    return t.speak(String(text).slice(0,2000), o);
+  });
+};
+window.__appStop = function(){ return ttsP.then(function(t){ if(t) t.stop(); }); };
+window.__appTtsState = function(cb){ ttsP.then(function(t){ if(t && cb) t.onState(cb); }); };
+
+/* ---------- możliwości platformy ---------- */
+if(window.claude && window.claude.use){
+  window.claude.use('db').then(function(x){
+    db = x; if(!db) return;
+    var timer = setTimeout(function(){ if(!items.length) $("#cnt").textContent = "?"; }, 10000);
+    db.collection('uwagi').onSnapshot(function(snap){
+      clearTimeout(timer);
+      items = []; (snap.docs || snap).forEach(function(doc){ var v = doc.data ? doc.data() : doc; if(v) items.push(v); });
+      $('#cnt').textContent = items.length;
+      if($('#listSheet').classList.contains('open')) renderList();
+    }, function(){ clearTimeout(timer); });
+  }).catch(function(){});
+  window.claude.use('user').then(function(u){ if(u && u.id) return u.id().then(function(i){ userId = i; }); }).catch(function(){});
+  window.claude.use('assets').then(function(a){ assets = a; }).catch(function(){});
+  window.claude.use('dictation').then(function(d){
+    dict = d; if(!dict) return;
+    $('#mic').hidden = false; $('#hint').textContent = 'Stuknij „Dyktuj” albo wpisz.';
+    dict.onPartial(function(e){ $('#partial').textContent = e.text || ''; });
+    dict.onFinal(function(e){ var ta = $('#txt'); var t = (e.text||'').trim(); if(t){ ta.value = (ta.value ? ta.value.replace(/\s*$/,' ') : '') + t; } $('#partial').textContent = ''; });
+    dict.onState(function(e){ micOn = e.state === 'listening'; $('#mic').classList.toggle('live', micOn); $('#mic').textContent = micOn ? '■ Stop' : '🎤 Dyktuj'; });
+  }).catch(function(){});
+}
+})();
+</script>
+</body>
+</html>

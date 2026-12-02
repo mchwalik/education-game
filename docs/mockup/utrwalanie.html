@@ -1,0 +1,1427 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Utrwalanie</title>
+<style>
+:root{
+  --bg:#f6f4ef; --card:#fffdf8; --ink:#1d1b16; --ink2:#5d574a; --ink3:#8a8275;
+  --line:#e2ddd1; --accent:#2f5d50; --accent-s:#e8f0ec;
+  --ok:#2f7a4f; --ok-s:#e6f3ea; --bad:#a23b2a; --bad-s:#f8ebe7; --warn:#8a6a1f; --warn-s:#f6efdc;
+  --r:14px;
+  --ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
+  --read: "Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 var(--ui);-webkit-text-size-adjust:100%}
+.wrap{max-width:720px;margin:0 auto;padding:0 14px 40px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px}
+.btn{min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:600 15px/1 var(--ui);cursor:pointer}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.quiet{background:transparent;color:var(--ink2)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+h1{font:600 20px/1.25 var(--ui);margin:18px 0 10px}
+
+/* ---- górny pasek nawigacji (wspólny) ---- */
+.appnav{position:sticky;top:0;z-index:30;display:flex;gap:4px;max-width:720px;margin:0 auto;padding:8px 14px;background:var(--bg);border-bottom:1px solid var(--line)}
+.appnav a{flex:1 1 0;text-align:center;font:600 14px/1 var(--ui);padding:15px 4px;border-radius:999px;color:var(--ink2);text-decoration:none}
+.appnav a[aria-current="page"]{background:var(--accent);color:#fff}
+
+/* ---- nagłówek ekranu ---- */
+.head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}
+
+/* ---- zakładki gier ---- */
+.tabs{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin:0 0 12px}
+.tab{min-height:48px;display:flex;align-items:center;justify-content:center;gap:7px;padding:6px 6px;
+  border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink2);
+  font:600 14px/1.15 var(--ui);cursor:pointer;text-align:center}
+.tab .tn{flex:0 0 22px;height:22px;border-radius:50%;background:var(--accent-s);color:var(--accent);
+  display:inline-flex;align-items:center;justify-content:center;font-size:12.5px;font-weight:700}
+.tab[aria-selected="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
+.tab[aria-selected="true"] .tn{background:rgba(255,255,255,.22);color:#fff}
+.tab:focus-visible,.btn:focus-visible{outline:3px solid #9cc0b3;outline-offset:2px}
+@media(max-width:600px){.tabs{grid-template-columns:repeat(3,1fr)}}
+
+/* ---- karta gry ---- */
+.game h2{font:600 18px/1.25 var(--ui);margin:0 0 2px}
+.lead{color:var(--ink2);font-size:14.5px;margin:0 0 14px}
+.label{font:600 12px/1.3 var(--ui);letter-spacing:.06em;text-transform:uppercase;color:var(--ink3);margin:0 0 7px}
+.en{font-family:var(--read);font-size:18px;line-height:1.6;color:var(--ink)}
+.box{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:14px}
+.box.def{border-left:4px solid var(--accent)}
+.hint{color:var(--ink2);font-size:14.5px}
+.hint b{color:var(--ink)}
+.small{color:var(--ink3);font-size:13px;margin:6px 0 0}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px}
+.note{border-radius:12px;padding:10px 12px;font-size:14.5px;margin:0 0 12px;border:1px solid}
+.note.err{background:var(--bad-s);border-color:#e7c4bb;color:var(--bad)}
+.note.warn{background:var(--warn-s);border-color:#eadbb1;color:var(--warn)}
+.note.info{background:var(--accent-s);border-color:#cfe0d8;color:var(--accent)}
+.pop{animation:pop .3s ease-out}
+
+/* ---- wynik / licznik (wspólne dla wszystkich gier) ---- */
+.verdict{display:flex;align-items:center;gap:12px;border-radius:12px;padding:12px 14px;margin:0 0 12px;border:1px solid}
+.verdict.ok{background:var(--ok-s);border-color:#bfdcc9;color:var(--ok)}
+.verdict.warn{background:var(--warn-s);border-color:#eadbb1;color:var(--warn)}
+.verdict.bad{background:var(--bad-s);border-color:#e7c4bb;color:var(--bad)}
+.verdict .vt{flex:1;min-width:0}
+.verdict .vt b{display:block;font-size:19px;line-height:1.25}
+.verdict .vt span{display:block;font-size:14px;color:var(--ink2);margin-top:2px}
+.verdict.solved{animation:pop .45s ease-out}
+.verdict .mark{width:38px;height:38px;flex:0 0 38px;border-radius:50%;background:var(--ok);color:#fff;
+  display:flex;align-items:center;justify-content:center;font-size:21px;font-weight:800;animation:ring 1.1s ease-out}
+.verdict .cdbig{font:800 28px/1 var(--ui);color:var(--ok);min-width:34px;text-align:center}
+@keyframes pop{0%{transform:scale(.95);opacity:0}60%{transform:scale(1.02)}100%{transform:scale(1);opacity:1}}
+@keyframes ring{0%{box-shadow:0 0 0 0 rgba(47,122,79,.45)}100%{box-shadow:0 0 0 16px rgba(47,122,79,0)}}
+.cdtxt{color:var(--ink2);font-size:14px;margin:-2px 0 10px}
+.after{color:var(--ink2);font-size:14.5px;margin:0 0 10px}
+.vsep{border:0;border-top:1px solid var(--line);margin:4px 0 14px}
+
+/* ---- opcje (gra 1 i 3) ---- */
+.opts{display:grid;gap:8px;margin:0 0 12px}
+.opts.two{grid-template-columns:1fr 1fr}
+@media(max-width:340px){.opts.two{grid-template-columns:1fr}}
+.opt{min-height:50px;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:12px;
+  padding:10px 14px;font-family:var(--read);font-size:18px;color:var(--ink);cursor:pointer}
+.opts.two .opt{text-align:center}
+.opt:active{transform:scale(.985)}
+.opt:disabled{cursor:default}
+.opt.ok{background:var(--ok-s);border-color:var(--ok);color:var(--ok);font-weight:600}
+.opt.bad{background:var(--bad-s);border-color:var(--bad);color:var(--bad)}
+.gap{display:inline-block;min-width:92px;border-bottom:2px solid var(--accent);text-align:center;color:var(--accent);font-weight:700;padding:0 6px}
+.gap.filled{color:var(--ok);border-color:var(--ok)}
+.tr{background:var(--bg);border-left:4px solid var(--line);border-radius:0 12px 12px 0;padding:10px 12px;margin:0 0 12px;color:var(--ink2);font-size:15px}
+.tr b{color:var(--ink)}
+
+/* ---- rozsypanka (gra 2) ---- */
+.zone{border:1.5px dashed var(--line);border-radius:12px;padding:8px;min-height:62px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 12px;background:var(--bg)}
+.zone.empty::before{content:attr(data-ph);color:var(--ink3);font-size:14px;font-style:italic;padding:0 6px}
+.tile{min-height:44px;display:inline-flex;align-items:center;padding:6px 12px;background:var(--card);border:1px solid #d6d0c2;border-radius:10px;
+  font-family:var(--read);font-size:18px;color:var(--ink);cursor:pointer;user-select:none;gap:6px}
+.tile:active{transform:scale(.97)}
+.tile.func{color:var(--ink2);border-style:dashed}
+.tile.used{opacity:.55;border-style:dashed}
+.tile .where{font:700 11.5px/1 var(--ui);color:var(--accent);background:var(--accent-s);border-radius:999px;padding:3px 6px}
+.caret{position:relative;align-self:stretch;width:14px;flex:0 0 14px;min-height:44px;margin:0 -4px;border:0;padding:0;background:transparent;cursor:pointer}
+.caret::after{content:"";position:absolute;left:5px;top:8px;bottom:8px;width:4px;border-radius:2px;background:transparent}
+.caret[aria-pressed="true"]::after{background:var(--accent);animation:bl 1.1s steps(2,start) infinite}
+@keyframes bl{50%{opacity:.25}}
+
+/* ---- podstawienie (gra 4) ---- */
+.sent{font-family:var(--read);font-size:18px;line-height:2.3;margin:0 0 12px}
+.tok{min-height:40px;padding:3px 9px;margin:2px 1px;background:var(--card);border:1px solid #d6d0c2;border-radius:9px;font:inherit;color:var(--ink);cursor:pointer;line-height:1.4}
+.tok:disabled{cursor:default}
+.tok.ok{background:var(--ok-s);border-color:var(--ok);color:var(--ok);font-weight:600}
+.tok.bad{background:var(--bad-s);border-color:var(--bad);color:var(--bad)}
+.punct{color:var(--ink3)}
+
+/* ---- krzyżówka (gra 5) ---- */
+.cwgrid{display:grid;gap:3px;justify-content:center;margin:2px auto 14px;--cs:min(44px,calc((100vw - 82px) / var(--cols)))}
+.cwgrid .bl{width:var(--cs);height:var(--cs)}
+.cwgrid .cl{width:var(--cs);height:var(--cs);position:relative;padding:0;margin:0;background:#fff;border:1.5px solid #cfc8b8;border-radius:7px;
+  color:var(--ink);font:700 calc(var(--cs) * .46)/1 var(--ui);text-transform:uppercase;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.cwgrid .cl .num{position:absolute;top:2px;left:3px;font:700 10px/1 var(--ui);color:var(--ink3);text-transform:none}
+.cwgrid .cl.on{background:var(--accent-s);border-color:var(--accent)}
+.cwgrid .cl.on .num{color:var(--accent)}
+.cwgrid .cl.wrong{border-color:var(--bad);background:var(--bad-s)}
+.cwgrid .cl.done{background:var(--ok-s);border-color:#9fcbb0;color:var(--ok)}
+.cwgrid.solved .cl{animation:cellpop .5s ease-out both}
+@keyframes cellpop{0%{transform:scale(.86)}60%{transform:scale(1.08)}100%{transform:scale(1)}}
+.selclue{background:var(--accent-s);border:1px solid #cfe0d8;border-left:4px solid var(--accent);border-radius:0 12px 12px 0;padding:10px 12px;margin:0 0 12px}
+.selclue .k{font:600 12.5px/1.3 var(--ui);color:var(--accent);letter-spacing:.03em}
+.selclue .v{font-size:17px;font-weight:600}
+.selclue .v .fw{font-family:var(--read);font-weight:400;color:var(--ink2)}
+.cluecols{display:grid;grid-template-columns:1fr;gap:0 12px;margin-top:4px}
+@media(min-width:560px){.cluecols{grid-template-columns:1fr 1fr}}
+.clue{display:flex;gap:8px;align-items:center;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:12px;
+  padding:8px 12px;font:15px/1.3 var(--ui);color:var(--ink);cursor:pointer;min-height:46px;margin:0 0 6px}
+.clue[aria-pressed="true"]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);background:var(--accent-s)}
+.clue .n{color:var(--accent);font-weight:700;min-width:18px}
+.clue .fw{font-family:var(--read);font-size:16px;color:var(--ink2);margin-left:auto;white-space:nowrap}
+.clue .len{color:var(--ink3);font-size:12.5px;margin-left:auto;white-space:nowrap}
+.clue .fw + .len{margin-left:8px}
+
+/* ---- pary (gra 6) ---- */
+.pairs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 12px}
+.pcolh{font:600 12px/1.3 var(--ui);letter-spacing:.06em;text-transform:uppercase;color:var(--ink3);text-align:center}
+.pt{position:relative;min-height:56px;background:var(--card);border:1px solid #d6d0c2;border-radius:12px;padding:8px;font:16px/1.25 var(--ui);color:var(--ink);
+  cursor:pointer;display:flex;align-items:center;justify-content:center;text-align:center;user-select:none;word-break:break-word}
+.pt.enw{font-family:var(--read);font-size:18px}
+.pt:active{transform:scale(.97)}
+.pt.sel{border-color:var(--accent);box-shadow:inset 0 0 0 2px var(--accent);background:var(--accent-s)}
+.pt.done{background:var(--ok-s);border-color:#9fcbb0;color:var(--ok);cursor:default;animation:pop .35s ease-out}
+.pt.done .pb{position:absolute;top:4px;right:7px;font:800 11px/1 var(--ui);color:var(--ok)}
+.pt.bad{border-color:var(--bad);background:var(--bad-s);color:var(--bad);animation:shake .45s}
+@keyframes shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-5px)}40%{transform:translateX(5px)}60%{transform:translateX(-3px)}80%{transform:translateX(3px)}}
+
+/* ---- kontekst po werdykcie ---- */
+.ctxi{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:0 0 8px;background:var(--card)}
+.ctxi .hd{font-size:15px;margin:0 0 3px;color:var(--ink2)}
+.ctxi .hd b{color:var(--ok)}
+.ctxi .en{font-size:16.5px;line-height:1.55;color:var(--ink2)}
+mark{background:#f3e7c4;color:var(--ink);border-radius:3px;padding:0 2px}
+
+/* ---- słowa do zapisania (wspólny wygląd z DESIGN.md) ---- */
+.sw{color:var(--ink);cursor:pointer;text-decoration:underline dotted var(--accent);text-decoration-thickness:2px;text-underline-offset:4px;
+  border-radius:4px;transition:background .12s;-webkit-user-select:none;user-select:none}
+.sw:active,.sw.open{background:var(--accent-s)}
+.sw.sv{text-decoration-style:solid;text-decoration-color:var(--accent);background:var(--accent-s)}
+.sw:focus-visible{outline:2px solid #9cc0b3;outline-offset:1px}
+.wf{color:var(--ink3)}                 /* słowo funkcyjne — nie trafia do kolekcji */
+.wn{color:var(--ink)}                  /* nazwa własna — nie trafia do kolekcji */
+.addtip{color:var(--ink3);font-size:13px;margin:-4px 0 12px}
+
+/* ---- dymek słowa ---- */
+#wbub{position:absolute;z-index:60;width:300px;max-width:calc(100vw - 20px);background:var(--card);border:1px solid var(--line);
+  border-radius:var(--r);box-shadow:0 8px 24px rgba(29,27,22,.12);padding:14px 14px 12px;display:none}
+#wbub.on{display:block}
+#wbub .w{font:600 21px/1.25 var(--read);padding-right:40px}
+#wbub .tag{font-size:13px;color:var(--ink3);margin-top:2px}
+#wbub .gl{font-size:16px;margin:8px 0 0;line-height:1.45}
+#wbub .acts{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+#wbub .save{min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--accent);background:var(--accent);color:#fff;font:600 15px/1 var(--ui);cursor:pointer}
+#wbub .save.undo{background:var(--card);color:var(--accent)}
+#wbub .okbadge{display:inline-flex;align-items:center;gap:5px;font-size:14px;font-weight:600;color:var(--ok)}
+#wbub .dot{color:var(--ink3)}
+#wbub .x{position:absolute;top:4px;right:4px;width:44px;height:44px;border:0;background:none;color:var(--ink3);font-size:22px;cursor:pointer;line-height:1;border-radius:12px}
+
+/* ---- podstawienie: tłumaczenia słów po werdykcie ---- */
+.g4w{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;border:1px solid var(--line);border-radius:12px;padding:9px 12px;margin:0 0 8px;background:var(--card);font-size:15px;color:var(--ink2)}
+.g4w .k{flex:0 0 100%;font:600 12px/1.3 var(--ui);letter-spacing:.06em;text-transform:uppercase;color:var(--ink3)}
+.g4w .en{font-size:18px;line-height:1.4}
+.g4w .pl{color:var(--ink)}
+.g4w.sub{border-left:4px solid var(--bad)}
+.g4w.org{border-left:4px solid var(--ok)}
+.g4w.you{border-left:4px solid var(--warn)}
+.g4w .why{flex:0 0 100%;font-size:13.5px;color:var(--ink3)}
+.g4w .lem{color:var(--ink3);font-size:14px}
+
+/* ---- karta słowa: zapis do kolekcji ---- */
+.cadd{flex:0 0 100%;display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:6px}
+.cadd .btn{min-height:44px;font-size:14.5px;padding:0 14px}
+.cadd .btn.add{border-color:var(--accent);color:var(--accent)}
+.cadd .okbadge{display:inline-flex;align-items:center;gap:5px;font-size:14px;font-weight:600;color:var(--ok)}
+.cadd .dot{color:var(--ink3)}
+.cadd .fn{font-size:13.5px;color:var(--ink3)}
+.ctxi .bk{color:var(--ink3);font-size:13px;font-style:italic;font-family:var(--read)}
+.srcnote{color:var(--ink3);font-size:13.5px;margin:-8px 0 12px}
+
+/* ---- stan pusty (gra 6) ---- */
+.empty6{text-align:center;padding:18px 8px 6px}
+.empty6 .big{font-size:34px;line-height:1;margin:0 0 10px;color:var(--accent)}
+.empty6 p{margin:0 0 10px;color:var(--ink2);font-size:15.5px}
+.empty6 .cnt{font-weight:600;color:var(--ink)}
+.empty6 a.btn{display:inline-flex;align-items:center;text-decoration:none;margin-top:6px}
+
+/* ---- krzyżówka: polska podpowiedź na żądanie ---- */
+.selclue .v .plbtn{min-height:44px;margin-top:6px}
+.clue .pl{color:var(--ink)}
+.clue .hid{color:var(--ink3);font-size:13.5px}
+
+@media(max-width:400px){
+  .card{padding:14px 12px}
+  .tab{font-size:13.5px;gap:5px;padding:6px 4px}
+  .tab .tn{flex-basis:20px;height:20px;font-size:12px}
+}
+</style>
+</head>
+<body>
+<nav class="appnav" aria-label="Nawigacja">
+  <a href="biblioteka.html">Biblioteka</a>
+  <a href="czytanie.html">Czytanie</a>
+  <a href="utrwalanie.html" aria-current="page">Utrwalanie</a>
+  <a href="kolekcja.html">Kolekcja</a>
+</nav>
+<div class="wrap">
+  <div class="head">
+    <h1>Utrwalanie</h1>
+  </div>
+
+  <div class="tabs" role="tablist" aria-label="Gry">
+    <button class="tab" role="tab" id="tab-1" data-g="1" aria-selected="true" aria-controls="stage" tabindex="0"><span class="tn">1</span>Luka</button>
+    <button class="tab" role="tab" id="tab-2" data-g="2" aria-selected="false" aria-controls="stage" tabindex="-1"><span class="tn">2</span>Rozsypanka</button>
+    <button class="tab" role="tab" id="tab-3" data-g="3" aria-selected="false" aria-controls="stage" tabindex="-1"><span class="tn">3</span>Definicja</button>
+    <button class="tab" role="tab" id="tab-4" data-g="4" aria-selected="false" aria-controls="stage" tabindex="-1"><span class="tn">4</span>Podstawienie</button>
+    <button class="tab" role="tab" id="tab-5" data-g="5" aria-selected="false" aria-controls="stage" tabindex="-1"><span class="tn">5</span>Krzyżówka</button>
+    <button class="tab" role="tab" id="tab-6" data-g="6" aria-selected="false" aria-controls="stage" tabindex="-1"><span class="tn">6</span>Pary</button>
+  </div>
+
+  <div id="stage" role="tabpanel" aria-labelledby="tab-1" aria-live="polite"></div>
+</div>
+
+<div id="wbub" role="dialog" aria-label="Słowo">
+  <button class="x" id="wbX" type="button" aria-label="Zamknij">×</button>
+  <div class="w" id="wbW" lang="en"></div>
+  <div class="tag" id="wbT"></div>
+  <div class="gl" id="wbG"></div>
+  <div class="acts" id="wbA"></div>
+</div>
+
+<script>
+/* ===================== DANE =====================
+   Gra 1 (luka) i gra 2 (rozsypanka): z gry-156.html (MAT.g5, MAT.g6).
+   Gra 3 (definicja) i gra 4 (podstawienie): z gry-234.html (G3, G4).
+   Gra 5 (krzyżówka): z gry-78.html (DATA.cw) — stała pula, gdy kolekcja jest za mała;
+   przy ≥ 5 słowach z kolekcji (3–7 liter, z tłumaczeniem) krzyżówka układa się z kolekcji.
+   Gra 6 (pary): WYŁĄCZNIE z kolekcji eg_saved_v1 (#29). DATA.pr nie jest używane w grze —
+   zostaje tylko jako źródło słownika roboczego (LEX).
+   Wszystkie zdania pochodzą z jednej lektury: BOOK. */
+const MAT = {"g5": [{"ch": 2, "en": "The long platform was almost deserted; the only living creature in sight being a girl who was sitting on a pile of shingles at the extreme end.", "pl": "Długi peron był niemal opustoszały; jedyną żywą istotą w zasięgu wzroku była dziewczynka siedząca na stosie gontów na samym końcu.", "answer": "deserted", "gloss": "opustoszały, wyludniony", "pre": "The long platform was almost ", "post": "; the only living creature in sight being a girl who was sitting on a pile of shingles at the extreme end.", "opts": [{"w": "deserted", "s": "cur"}, {"w": "balsamy", "s": "cur"}, {"w": "distrustful", "s": "prev"}, {"w": "economic", "s": "ngsl"}]}, {"ch": 2, "en": "She wore a faded brown sailor hat and beneath the hat, extending down her back, were two braids of very thick, decidedly red hair.", "pl": "Miała na głowie wypłowiały brązowy kapelusz marynarski, a pod kapeluszem, opadając jej na plecy, dwa warkocze bardzo gęstych, wyraźnie rudych włosów.", "answer": "braids", "gloss": "warkocze", "pre": "She wore a faded brown sailor hat and beneath the hat, extending down her back, were two ", "post": " of very thick, decidedly red hair.", "opts": [{"w": "braids", "s": "cur"}, {"w": "shingles", "s": "cur"}, {"w": "willows", "s": "prev"}, {"w": "agencies", "s": "ngsl"}]}, {"ch": 2, "en": "It was a pretty road, running along between snug farmsteads, with now and again a bit of balsamy fir wood to drive through or a hollow where wild plums hung out their filmy bloom.", "pl": "Była to ładna droga, wiodąca między zacisznymi zagrodami, raz po raz przez skrawek balsamicznego lasu jodłowego albo kotlinkę, gdzie dzikie śliwy wywieszały swój mglisty kwiat.", "answer": "snug", "gloss": "przytulny, zaciszny", "pre": "It was a pretty road, running along between ", "post": " farmsteads, with now and again a bit of balsamy fir wood to drive through or a hollow where wild plums hung out their filmy bloom.", "opts": [{"w": "snug", "s": "cur"}, {"w": "thick", "s": "cur"}, {"w": "prim", "s": "prev"}, {"w": "financial", "s": "ngsl"}]}, {"ch": 2, "en": "Matthew encountered the stationmaster locking up the ticket office preparatory to going home for supper, and asked him if the five-thirty train would soon be along.", "pl": "Matthew natknął się na naczelnika stacji, który zamykał kasę, szykując się do powrotu na kolację, i zapytał go, czy pociąg o wpół do szóstej będzie wkrótce.", "answer": "encountered", "gloss": "natknąć się na, napotkać", "pre": "Matthew ", "post": " the stationmaster locking up the ticket office preparatory to going home for supper, and asked him if the five-thirty train would soon be along.", "opts": [{"w": "encountered", "s": "cur"}, {"w": "dreaded", "s": "cur"}, {"w": "disapproved", "s": "prev"}, {"w": "contracted", "s": "ngsl"}]}, {"ch": 1, "en": "Mrs. Rachel prided herself on always speaking her mind; she proceeded to speak it now, having adjusted her mental attitude to this amazing piece of news.", "pl": "Pani Rachel szczyciła się tym, że zawsze mówi, co myśli; przystąpiła więc do mówienia, nastawiwszy się wewnętrznie na tę zdumiewającą nowinę.", "answer": "amazing", "gloss": "zdumiewający, oszałamiający", "pre": "Mrs. Rachel prided herself on always speaking her mind; she proceeded to speak it now, having adjusted her mental attitude to this ", "post": " piece of news.", "opts": [{"w": "amazing", "s": "cur"}, {"w": "grassy", "s": "cur"}, {"w": "foolish", "s": "cur"}, {"w": "cultured", "s": "ngsl"}]}, {"ch": 2, "en": "Matthew dreaded all women except Marilla and Mrs. Rachel; he had an uncomfortable feeling that the mysterious creatures were secretly laughing at him.", "pl": "Matthew bał się wszystkich kobiet poza Marillą i panią Rachel; miał nieprzyjemne uczucie, że te tajemnicze istoty śmieją się z niego po cichu.", "answer": "uncomfortable", "gloss": "nieprzyjemny, niewygodny", "pre": "Matthew dreaded all women except Marilla and Mrs. Rachel; he had an ", "post": " feeling that the mysterious creatures were secretly laughing at him.", "opts": [{"w": "uncomfortable", "s": "cur"}, {"w": "eccentric", "s": "cur"}, {"w": "intricate", "s": "prev"}, {"w": "diseased", "s": "ngsl"}]}, {"ch": 2, "en": "Her face was small, white and thin, also much freckled; her mouth was large and so were her eyes, which looked green in some lights and moods and gray in others.", "pl": "Jej twarz była mała, biała i chuda, a przy tym mocno pokryta piegami; usta miała duże, oczy także — w jednym świetle i nastroju wydawały się zielone, w innym szare.", "answer": "freckled", "gloss": "pokryty piegami", "pre": "Her face was small, white and thin, also much ", "post": "; her mouth was large and so were her eyes, which looked green in some lights and moods and gray in others.", "opts": [{"w": "freckled", "s": "cur"}, {"w": "belted", "s": "cur"}, {"w": "imported", "s": "prev"}, {"w": "documented", "s": "ngsl"}]}, {"ch": 2, "en": "She couldn't be left at Bright River anyhow, no matter what mistake had been made, so all questions and explanations might as well be deferred until he was safely back at Green Gables.", "pl": "I tak nie można było zostawić jej w Bright River, niezależnie od tego, jaka pomyłka się zdarzyła, więc wszystkie pytania i wyjaśnienia mogły poczekać, aż bezpiecznie wróci do Green Gables.", "answer": "deferred", "gloss": "odłożony, odroczony", "pre": "She couldn't be left at Bright River anyhow, no matter what mistake had been made, so all questions and explanations might as well be ", "post": " until he was safely back at Green Gables.", "opts": [{"w": "deferred", "s": "cur"}, {"w": "planted", "s": "cur"}, {"w": "bidden", "s": "prev"}, {"w": "boxed", "s": "ngsl"}]}, {"ch": 1, "en": "It's so seldom Matthew sets his mind on anything that when he does I always feel it's my duty to give in.", "pl": "Matthew tak rzadko się na coś upiera, że kiedy to robi, zawsze czuję, że moim obowiązkiem jest ustąpić.", "answer": "duty", "gloss": "obowiązek", "pre": "It's so seldom Matthew sets his mind on anything that when he does I always feel it's my ", "post": " to give in.", "opts": [{"w": "duty", "s": "cur"}, {"w": "buggy", "s": "cur"}, {"w": "cascade", "s": "cur"}, {"w": "agency", "s": "ngsl"}]}], "g6": [{"ch": 2, "en": "Mrs. Spencer said it was eight miles.", "pl": "Pani Spencer mówiła, że to osiem mil.", "toks": [["Mrs.", 0], ["Spencer", 0], ["said", 0], ["it", 1], ["was", 1], ["eight", 0], ["miles.", 0]], "mov": 0}, {"ch": 3, "en": "But Anne could not eat.", "pl": "Ale Anne nie mogła jeść.", "toks": [["But", 1], ["Anne", 0], ["could", 1], ["not", 1], ["eat.", 0]], "mov": 0}, {"ch": 5, "en": "Marilla asked no more questions.", "pl": "Marilla nie zadawała już więcej pytań.", "toks": [["Marilla", 0], ["asked", 0], ["no", 1], ["more", 0], ["questions.", 0]], "mov": 0}, {"ch": 7, "en": "They made us learn the whole catechism.", "pl": "Kazali nam uczyć się całego katechizmu.", "toks": [["They", 1], ["made", 0], ["us", 1], ["learn", 0], ["the", 1], ["whole", 0], ["catechism.", 0]], "mov": 0}, {"ch": 8, "en": "Anne drew a long breath.", "pl": "Anne wzięła głęboki oddech.", "toks": [["Anne", 0], ["drew", 0], ["a", 1], ["long", 0], ["breath.", 0]], "mov": 0}, {"ch": 10, "en": "Marilla's crispness gave no sign of her relief.", "pl": "Szorstkość Marilli nie zdradzała ani śladu ulgi.", "toks": [["Marilla's", 0], ["crispness", 0], ["gave", 0], ["no", 1], ["sign", 0], ["of", 1], ["her", 1], ["relief.", 0]], "mov": 0}, {"ch": 13, "en": "Matthew is going to make us a table.", "pl": "Matthew zrobi nam stolik.", "toks": [["Matthew", 0], ["is", 1], ["going", 0], ["to", 1], ["make", 0], ["us", 1], ["a", 1], ["table.", 0]], "mov": 0}, {"ch": 14, "en": "She was worried about her valuable brooch.", "pl": "Martwiła się o swoją cenną broszkę.", "toks": [["She", 1], ["was", 1], ["worried", 0], ["about", 1], ["her", 1], ["valuable", 0], ["brooch.", 0]], "mov": 0}, {"ch": 20, "en": "The dreadful return journey had to be faced.", "pl": "Trzeba było stawić czoło okropnej drodze powrotnej.", "toks": [["The", 1], ["dreadful", 0], ["return", 0], ["journey", 0], ["had", 0], ["to", 1], ["be", 1], ["faced.", 0]], "mov": 0}, {"ch": 21, "en": "She had discovered another kindred spirit.", "pl": "Odkryła kolejną bratnią duszę.", "toks": [["She", 1], ["had", 1], ["discovered", 0], ["another", 1], ["kindred", 0], ["spirit.", 0]], "mov": 0}, {"ch": 23, "en": "Anne tossed her red braids.", "pl": "Anne potrząsnęła rudymi warkoczami.", "toks": [["Anne", 0], ["tossed", 0], ["her", 1], ["red", 0], ["braids.", 0]], "mov": 0}, {"ch": 24, "en": "Marilla thought it all rank foolishness.", "pl": "Marilla uważała to wszystko za czyste głupstwo.", "toks": [["Marilla", 0], ["thought", 0], ["it", 1], ["all", 1], ["rank", 0], ["foolishness.", 0]], "mov": 0}, {"ch": 28, "en": "The flat began to leak.", "pl": "Płaskodenna łódka zaczęła przeciekać.", "toks": [["The", 1], ["flat", 0], ["began", 0], ["to", 1], ["leak.", 0]], "mov": 0}, {"ch": 32, "en": "She could not move a step.", "pl": "Nie mogła zrobić ani kroku.", "toks": [["She", 1], ["could", 1], ["not", 1], ["move", 0], ["a", 1], ["step.", 0]], "mov": 0}, {"ch": 38, "en": "Anne wondered if she had heard aright.", "pl": "Anne zastanawiała się, czy dobrze usłyszała.", "toks": [["Anne", 0], ["wondered", 0], ["if", 1], ["she", 1], ["had", 1], ["heard", 0], ["aright.", 0]], "mov": 0}]};
+const G3 = [
+ { lemma:"deserted", pos:"adj", def:"Empty of people, with nobody left in it.", leak:null,
+   dist:[{w:"evident",src:"bieżący rozdział"},{w:"whitewashed",src:"bieżący rozdział"},{w:"scrawny",src:"bieżący rozdział"}],
+   ctx:"The long platform was almost deserted; the only living creature in sight being a girl who was sitting on a pile of shingles at the extreme end.",
+   ch:"rozdz. II", pl:"Długi peron był niemal opustoszały; jedyną żywą istotą w zasięgu wzroku była dziewczynka siedząca na stosie gontów na samym końcu.",
+   gloss:"opustoszały, wyludniony" },
+ { lemma:"braid", pos:"noun", def:"A length of hair divided into three parts and woven together.", leak:null,
+   dist:[{w:"reverie",src:"bieżący rozdział"},{w:"master",src:"bieżący rozdział"},{w:"mist",src:"bieżący rozdział"}],
+   ctx:"She twitched one of her long glossy braids over her thin shoulder and held it up before Matthew's eyes.",
+   ch:"rozdz. II", pl:"Szarpnęła jeden ze swoich długich, lśniących warkoczy przez chude ramię i podniosła go Matthew przed oczy.",
+   gloss:"warkocz" },
+ { lemma:"snug", pos:"adj", def:"Small, warm and comfortable to be in.", leak:null,
+   dist:[{w:"scrawny",src:"bieżący rozdział"},{w:"extreme",src:"bieżący rozdział"},{w:"stray",src:"bieżący rozdział"}],
+   ctx:"Below was a little valley and beyond a long, gently-rising slope with snug farmsteads scattered along it.",
+   ch:"rozdz. II", pl:"W dole leżała mała dolina, a za nią długie, łagodnie wznoszące się zbocze z rozsianymi po nim zacisznymi zagrodami.",
+   gloss:"zaciszny, przytulny" },
+ { lemma:"brook", pos:"noun", def:"A small natural stream of fresh water.", leak:null,
+   dist:[{w:"energy",src:"bieżący rozdział"},{w:"lane",src:"bieżący rozdział"},{w:"bell",src:"bieżący rozdział"}],
+   ctx:"It's always been one of my dreams to live near a brook.",
+   ch:"rozdz. II", pl:"Zawsze marzyłam o tym, żeby mieszkać blisko strumienia.",
+   gloss:"strumień" },
+ { lemma:"canopy", pos:"noun", def:"A roof-like cover formed high above by spreading branches.", leak:null,
+   dist:[{w:"watch",src:"bieżący rozdział"},{w:"purple",src:"bieżący rozdział"},{w:"vision",src:"bieżący rozdział"}],
+   ctx:"Overhead was one long canopy of snowy fragrant bloom.",
+   ch:"rozdz. II", pl:"Nad głowami rozciągało się jedno długie sklepienie śnieżnobiałego, pachnącego kwiecia.",
+   gloss:"sklepienie, baldachim" },
+ { lemma:"slope", pos:"noun", def:"A piece of ground that rises or falls at an angle, never level.", leak:null,
+   dist:[{w:"boat",src:"bieżący rozdział"},{w:"people",src:"bieżący rozdział"},{w:"name",src:"bieżący rozdział"}],
+   ctx:"Even when they had passed out and were driving down the long slope to Newbridge she never moved or spoke.",
+   ch:"rozdz. II", pl:"Nawet kiedy wyjechali i zjeżdżali długim zboczem do Newbridge, ani się nie poruszyła, ani nie odezwała.",
+   gloss:"zbocze, stok" },
+ { lemma:"bloom", pos:"noun", def:"The mass of open flowers on a tree, seen all at once.", leak:null,
+   dist:[{w:"drive",src:"bieżący rozdział"},{w:"nodding",src:"bieżący rozdział"},{w:"plume",src:"bieżący rozdział"}],
+   ctx:"Oh, there are a lot more cherry-trees all in bloom!",
+   ch:"rozdz. II", pl:"Och, jest tu jeszcze o wiele więcej wiśni w pełnym kwieciu!",
+   gloss:"kwiecie, kwitnienie" },
+ { lemma:"silence", pos:"noun", def:"The state in which no sound at all is made.", leak:null,
+   dist:[{w:"blossoming",src:"bieżący rozdział"},{w:"sign",src:"bieżący rozdział"},{w:"sleep",src:"bieżący rozdział"}],
+   ctx:"With a sigh of rapture she relapsed into silence.",
+   ch:"rozdz. II", pl:"Z westchnieniem zachwytu znów pogrążyła się w milczeniu.",
+   gloss:"milczenie, cisza" },
+ { lemma:"orphan", pos:"noun", def:"A child whose mother and father are both dead.", leak:null,
+   dist:[{w:"mood",src:"bieżący rozdział"},{w:"horizon",src:"bieżący rozdział"},{w:"train",src:"bieżący rozdział"}],
+   ctx:"All the orphans had to wear them, you know.",
+   ch:"rozdz. II", pl:"Wszystkie sieroty musiały je nosić, wiesz.",
+   gloss:"sierota" },
+ { lemma:"gaze", pos:"verb", def:"To gaze steadily at something far away for a long time.",
+   leak:{type:"forma dokładna", word:"gaze", by:"porównanie form powierzchniowych"},
+   dist:[{w:"assist",src:"bieżący rozdział"},{w:"extend",src:"bieżący rozdział"},{w:"conceal",src:"bieżący rozdział"}],
+   ctx:"Still with rapt face she gazed afar into the sunset west, with eyes that saw visions trooping splendidly across that glowing background.",
+   ch:"rozdz. II", pl:"Z wciąż zachwyconą twarzą wpatrywała się w dal, w zachód słońca, oczami, które widziały wizje wspaniale przeciągające na tym płonącym tle.",
+   gloss:"wpatrywać się" },
+ { lemma:"imagine", pos:"verb", def:"What you are doing when you are imagining a thing that is not real.",
+   leak:{type:"forma fleksyjna", word:"imagining", by:"stemmer fleksyjny: imagining → imagine"},
+   dist:[{w:"set",src:"bieżący rozdział"},{w:"question",src:"bieżący rozdział"},{w:"ripple",src:"bieżący rozdział"}],
+   ctx:"And then I can imagine that I'm dressed gorgeously.",
+   ch:"rozdz. II", pl:"A wtedy mogę sobie wyobrażać, że jestem wspaniale ubrana.",
+   gloss:"wyobrażać sobie" },
+ { lemma:"splendor", pos:"noun", def:"The quality of being splendid; magnificent, dazzling beauty.",
+   leak:{type:"forma derywacyjna", word:"splendid", by:"stemmer derywacyjny (Porter): splendid → splend, splendor → splend"},
+   dist:[{w:"schoolmaster",src:"bieżący rozdział"},{w:"brow",src:"bieżący rozdział"},{w:"demand",src:"bieżący rozdział"}],
+   ctx:"She leaned back in the buggy, her thin hands clasped before her, her face lifted rapturously to the white splendor above.",
+   ch:"rozdz. II", pl:"Odchyliła się w bryczce, chude ręce splecione przed sobą, twarz wzniesioną w zachwycie ku białej wspaniałości w górze.",
+   gloss:"wspaniałość, blask" }
+];
+const G4 = [
+ { ch:"rozdz. II", lemma:"strike", pos:"verb", orig:"strike", sub:"knock", bad:false,
+   entry:{met:true,via:"gra 1, jedna próba"},
+   en:"Its beauty seemed to strike the child dumb.",
+   pl:"Jego piękno jakby odebrało dziecku mowę.",
+   field:"uderzanie: strike · hit · knock · beat",
+   why:"„knock … dumb” nie istnieje jako związek; „strike dumb” to utarte wyrażenie „odebrać mowę”. Pole znaczeniowe to samo, kolokacja inna." },
+ { ch:"rozdz. II", lemma:"sit", pos:"verb", orig:"sitting", sub:"perching", bad:false,
+   entry:{met:true,via:"gra 5, poprawny wybór"},
+   en:"She's sitting out there on the shingles.",
+   pl:"Siedzi tam na gontach.",
+   field:"przebywanie w pozycji: sit · perch · squat · lounge",
+   why:"„perch” to przysiadanie na czymś wąskim i chwiejnym, zwykle o ptaku; o dziecku na stosie gontów mówi się „sit”. Pole to samo, nacechowanie inne." },
+ { ch:"rozdz. I", lemma:"turn", pos:"verb", orig:"turning", sub:"rotating", bad:false,
+   entry:{met:true,via:"gra 2, poprawne przypomnienie"},
+   en:"Well, the world was certainly turning upside down!",
+   pl:"No cóż, świat najwyraźniej wywracał się do góry nogami!",
+   field:"obrót: turn · rotate · revolve · spin",
+   why:"„rotate upside down” to opis techniczny obrotu bryły; „turn upside down” jest tu idiomem o świecie na opak. Pole to samo, rejestr nie do pogodzenia z resztą zdania." },
+ { ch:"rozdz. II", lemma:"asylum", pos:"noun", orig:"asylum", sub:"hovel", bad:false,
+   entry:{met:true,via:"gra 5, poprawny wybór"},
+   en:"But the asylum was the worst.",
+   pl:"Ale sierociniec był najgorszy.",
+   field:"budynek dla ludzi: asylum · hovel · hut · haven",
+   why:"„hovel” to rudera, nie instytucja; w tym miejscu lektury mowa o sierocińcu jako placówce. Oba słowa są z pola „miejsce zamieszkania”, odniesienie inne." },
+ { ch:"rozdz. I", lemma:"think", pos:"verb", orig:"thought", sub:"reasoned", bad:false,
+   entry:{met:true,via:"gra 1, dwie próby"},
+   en:"She thought in exclamation points.",
+   pl:"Myślała wykrzyknikami.",
+   field:"operacje umysłu: think · reason · reflect · ponder",
+   why:"„reasoned” to wnioskowanie krok po kroku; żart zdania polega na spontanicznym myśleniu wykrzyknikami. Pole to samo, sens przeciwny." },
+ { ch:"rozdz. II", lemma:"love", pos:"verb", orig:"love", sub:"adore", bad:true,
+   entry:{met:true,via:"gra 2, poprawne przypomnienie"},
+   en:"I'm glad because I love driving.",
+   pl:"Cieszę się, bo bardzo lubię jeździć.",
+   field:"upodobanie: love · adore · cherish · relish",
+   why:"„I adore driving” jest w tym zdaniu równie poprawne jak „I love driving”. Zadanie NIE MA dobrej odpowiedzi — zdanie po podstawieniu jest bez zarzutu." },
+ { ch:"rozdz. II", lemma:"brook", pos:"noun", orig:"brook", sub:"river", bad:true,
+   entry:{met:true,via:"gra 5, poprawny wybór"},
+   en:"Is there a brook anywhere near Green Gables?",
+   pl:"Czy gdzieś blisko Green Gables jest strumień?",
+   field:"ciek wodny: brook · river · rivulet · stream",
+   why:"„Is there a river anywhere near Green Gables?” to zdanie w pełni poprawne — tylko oryginał mówi „brook”. Drugie zadanie bez dobrej odpowiedzi; samo pole znaczeniowe nie wystarcza." },
+ { ch:"rozdz. II", lemma:"shut", pos:"verb", orig:"shut", sub:"sealed", bad:false,
+   entry:{met:false,via:null},
+   en:"So I shut my eyes.",
+   pl:"Więc zamknęłam oczy.",
+   field:"zamykanie: shut · close · seal · fasten",
+   why:"„sealed my eyes” znaczy zakleić je czymś na stałe; tu chodzi o zwykłe zamknięcie powiek. Karta i tak nie wchodzi do losowania — warunek wejścia niespełniony." }
+];
+const DATA = {"cw": [{"rows": 5, "cols": 3, "e": [{"n": 3, "d": "A", "r": 1, "c": 0, "en": "tea", "pl": "herbata", "ctx": "If you'll get me a cup of tea I'll be thankful.", "ch": 38}, {"n": 4, "d": "A", "r": 4, "c": 0, "en": "cry", "pl": "płakać", "ctx": "\"Nonsense,\" said Marilla, vexed at herself for having made the child cry.", "ch": 12}, {"n": 1, "d": "D", "r": 0, "c": 0, "en": "attic", "pl": "strych", "ctx": "\"I feel just like studying with might and main,\" she declared as she brought her books down from the attic.", "ch": 31}, {"n": 2, "d": "D", "r": 0, "c": 2, "en": "happy", "pl": "szczęśliwy", "ctx": "I can't feel exactly perfectly happy because--well, what color would you call this?\"", "ch": 2}], "dis": ["tired", "braid"], "x": 4}, {"rows": 7, "cols": 6, "e": [{"n": 2, "d": "A", "r": 1, "c": 0, "en": "dress", "pl": "sukienka", "ctx": "But I do hope that some day I shall have a white dress.", "ch": 2}, {"n": 4, "d": "A", "r": 3, "c": 1, "en": "plum", "pl": "śliwka", "ctx": "Here and there a wild plum leaned out from the bank like a white-clad girl tip-toeing to her own reflection.", "ch": 2}, {"n": 5, "d": "A", "r": 5, "c": 1, "en": "cruel", "pl": "okrutny", "ctx": "\"Oh, Marilla, how can you be so cruel?\" sobbed Anne.", "ch": 20}, {"n": 1, "d": "D", "r": 0, "c": 2, "en": "cellar", "pl": "piwnica", "ctx": "And then shall I run down the cellar and get some russets, Matthew?", "ch": 18}, {"n": 3, "d": "D", "r": 1, "c": 4, "en": "summer", "pl": "lato", "ctx": "I really think the woods are just as lovely in winter as in summer.", "ch": 26}], "dis": ["river", "clever"], "x": 6}, {"rows": 8, "cols": 7, "e": [{"n": 2, "d": "A", "r": 1, "c": 0, "en": "forget", "pl": "zapominać", "ctx": "And I said it over and over so that I wouldn't forget it.", "ch": 14}, {"n": 4, "d": "A", "r": 4, "c": 1, "en": "church", "pl": "kościół", "ctx": "To the west a dark church spire rose up against a marigold sky.", "ch": 2}, {"n": 5, "d": "A", "r": 6, "c": 1, "en": "prayer", "pl": "modlitwa", "ctx": "Now, sit down in the corner and learn that prayer off by heart.\"", "ch": 8}, {"n": 1, "d": "D", "r": 0, "c": 2, "en": "brother", "pl": "brat", "ctx": "He'd always been such a good, kind brother to me--but God knows best.\"", "ch": 37}, {"n": 3, "d": "D", "r": 1, "c": 5, "en": "teacher", "pl": "nauczyciel", "ctx": "I don't think a teacher should take such a mean advantage, do you?", "ch": 18}], "dis": ["brooch", "golden"], "x": 6}, {"rows": 8, "cols": 6, "e": [{"n": 2, "d": "A", "r": 2, "c": 1, "en": "sugar", "pl": "cukier", "ctx": "It's not good sugar, either--it's coarse and dark--William Blair doesn't usually keep sugar like that.\"", "ch": 25}, {"n": 3, "d": "A", "r": 4, "c": 0, "en": "wreath", "pl": "wieniec", "ctx": "Diana, turning pale with pity, plucked the wreath from Anne's hair and squeezed her hand.", "ch": 15}, {"n": 5, "d": "A", "r": 7, "c": 0, "en": "kettle", "pl": "czajnik", "ctx": "Flora Jane, go out and put the kettle on.", "ch": 6}, {"n": 1, "d": "D", "r": 0, "c": 5, "en": "birch", "pl": "brzoza", "ctx": "Diana and I are going to build a playhouse in Mr. William Bell's birch grove tomorrow.", "ch": 12}, {"n": 2, "d": "D", "r": 2, "c": 1, "en": "spruce", "pl": "świerk", "ctx": "\"The spruce wood over the brook,\" said Anne in a whisper.", "ch": 20}, {"n": 4, "d": "D", "r": 4, "c": 3, "en": "aunt", "pl": "ciotka", "ctx": "\"I've never had an aunt or any relation at all--not even a grandmother.", "ch": 8}], "dis": ["goose", "sister"], "x": 7}, {"rows": 4, "cols": 6, "e": [{"n": 1, "d": "A", "r": 0, "c": 2, "en": "lily", "pl": "lilia", "ctx": "A white lily was not obtainable just then, but the effect of a tall blue iris placed in one of Anne's folded hands was all that could be desired.", "ch": 28}, {"n": 3, "d": "A", "r": 1, "c": 0, "en": "sea", "pl": "morze", "ctx": "\"Isn't the sea wonderful?\" said Anne, rousing from a long, wide-eyed silence.", "ch": 5}, {"n": 4, "d": "A", "r": 3, "c": 2, "en": "poor", "pl": "biedny", "ctx": "Well, I'm sorry for that poor young one and no mistake.", "ch": 1}, {"n": 1, "d": "D", "r": 0, "c": 2, "en": "lamp", "pl": "lampa", "ctx": "\"Well, I guess I'll light the lamp and get to work,\" said Marilla.", "ch": 30}, {"n": 2, "d": "D", "r": 0, "c": 5, "en": "year", "pl": "rok", "ctx": "\"Are you going to be back next year, Miss Stacy?\" asked Josie Pye.", "ch": 30}], "dis": ["boat", "moon"], "x": 5}, {"rows": 6, "cols": 8, "e": [{"n": 3, "d": "A", "r": 1, "c": 1, "en": "leaf", "pl": "liść", "ctx": "A huge cherry-tree grew outside, so close that its boughs tapped against the house, and it was so thick-set with blossoms that hardly a leaf was to be seen.", "ch": 4}, {"n": 5, "d": "A", "r": 3, "c": 0, "en": "doctor", "pl": "lekarz", "ctx": "You must just imagine my relief, doctor, because I can't express it in words.", "ch": 18}, {"n": 6, "d": "A", "r": 5, "c": 2, "en": "letter", "pl": "list", "ctx": "Mrs. Allan left the letter for me at the post office.", "ch": 22}, {"n": 1, "d": "D", "r": 0, "c": 2, "en": "pencil", "pl": "ołówek", "ctx": "Anne drew a long breath of happiness as she sharpened her pencil and arranged her picture cards in her desk.", "ch": 24}, {"n": 2, "d": "D", "r": 0, "c": 7, "en": "winter", "pl": "zima", "ctx": "Anne came dancing home in the purple winter twilight across the snowy places.", "ch": 18}, {"n": 4, "d": "D", "r": 1, "c": 4, "en": "frost", "pl": "mróz", "ctx": "A bright fire was glowing in the old-fashioned Waterloo stove and blue-white frost crystals were shining on the windowpanes.", "ch": 18}], "dis": ["cherry", "sermon"], "x": 7}, {"rows": 5, "cols": 4, "e": [{"n": 2, "d": "A", "r": 1, "c": 0, "en": "warm", "pl": "ciepły", "ctx": "It was pleasantly warm and dimly lighted by the embers of a fire in the grate.", "ch": 19}, {"n": 3, "d": "A", "r": 4, "c": 0, "en": "knee", "pl": "kolano", "ctx": "Anne knelt at Marilla's knee and looked up gravely.", "ch": 7}, {"n": 1, "d": "D", "r": 0, "c": 2, "en": "prize", "pl": "nagroda", "ctx": "Josie Pye took first prize for knitted lace.", "ch": 29}, {"n": 2, "d": "D", "r": 1, "c": 0, "en": "week", "pl": "tydzień", "ctx": "A week after the tea at the manse Diana Barry gave a party.", "ch": 23}], "dis": ["gold", "cheek"], "x": 4}, {"rows": 7, "cols": 7, "e": [{"n": 2, "d": "A", "r": 1, "c": 0, "en": "sleeves", "pl": "rękawy", "ctx": "Anne felt that life was really not worth living without puffed sleeves.", "ch": 11}, {"n": 4, "d": "A", "r": 4, "c": 1, "en": "hill", "pl": "wzgórze", "ctx": "When they had driven up the further hill and around a corner Matthew said:", "ch": 2}, {"n": 5, "d": "A", "r": 6, "c": 0, "en": "night", "pl": "noc", "ctx": "Anne always remembered the silvery, peaceful beauty and fragrant calm of that night.", "ch": 36}, {"n": 1, "d": "D", "r": 0, "c": 2, "en": "wedding", "pl": "ślub", "ctx": "It's so much more romantic to end a story up with a funeral than a wedding.", "ch": 26}, {"n": 3, "d": "D", "r": 1, "c": 4, "en": "violet", "pl": "fioletowy", "ctx": "I can imagine that I have a beautiful rose-leaf complexion and lovely starry violet eyes.", "ch": 2}], "dis": ["concert", "book"], "x": 6}], "pr": [{"t": "Dom", "p": [{"en": "kitchen", "pl": "kuchnia", "ctx": "She went back to the kitchen with the wine bottle in her hand.", "ch": 16}, {"en": "window", "pl": "okno", "ctx": "Anne sat long at her window that night companioned by a glad content.", "ch": 38}, {"en": "floor", "pl": "podłoga", "ctx": "With a bound she was out of bed and across the floor.", "ch": 4}, {"en": "roof", "pl": "dach", "ctx": "\"You must say your prayers while you are under my roof, Anne.\"", "ch": 7}]}, {"t": "Przyroda", "p": [{"en": "brook", "pl": "strumyk", "ctx": "It's always been one of my dreams to live near a brook.", "ch": 2}, {"en": "orchard", "pl": "sad", "ctx": "\"Let's go out to the orchard and get some of the Red Sweetings, Diana.", "ch": 16}, {"en": "maple", "pl": "klon", "ctx": "There are two maple trees on it and the brook flows right around it.", "ch": 20}, {"en": "pond", "pl": "staw", "ctx": "\"I forgave you that day by the pond landing, although I didn't know it.", "ch": 38}]}, {"t": "Uczucia", "p": [{"en": "pride", "pl": "duma", "ctx": "When I saw you come into church last Sunday my heart swelled with pride to think you were my dearest friend.", "ch": 29}, {"en": "shame", "pl": "wstyd", "ctx": "Her whole being seethed with shame and anger and humiliation.", "ch": 15}, {"en": "joy", "pl": "radość", "ctx": "But Anne counted it all joy, and was up before sunrise on Tuesday morning.", "ch": 29}, {"en": "anger", "pl": "gniew", "ctx": "I'm too sorry for you to leave any room for anger in my mind.", "ch": 9}]}, {"t": "Charakter", "p": [{"en": "proud", "pl": "dumny", "ctx": "Anyhow, I was proud of Anne tonight, although I'm not going to tell her so.\"", "ch": 25}, {"en": "lonely", "pl": "samotny", "ctx": "And up-stairs, in the east gable, a lonely, heart-hungry, friendless child cried herself to sleep.", "ch": 3}, {"en": "honest", "pl": "uczciwy", "ctx": "When she finished there were bursts of honest applause.", "ch": 33}, {"en": "quiet", "pl": "cichy", "ctx": "I want to be quite silent and quiet and try to realize it.", "ch": 37}]}, {"t": "Szkoła i książki", "p": [{"en": "slate", "pl": "tabliczka szkolna", "ctx": "Anne had brought her slate down on Gilbert's head and cracked it--slate not head--clear across.", "ch": 15}, {"en": "lesson", "pl": "lekcja", "ctx": "\"I took the amethyst brooch,\" said Anne, as if repeating a lesson she had learned.", "ch": 14}, {"en": "chapter", "pl": "rozdział", "ctx": "I sat just as still as I could and the text was Revelations, third chapter, second and third verses.", "ch": 11}, {"en": "novel", "pl": "powieść", "ctx": "When I was a girl I wasn't so much as allowed to look at a novel.\"", "ch": 30}]}, {"t": "Jedzenie", "p": [{"en": "butter", "pl": "masło", "ctx": "Clara Louise MacPherson took a prize for painting, and Mrs. Lynde got first prize for homemade butter and cheese.", "ch": 29}, {"en": "milk", "pl": "mleko", "ctx": "\"Gertie Pye actually went and put her milk bottle in my place in the brook yesterday.", "ch": 15}, {"en": "apple", "pl": "jabłko", "ctx": "Anne looked at Marilla through the apple blossoms, her eyes aglow with interest.", "ch": 8}, {"en": "pie", "pl": "placek", "ctx": "So that is how I came to forget the pie.", "ch": 20}]}, {"t": "Czynności", "p": [{"en": "forgive", "pl": "wybaczać", "ctx": "\"I think you ought to forgive us, Miss Barry, now that we've apologized.", "ch": 19}, {"en": "promise", "pl": "obiecywać", "ctx": "\"No; Miss Stacy has made us promise not to open a book at all.", "ch": 32}, {"en": "punish", "pl": "karać", "ctx": "\"Well now, you'll have to punish her,\" said Matthew, reaching for his hat.", "ch": 14}, {"en": "imagine", "pl": "wyobrażać sobie", "ctx": "I've never seen one, but I can imagine what she would look like.", "ch": 2}]}, {"t": "Ubiór i ozdoby", "p": [{"en": "ribbon", "pl": "wstążka", "ctx": "It was lovely of Mrs. Lynde to give me the ribbon too.", "ch": 25}, {"en": "apron", "pl": "fartuch", "ctx": "I've got my patchwork scissors in my apron pocket fortunately,\" said Anne.", "ch": 17}, {"en": "shawl", "pl": "szal", "ctx": "That old black shawl of your mother's will be just the thing, Diana.\"", "ch": 28}, {"en": "pearl", "pl": "perła", "ctx": "\"I'm quite content to be Anne of Green Gables, with my string of pearl beads.", "ch": 33}]}, {"t": "Pogoda i pora dnia", "p": [{"en": "snow", "pl": "śnieg", "ctx": "Anne reveled in the drive to the hall, slipping along over the satin-smooth roads with the snow crisping under the runners.", "ch": 19}, {"en": "cloud", "pl": "chmura", "ctx": "If you do you will cover my life with a dark cloud of woe.\"", "ch": 16}, {"en": "sunset", "pl": "zachód słońca", "ctx": "It was sunset when they passed through White Sands and turned into the shore road.", "ch": 29}, {"en": "evening", "pl": "wieczór", "ctx": "That evening Marilla told the whole story to Matthew over her stocking basket.", "ch": 14}]}, {"t": "Ludzie", "p": [{"en": "orphan", "pl": "sierota", "ctx": "Mrs. Lynde says she knows an orphan girl who tried to poison her benefactor.", "ch": 21}, {"en": "friend", "pl": "przyjaciel", "ctx": "\"Will you swear to be my friend forever and ever?\" demanded Anne eagerly.", "ch": 12}, {"en": "minister", "pl": "pastor", "ctx": "You know I never use that except for the minister or the Aids.", "ch": 16}, {"en": "uncle", "pl": "wujek", "ctx": "Frank Stockley told me--his uncle is one of the board of governors, you know.", "ch": 34}]}]};
+const BOOK = 'Anne of Green Gables';     /* tytuł lektury źródłowych zdań (pole book w magazynie) */
+
+const POOLS = {
+  1: MAT.g5,
+  2: MAT.g6,
+  3: G3.filter(it => !it.leak),                    /* tylko definicje, które przeszły kontrolę wycieku */
+  4: G4.filter(it => !it.bad && it.entry.met),     /* tylko podstawienia z jedną dobrą odpowiedzią */
+  5: DATA.cw,
+  6: []                                            /* gra 6 — zadania generowane z kolekcji */
+};
+
+/* Słownik (forma → lemat + SŁOWNIKOWE polskie znaczenie) dla słów, które gry pozwalają zapisać:
+   odpowiedzi i wszystkie opcje gry 1, opcje (dystraktory) gry 3, słowa zdań gry 4.
+   kind:"phrase" = zapis jako fraza (np. „upside” w „upside down”). */
+const DICT = {
+  /* gra 1 — odpowiedzi */
+  deserted:{lemma:'deserted', gl:'opustoszały, wyludniony'}, braids:{lemma:'braid', gl:'warkocz'},
+  snug:{lemma:'snug', gl:'przytulny, zaciszny'}, encountered:{lemma:'encounter', gl:'natknąć się na, napotkać'},
+  amazing:{lemma:'amazing', gl:'zdumiewający, oszałamiający'}, uncomfortable:{lemma:'uncomfortable', gl:'nieprzyjemny, niewygodny'},
+  freckled:{lemma:'freckled', gl:'piegowaty'}, deferred:{lemma:'defer', gl:'odkładać, odraczać'}, duty:{lemma:'duty', gl:'obowiązek'},
+  /* gra 1 — pozostałe opcje */
+  balsamy:{lemma:'balsamy', gl:'balsamiczny, wonny'}, distrustful:{lemma:'distrustful', gl:'nieufny'},
+  economic:{lemma:'economic', gl:'ekonomiczny, gospodarczy'}, shingles:{lemma:'shingle', gl:'gont'},
+  willows:{lemma:'willow', gl:'wierzba'}, agencies:{lemma:'agency', gl:'agencja'}, agency:{lemma:'agency', gl:'agencja'},
+  thick:{lemma:'thick', gl:'gruby, gęsty'}, prim:{lemma:'prim', gl:'sztywny, pruderyjny'}, financial:{lemma:'financial', gl:'finansowy'},
+  dreaded:{lemma:'dread', gl:'bać się, lękać się'}, disapproved:{lemma:'disapprove', gl:'nie pochwalać, potępiać'},
+  contracted:{lemma:'contract', gl:'kurczyć się; zawrzeć (umowę)'}, grassy:{lemma:'grassy', gl:'trawiasty, porośnięty trawą'},
+  foolish:{lemma:'foolish', gl:'głupi, niemądry'}, cultured:{lemma:'cultured', gl:'kulturalny, wykształcony'},
+  eccentric:{lemma:'eccentric', gl:'ekscentryczny, dziwaczny'}, intricate:{lemma:'intricate', gl:'zawiły, misterny'},
+  diseased:{lemma:'diseased', gl:'chory, schorowany'}, belted:{lemma:'belted', gl:'przepasany paskiem'},
+  imported:{lemma:'imported', gl:'importowany, sprowadzany'}, documented:{lemma:'documented', gl:'udokumentowany'},
+  planted:{lemma:'plant', gl:'sadzić; umieścić'}, bidden:{lemma:'bid', gl:'kazać, polecać (książk.)'},
+  boxed:{lemma:'box', gl:'pakować do pudełka'}, buggy:{lemma:'buggy', gl:'bryczka, lekki powozik'},
+  cascade:{lemma:'cascade', gl:'kaskada, wodospad'},
+  /* gra 3 — opcje (dystraktory) */
+  evident:{lemma:'evident', gl:'oczywisty, widoczny'}, whitewashed:{lemma:'whitewashed', gl:'pobielony wapnem'},
+  scrawny:{lemma:'scrawny', gl:'chudy, kościsty'}, reverie:{lemma:'reverie', gl:'zaduma, marzenie na jawie'},
+  master:{lemma:'master', gl:'pan, mistrz; nauczyciel'}, mist:{lemma:'mist', gl:'mgła, mgiełka'},
+  extreme:{lemma:'extreme', gl:'skrajny, krańcowy'}, stray:{lemma:'stray', gl:'zabłąkany, bezpański'},
+  energy:{lemma:'energy', gl:'energia'}, lane:{lemma:'lane', gl:'dróżka, wąska droga'}, bell:{lemma:'bell', gl:'dzwon, dzwonek'},
+  watch:{lemma:'watch', gl:'zegarek; obserwować'}, purple:{lemma:'purple', gl:'fioletowy, purpurowy'},
+  vision:{lemma:'vision', gl:'wizja; wzrok'}, boat:{lemma:'boat', gl:'łódź, łódka'}, people:{lemma:'people', gl:'ludzie'},
+  name:{lemma:'name', gl:'imię, nazwa'}, drive:{lemma:'drive', gl:'przejażdżka; jechać, prowadzić'},
+  nodding:{lemma:'nod', gl:'kiwać głową, skinąć'}, plume:{lemma:'plume', gl:'pióropusz; smuga (dymu)'},
+  blossoming:{lemma:'blossom', gl:'kwitnąć, rozkwitać'}, sign:{lemma:'sign', gl:'znak; podpisać'},
+  sleep:{lemma:'sleep', gl:'sen; spać'}, mood:{lemma:'mood', gl:'nastrój, humor'}, horizon:{lemma:'horizon', gl:'horyzont'},
+  train:{lemma:'train', gl:'pociąg'},
+  assist:{lemma:'assist', gl:'pomagać, asystować'}, extend:{lemma:'extend', gl:'rozciągać (się), przedłużać'},
+  conceal:{lemma:'conceal', gl:'ukrywać'}, set:{lemma:'set', gl:'kłaść, ustawiać; zestaw'}, question:{lemma:'question', gl:'pytanie'},
+  ripple:{lemma:'ripple', gl:'zmarszczka na wodzie, fala'}, schoolmaster:{lemma:'schoolmaster', gl:'nauczyciel (wiejskiej szkoły)'},
+  brow:{lemma:'brow', gl:'czoło; brew'}, demand:{lemma:'demand', gl:'żądanie; żądać'},
+  /* gra 4 — słowa zdań i słowa podstawione/oryginalne */
+  strike:{lemma:'strike', gl:'uderzyć'}, knock:{lemma:'knock', gl:'stukać, pukać'},
+  sitting:{lemma:'sit', gl:'siedzieć'}, perching:{lemma:'perch', gl:'przycupnąć, przysiąść'},
+  turning:{lemma:'turn', gl:'obracać (się), skręcać'}, rotating:{lemma:'rotate', gl:'obracać się, wirować'},
+  asylum:{lemma:'asylum', gl:'przytułek, sierociniec'}, hovel:{lemma:'hovel', gl:'rudera, nędzna chałupa'},
+  thought:{lemma:'think', gl:'myśleć'}, reasoned:{lemma:'reason', gl:'rozumować, wnioskować'},
+  shut:{lemma:'shut', gl:'zamknąć'}, sealed:{lemma:'seal', gl:'zapieczętować, szczelnie zamknąć'},
+  beauty:{lemma:'beauty', gl:'piękno, uroda'}, seemed:{lemma:'seem', gl:'wydawać się'}, child:{lemma:'child', gl:'dziecko'},
+  dumb:{lemma:'dumb', gl:'niemy, oniemiały'}, there:{lemma:'there', gl:'tam'}, well:{lemma:'well', gl:'cóż; dobrze'},
+  world:{lemma:'world', gl:'świat'}, certainly:{lemma:'certainly', gl:'z pewnością, na pewno'},
+  upside:{lemma:'upside down', gl:'do góry nogami', kind:'phrase'}, worst:{lemma:'worst', gl:'najgorszy'},
+  exclamation:{lemma:'exclamation', gl:'okrzyk'}, points:{lemma:'point', gl:'punkt; czubek'}
+};
+function dict(form){ return DICT[String(form).toLowerCase().replace(/’/g, "'")] || null; }
+
+/* Gra 4 — polskie tłumaczenia (robocze) do pokazania po werdykcie:
+   orig = słowo z lektury, sub = słowo podstawione, t = pozostałe wyrazy zdania
+   (gdy użytkownik wskaże błędne słowo, widzi jego tłumaczenie). Klucz: orig/sub. */
+const G4PL = {
+  'strike/knock': {orig:{lemma:'strike', gl:'uderzyć; tu: „strike dumb” — odebrać mowę'}, sub:{lemma:'knock', gl:'stukać, pukać; uderzać (o coś)'},
+    t:{its:'jego (o rzeczy)', beauty:'piękno', seemed:'wydawało się (seem)', to:'(znacznik bezokolicznika)', the:'(przedimek określony)', child:'dziecko', dumb:'niemy, oniemiały'}},
+  'sitting/perching': {orig:{lemma:'sit', gl:'siedzieć'}, sub:{lemma:'perch', gl:'przycupnąć; siedzieć na grzędzie (jak ptak)'},
+    t:{"she's":'ona jest (she is)', out:'na zewnątrz', there:'tam', on:'na', the:'(przedimek określony)', shingles:'gonty'}},
+  'turning/rotating': {orig:{lemma:'turn', gl:'obracać się; tu: „turn upside down” — wywracać się do góry nogami'}, sub:{lemma:'rotate', gl:'obracać się (wokół osi), wirować'},
+    t:{well:'cóż, no cóż', the:'(przedimek określony)', world:'świat', was:'był (be)', certainly:'z pewnością, najwyraźniej', upside:'„upside down” — do góry nogami', down:'w dół; „upside down” — do góry nogami'}},
+  'asylum/hovel': {orig:{lemma:'asylum', gl:'sierociniec, przytułek'}, sub:{lemma:'hovel', gl:'rudera, nędzna chałupa'},
+    t:{but:'ale', the:'(przedimek określony)', was:'był (be)', worst:'najgorszy'}},
+  'thought/reasoned': {orig:{lemma:'think', gl:'myśleć'}, sub:{lemma:'reason', gl:'rozumować, wnioskować'},
+    t:{she:'ona', in:'w; tu: „think in” — myśleć (czymś)', exclamation:'okrzyk; „exclamation point” — wykrzyknik', points:'punkty; „exclamation points” — wykrzykniki'}},
+  'love/adore': {orig:{lemma:'love', gl:'kochać, bardzo lubić'}, sub:{lemma:'adore', gl:'uwielbiać'},
+    t:{"i'm":'jestem (I am)', glad:'zadowolony; „I’m glad” — cieszę się', because:'bo, ponieważ', i:'ja', driving:'jazda, jeżdżenie'}},
+  'brook/river': {orig:{lemma:'brook', gl:'strumień, strumyk'}, sub:{lemma:'river', gl:'rzeka'},
+    t:{is:'jest (be); „is there” — czy jest', there:'„is there” — czy jest (there is — jest, znajduje się)', a:'(przedimek nieokreślony)', anywhere:'gdziekolwiek, gdzieś', near:'blisko, w pobliżu', green:'zielony; „Green Gables” — Zielone Wzgórze (nazwa farmy)', gables:'szczyty dachu; „Green Gables” — Zielone Wzgórze (nazwa farmy)'}},
+  'shut/sealed': {orig:{lemma:'shut', gl:'zamknąć'}, sub:{lemma:'seal', gl:'zapieczętować, szczelnie zamknąć'},
+    t:{so:'więc, zatem', i:'ja', my:'moje', eyes:'oczy'}}
+};
+function g4pl(it){ return G4PL[it.orig + '/' + it.sub] || null; }
+
+/* ===================== SŁOWA DO ZAPISANIA (wspólny magazyn eg_saved_v1) ===================== */
+const FUNC = new Set(('a an the i me my mine you your yours he him his she her hers it its we us our ours they them their theirs ' +
+  'myself yourself himself herself itself ourselves yourselves themselves this that these those who whom whose which what ' +
+  'one some any all every each no either neither another such ' +
+  'in on at by for with about against between into through during before after above below to from up down out off over under upon of ' +
+  'near among across along around behind beside besides beyond toward towards within without onto till ' +
+  'and but or nor so yet because if though although while when where whether than as since unless until ' +
+  'be am is are was were been being have has had having do does did will would shall should can could may might must ' +
+  'not oh').split(/\s+/));
+const NAMES = new Set(('anne marilla matthew spencer mrs mr miss rachel lynde diana barry gilbert blythe green gables avonlea ' +
+  'newbridge cuthbert shirley josie pye ruby gillis jane andrews allan stacy phillips hammond thomas carmody charlottetown').split(' '));
+/* słownik roboczy z danych gier (forma → lemat + polskie znaczenie); tylko to, co plik zna */
+const LEX = {};
+function lexAdd(form, lemma, gl, kind){ const k = String(form).toLowerCase(); if(!LEX[k]) LEX[k] = {lemma: lemma.toLowerCase(), gl: gl || '', kind: kind || 'word'}; }
+(function buildLex(){
+  Object.keys(DICT).forEach(k => lexAdd(k, DICT[k].lemma, DICT[k].gl, DICT[k].kind));   /* słownik ma pierwszeństwo */
+  const G5LEM = {braids:'braid', encountered:'encounter'};
+  MAT.g5.forEach(it => lexAdd(it.answer, G5LEM[it.answer] || it.answer, it.gloss));
+  G3.forEach(it => { lexAdd(it.lemma, it.lemma, it.gloss); lexAdd(formIn(it.ctx, it.lemma), it.lemma, it.gloss); });
+  DATA.cw.forEach(c => c.e.forEach(e => lexAdd(e.en, e.en, e.pl)));
+  DATA.pr.forEach(c => c.p.forEach(p => { if(!/\s/.test(p.en)) lexAdd(p.en, p.en, p.pl); }));
+  G4.forEach(it => { const x = g4pl(it); if(!x) return; lexAdd(it.orig, x.orig.lemma, x.orig.gl); lexAdd(it.sub, x.sub.lemma, x.sub.gl); });
+})();
+
+const SAVED_KEY = 'eg_saved_v1';
+let savedMem = null;                 /* zapas w pamięci strony, gdy localStorage niedostępny */
+function loadSaved(){
+  try{ const raw = localStorage.getItem(SAVED_KEY); const v = raw ? JSON.parse(raw) : []; if(Array.isArray(v)){ savedMem = v; return v; } }catch(e){}
+  return savedMem || [];
+}
+function writeSaved(a){ savedMem = a; try{ localStorage.setItem(SAVED_KEY, JSON.stringify(a)); }catch(e){} }
+function isSaved(key){ return loadSaved().some(x => x && x.key === key); }
+/* zapis wpisu: w = {key, word, lemma, kind, gl, glCtx, sent, src} — book = lektura zdania źródłowego */
+function addSaved(w){
+  const a = loadSaved(); if(a.some(x => x && x.key === w.key)) return;
+  const e = {key:w.key, word:w.word, lemma:w.lemma, kind:w.kind || 'word', gloss:w.gl || '', sentence:w.sent || '',
+             source:w.src, book:BOOK, ts:Date.now()};
+  if(w.glCtx && w.glCtx !== e.gloss) e.glossCtx = w.glCtx;
+  a.push(e);
+  writeSaved(a);
+}
+function removeSaved(key){ writeSaved(loadSaved().filter(x => !(x && x.key === key))); }
+
+/* 'wf' = słowo funkcyjne, 'wn' = nazwa własna (oba niezapisywalne), null = słowo treściowe */
+function wordClass(w, startOfSent){
+  const lw = String(w).toLowerCase().replace(/’/g, "'"), base = lw.replace(/'s$/, '');
+  if(FUNC.has(lw) || FUNC.has(base) || /n't$/.test(lw) || /^(i|you|he|she|it|we|they|that|there|who|what)'/.test(lw)) return 'wf';
+  if(NAMES.has(base) || (/^[A-Z]/.test(w) && !startOfSent)) return 'wn';
+  return null;
+}
+
+/* ---- karty słów z przyciskiem „Dodaj do kolekcji” (gry 1, 3, 4) ----
+   e = {word, lemma, gl (słownikowe), glCtx?, kind?, sent, src, start?}; zwraca HTML przycisku/stanu. */
+let CREG = [];
+function cardSave(e){
+  const cls = wordClass(e.word, e.start !== false);
+  if(cls === 'wf') return `<span class="cadd"><span class="fn">Słowo funkcyjne — nie dodaje się do kolekcji.</span></span>`;
+  if(cls === 'wn') return '';
+  const lemma = String(e.lemma || e.word).toLowerCase();
+  const w = {word: e.word, lemma, key: lemma, kind: e.kind || (/\s/.test(lemma) ? 'phrase' : 'word'),
+             gl: e.gl || '', glCtx: e.glCtx || '', sent: e.sent || '', src: e.src};
+  const id = CREG.length; CREG.push(w);
+  return `<span class="cadd" data-cid="${id}">` + (isSaved(w.key)
+    ? `<span class="okbadge">✓ W kolekcji</span><span class="dot">·</span><button class="btn undo" type="button" data-act="cundo" data-cid="${id}" aria-label="Cofnij zapis: ${esc(e.word)}">Cofnij</button>`
+    : `<button class="btn add" type="button" data-act="cadd" data-cid="${id}" aria-label="Dodaj do kolekcji: ${esc(e.word)}">Dodaj do kolekcji</button>`) + `</span>`;
+}
+/* karta słowa: etykieta, słowo, (lemat), tłumaczenie, przycisk zapisu */
+function wordCard(id, tone, label, e, extra){
+  const showLem = e.lemma && String(e.lemma).toLowerCase() !== String(e.word).toLowerCase();
+  return `<div class="g4w ${tone}" id="${id}"><span class="k">${esc(label)}</span><span class="en">${esc(e.word)}</span>`
+    + (showLem ? `<span class="lem">(${esc(e.lemma)})</span>` : '')
+    + `<span class="pl">— ${esc(e.show || e.gl || '')}</span>` + (extra || '') + cardSave(e) + `</div>`;
+}
+
+/* Rejestr słów bieżącego widoku (odtwarzany przy każdym render). */
+let WREG = [];
+/* Zamienia angielski tekst na HTML z dotykalnymi słowami treściowymi.
+   o.s = całe zdanie (zapisywane w kolekcji), o.src = "gra-N", o.local = {forma: {lemma, gl}},
+   o.mark = forma do podświetlenia, o.first = czy tekst zaczyna zdanie (domyślnie tak). */
+function enWords(text, o){
+  o = o || {};
+  const local = o.local || {};
+  const markW = o.mark ? o.mark.toLowerCase() : null;
+  let marked = false, out = '', last = 0, first = o.first !== false, prevText = '';
+  const re = /[A-Za-z]+(?:['’][A-Za-z]+)*(?:-[A-Za-z]+)*/g; let m;
+  while((m = re.exec(text))){
+    const gapTxt = text.slice(last, m.index); out += esc(gapTxt); prevText += gapTxt;
+    const w = m[0], lw = w.toLowerCase().replace(/’/g, "'");
+    const base = lw.replace(/'s$/, '');
+    const startOfSent = first || /[.!?]["”’)]*\s*["“(]*$/.test(prevText) || /^\s*["“]$/.test(prevText);
+    const cls = wordClass(w, startOfSent);
+    let h;
+    if(cls){ h = `<span class="${cls}">${esc(w)}</span>`; }
+    else {
+      const L = local[lw] || local[base] || LEX[lw] || LEX[base] || null;
+      const lemma = L ? L.lemma : base, key = lemma.toLowerCase();
+      const id = WREG.length;
+      WREG.push({word: w, lemma, key, kind: (L && L.kind) || (/\s/.test(key) ? 'phrase' : 'word'), gl: L ? L.gl : '',
+                 sent: o.s !== undefined ? o.s : text, src: o.src || ''});
+      h = `<span class="sw${isSaved(key) ? ' sv' : ''}" role="button" tabindex="0" data-wid="${id}">${esc(w)}</span>`;
+    }
+    if(markW && !marked && (lw === markW || base === markW)){ h = `<mark>${h}</mark>`; marked = true; }
+    out += h; prevText += w; first = false; last = m.index + w.length;
+  }
+  return out + esc(text.slice(last));
+}
+const ADDTIP = `<p class="addtip">Dotknij podkreślonego słowa, żeby dodać je do kolekcji.</p>`;
+
+/* ---- dymek słowa ---- */
+const wbub = document.getElementById('wbub');
+let wbOpen = null;   /* {id, el} */
+function closeWordBubble(){
+  wbub.classList.remove('on');
+  if(wbOpen && wbOpen.el) wbOpen.el.classList.remove('open');
+  wbOpen = null;
+}
+function openWordBubble(id, el){
+  const w = WREG[id]; if(!w) return;
+  if(wbOpen && wbOpen.el) wbOpen.el.classList.remove('open');
+  wbOpen = {id, el}; el.classList.add('open');
+  document.getElementById('wbW').textContent = w.word;
+  const T = document.getElementById('wbT');
+  const showLemma = w.lemma && w.lemma !== w.word.toLowerCase();
+  T.textContent = showLemma ? 'forma podstawowa: ' + w.lemma : ''; T.style.display = showLemma ? '' : 'none';
+  const G = document.getElementById('wbG'); G.textContent = w.gl || ''; G.style.display = w.gl ? '' : 'none';
+  const A = document.getElementById('wbA');
+  if(isSaved(w.key)){
+    A.innerHTML = `<span class="okbadge">✓ W kolekcji</span><span class="dot">·</span><button class="save undo" type="button" id="wb-undo" aria-label="Cofnij zapis: ${esc(w.word)}">Cofnij</button>`;
+  } else {
+    A.innerHTML = `<button class="save" type="button" id="wb-add" aria-label="Dodaj do kolekcji: ${esc(w.word)}">Dodaj do kolekcji</button>`;
+  }
+  placeBubble(el);
+}
+function placeBubble(el){
+  wbub.classList.add('on');
+  const r = el.getBoundingClientRect(), bw = wbub.offsetWidth, bh = wbub.offsetHeight;
+  let left = r.left + scrollX + r.width / 2 - bw / 2;
+  left = Math.max(scrollX + 8, Math.min(left, scrollX + document.documentElement.clientWidth - bw - 8));
+  let top = r.bottom + scrollY + 8;
+  if(r.bottom + 8 + bh > innerHeight && r.top - 8 - bh > 60) top = r.top + scrollY - bh - 8;
+  wbub.style.left = left + 'px'; wbub.style.top = top + 'px';
+}
+function paintSaved(){
+  document.querySelectorAll('#stage .sw').forEach(el => { const w = WREG[+el.dataset.wid]; if(w) el.classList.toggle('sv', isSaved(w.key)); });
+}
+wbub.addEventListener('click', e => {
+  if(!wbOpen) return;
+  const w = WREG[wbOpen.id];
+  if(e.target.closest('#wbX')){ closeWordBubble(); return; }
+  if(e.target.closest('#wb-add')){ addSaved(w); paintSaved(); openWordBubble(wbOpen.id, wbOpen.el); return; }
+  if(e.target.closest('#wb-undo')){ removeSaved(w.key); paintSaved(); openWordBubble(wbOpen.id, wbOpen.el); return; }
+});
+document.addEventListener('click', e => {
+  if(!wbub.contains(e.target) && !e.target.closest('.sw')) closeWordBubble();
+}, {capture: true});
+document.addEventListener('keydown', e => { if(e.key === 'Escape') closeWordBubble(); });
+let lastW = innerWidth;
+addEventListener('resize', () => { if(innerWidth !== lastW){ lastW = innerWidth; closeWordBubble(); } });
+function tapWord(el){
+  const id = +el.dataset.wid;
+  /* dotknięcie słowa w trakcie odliczania zatrzymuje licznik, żeby zadanie nie zniknęło spod palca */
+  if(cd && cd.g === cur){ haltCd(); el = document.querySelector(`#stage .sw[data-wid="${id}"]`); if(!el) return; }
+  if(wbOpen && wbOpen.id === id){ closeWordBubble(); return; }
+  openWordBubble(id, el);
+}
+
+/* ===================== NARZĘDZIA ===================== */
+function shuf(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function letters(n){return n+' '+(n===1?'litera':(n%10>=2&&n%10<=4&&(n%100<10||n%100>=20))?'litery':'liter');}
+function markWord(s,w){
+  const re=new RegExp('(^|[^A-Za-z])('+w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+')(?![A-Za-z])','i');
+  const m=s.match(re); if(!m) return esc(s);
+  const i=m.index+m[1].length;
+  return esc(s.slice(0,i))+'<mark>'+esc(s.slice(i,i+w.length))+'</mark>'+esc(s.slice(i+w.length));
+}
+/* forma hasła użyta w zdaniu (np. braid → braids, gaze → gazed) — do podświetlenia */
+function formIn(s, lemma){
+  const stem = lemma.length > 4 ? lemma.slice(0, lemma.length - 1) : lemma;
+  const m = s.match(new RegExp('\\b' + stem.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '[a-z]*', 'i'));
+  return m ? m[0] : lemma;
+}
+function ctxItem(head, s, w, o){
+  if(!s) return `<div class="ctxi"><div class="hd">${head}</div></div>`;
+  return `<div class="ctxi"><div class="hd">${head}</div><div class="en">${enWords(s, Object.assign({s, mark:w}, o || {}))}</div></div>`;
+}
+/* forma słowa w zdaniu do podświetlenia: zapisana forma, jeśli jest w zdaniu, inaczej forma od lematu */
+function markIn(s, word, lemma){
+  if(!s) return lemma;
+  const fw = String(word || '').split(/\s+/)[0];
+  if(fw && new RegExp('(^|[^A-Za-z])' + fw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![A-Za-z])', 'i').test(s)) return fw;
+  return formIn(s, String(lemma).split(/\s+/)[0]);
+}
+function loc(form, lemma, gl){ const o = {}; o[String(form).toLowerCase()] = {lemma: String(lemma).toLowerCase(), gl: gl || ''}; return o; }
+
+/* ===================== WSPÓLNY SILNIK ZADAŃ =====================
+   Jedna implementacja dla 6 gier: losowanie bez powtórek, stan zadania, werdykt,
+   animacja sukcesu, licznik 3-2-1 z auto-przejściem, uznanie odpowiedzi. */
+let cur = 1;                 /* aktywna gra 1..6 */
+const ST = {};               /* stan bieżącego zadania każdej gry */
+const QUEUE = {}, LAST = {}; /* kolejka losowania i ostatnie zadanie każdej gry */
+let cd = null;               /* aktywny licznik: {g, t} */
+
+function nextIdx(g){
+  const n = POOLS[g].length;
+  if(!QUEUE[g] || !QUEUE[g].length) QUEUE[g] = shuf([...Array(n).keys()]);
+  let i = QUEUE[g].shift();
+  if(i === LAST[g] && QUEUE[g].length){ QUEUE[g].push(i); i = QUEUE[g].shift(); }
+  LAST[g] = i;
+  return i;
+}
+function item(S){ return S.it || POOLS[S.g][S.idx]; }
+/* gry z make(): zadanie generowane z kolekcji (gra 6 zawsze; gra 5 gdy kolekcja wystarcza) */
+function newTask(g){
+  stopCd();
+  const gen = GAMES[g].make ? GAMES[g].make() : null;
+  const idx = gen ? -1 : nextIdx(g);
+  const it = gen || POOLS[g][idx];
+  const S = {g, idx, it: gen, phase:'play', grade:null, base:null, solved:false,
+             cdleft:null, msg:null, events:[]};
+  Object.assign(S, it.empty ? {} : GAMES[g].init(it, S));
+  ST[g] = S;
+  if(g === cur) render(true);
+}
+function ev(S, s){ S.events.push(s); }     /* dziennik wewnętrzny — niewidoczny */
+
+/* werdykt: grade = Good/Hard/Again (do harmonogramu powtórek), solved = zadanie rozwiązane poprawnie */
+function finish(S, grade, solved){
+  S.phase = 'verdict'; S.base = grade; S.grade = grade; S.solved = !!solved; S.msg = null;
+  ev(S, 'werdykt ' + grade + (solved ? ' (rozwiązane)' : ''));
+  render(true);
+  if(solved) startCd();
+}
+function startCd(){
+  stopCd();
+  const S = ST[cur]; S.cdleft = 3;
+  render(false);
+  cd = {g: cur, t: setInterval(tick, 1000)};
+}
+function tick(){
+  if(!cd) return;
+  const g = cd.g, S = ST[g];
+  S.cdleft--;
+  if(S.cdleft <= 0){ stopCd(); ev(S, 'auto-przejście'); newTask(g); }
+  else updCd(S);
+}
+function stopCd(){
+  if(!cd) return;
+  clearInterval(cd.t);
+  const S = ST[cd.g]; if(S) S.cdleft = null;
+  cd = null;
+}
+function updCd(S){
+  const n = document.getElementById('cdnum'), t = document.getElementById('cdtxt');
+  if(n) n.textContent = S.cdleft;
+  if(t) t.textContent = cdText(S.cdleft);
+}
+function cdText(n){ return 'Następne zadanie za ' + n + ' s.'; }
+function skipCd(){ const g = cur; stopCd(); newTask(g); }
+function haltCd(){ stopCd(); render(false); }
+/* #36: bez „Uznaj moją odpowiedź” / „Cofnij uznanie” — „Dalej” od razu daje następne zadanie */
+function goNext(){ const g = cur; stopCd(); newTask(g); }
+
+function verdictInfo(S){
+  const G = GAMES[S.g];
+  if(G.verdictText){ const v = G.verdictText(S); if(v) return v; }
+  if(S.grade === 'Good') return ['ok', 'Świetnie!', ''];
+  if(S.grade === 'Hard') return ['warn', 'Prawie', 'Jedna pomyłka po drodze.'];
+  if(S.solved) return ['warn', 'Udało się', 'Z kilkoma pomyłkami po drodze — te słowa wrócą do powtórki.'];
+  return ['bad', 'Nie tym razem', 'Poprawna odpowiedź jest pokazana niżej.'];
+}
+function verdictHead(S){
+  const [tone, title, sub] = verdictInfo(S);
+  const running = S.cdleft !== null && S.cdleft !== undefined;
+  const solvedLook = S.solved;
+  let h = `<div class="verdict ${tone}${solvedLook ? ' solved' : ''}" id="verdict" data-grade="${S.grade}">`
+    + (solvedLook ? `<span class="mark" aria-hidden="true">✓</span>` : '')
+    + `<div class="vt"><b>${esc(title)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</div>`
+    + (running ? `<span class="cdbig" id="cdnum" aria-label="licznik">${S.cdleft}</span>` : '')
+    + `</div>`;
+  if(running){
+    h += `<div class="row">
+        <button class="btn primary" id="btn-skip" data-act="skip">Następne zadanie teraz</button>
+        <button class="btn quiet" id="btn-halt" data-act="halt">Zatrzymaj licznik</button>
+      </div><p class="cdtxt" id="cdtxt">${cdText(S.cdleft)}</p>`;
+  }
+  if(S.phase === 'verdict' && !running){
+    h += `<div class="row"><button class="btn primary" id="btn-next" data-act="next">Dalej</button></div>`;
+  }
+  return h + `<hr class="vsep">`;
+}
+
+function render(scrollTop){
+  const S = ST[cur], G = GAMES[cur], it = item(S);
+  closeWordBubble(); WREG = []; CREG = [];
+  let h = `<div class="card game" id="game" data-game="${cur}" data-phase="${S.phase}"${it.empty ? ' data-empty="1"' : ''}>
+    <h2>${esc(G.title)}</h2>`;
+  if(it.empty){ h += G.renderEmpty(it) + `</div>`; document.getElementById('stage').innerHTML = h; return; }
+  h += `<p class="lead">${esc(G.lead)}</p>`;
+  if(S.phase !== 'play') h += verdictHead(S);
+  h += G.render(S, it) + `</div>`;
+  document.getElementById('stage').innerHTML = h;
+  if(scrollTop && S.phase !== 'play'){
+    const v = document.getElementById('verdict');
+    if(v){ const r = v.getBoundingClientRect(); if(r.top < 60 || r.bottom > innerHeight) window.scrollTo({top: Math.max(0, scrollY + r.top - 70), behavior:'instant'}); }
+  }
+}
+
+/* ---- zakładki ---- */
+function setGame(g){
+  g = +g; if(g === cur && ST[g]) return;
+  stopCd();                                   /* zmiana zakładki zatrzymuje licznik */
+  cur = g;
+  document.querySelectorAll('.tab').forEach(t => {
+    const on = +t.dataset.g === g;
+    t.setAttribute('aria-selected', String(on)); t.tabIndex = on ? 0 : -1;
+  });
+  document.getElementById('stage').setAttribute('aria-labelledby', 'tab-' + g);
+  if(!ST[g] || (ST[g].it && ST[g].it.empty) || (ST[g].phase === 'play' && GAMES[g].stale && GAMES[g].stale(ST[g]))) newTask(g); else render(false);
+}
+/* kolekcja mogła się zmienić w innej karcie/ekranie — odśwież pusty stan gry 6 */
+function refreshFromStore(){
+  if(ST[cur] && ST[cur].it && ST[cur].it.empty && !(cd && cd.g === cur)) newTask(cur); else paintSaved();
+}
+addEventListener('storage', e => { if(!e.key || e.key === SAVED_KEY) refreshFromStore(); });
+addEventListener('pageshow', e => { if(e.persisted) refreshFromStore(); });
+document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible') refreshFromStore(); });
+document.querySelector('.tabs').addEventListener('click', e => {
+  const t = e.target.closest('.tab'); if(t) setGame(t.dataset.g);
+});
+document.querySelector('.tabs').addEventListener('keydown', e => {
+  const k = e.key; if(!['ArrowRight','ArrowLeft','Home','End'].includes(k)) return;
+  e.preventDefault();
+  let g = cur;
+  if(k === 'ArrowRight') g = cur % 6 + 1; else if(k === 'ArrowLeft') g = (cur + 4) % 6 + 1;
+  else if(k === 'Home') g = 1; else g = 6;
+  setGame(g); document.getElementById('tab-' + g).focus();
+});
+
+/* zapis/cofnięcie z karty słowa; zatrzymuje licznik (zadanie nie znika spod palca) */
+function cardToggle(id, add){
+  const w = CREG[id]; if(!w) return;
+  if(cd && cd.g === cur) stopCd();
+  if(add) addSaved(w); else removeSaved(w.key);
+  render(false);
+  const nb = document.querySelector(`#stage .cadd[data-cid="${id}"] button`);
+  if(nb) nb.focus({preventScroll: true});
+}
+
+/* ---- jedno miejsce obsługi kliknięć w karcie gry ---- */
+document.getElementById('stage').addEventListener('click', e => {
+  const sw = e.target.closest('.sw'); if(sw){ tapWord(sw); return; }
+  const b = e.target.closest('[data-act]'); if(!b || b.disabled) return;
+  const a = b.dataset.act, S = ST[cur];
+  if(a === 'cadd' || a === 'cundo'){ cardToggle(+b.dataset.cid, a === 'cadd'); return; }
+  switch(a){
+    case 'skip': return skipCd();
+    case 'halt': return haltCd();
+    case 'next': return goNext();
+    case 'newtask': return newTask(cur);
+    default: GAMES[cur].act(S, a, b.dataset, item(S));
+  }
+});
+
+document.getElementById('stage').addEventListener('keydown', e => {
+  const sw = e.target.closest('.sw'); if(!sw || (e.key !== 'Enter' && e.key !== ' ')) return;
+  e.preventDefault(); tapWord(sw);
+});
+
+/* ===================== GRY ===================== */
+const GAMES = {};
+
+/* ---------- GRA 1: LUKA (dawna gra 5) ---------- */
+GAMES[1] = {
+  title: 'Luka',
+  lead: 'Wybierz słowo, które pasuje w lukę.',
+  init: it => ({pick:null, revealed:false, penalty:false, hint:false, order: shuf(it.opts.map((o,i)=>i))}),
+  verdictText(S){
+    const it = item(S);
+    if(S.pick === null) return ['bad', 'Do powtórki', 'Poprawna odpowiedź jest pokazana niżej.'];
+    const ok = it.opts[S.pick].w === it.answer;
+    if(ok && S.penalty) return ['warn', 'Dobrze, ale do powtórki', 'Tłumaczenie było odsłonięte przed odpowiedzią.'];
+    if(ok && S.hint) return ['warn', 'Dobrze, z podpowiedzią', 'To słowo wróci do powtórki trochę wcześniej.'];
+    return null;
+  },
+  render(S, it){
+    const play = S.phase === 'play';
+    /* słowa zdania są dotykalne zawsze, ale słowo z luki — dopiero po werdykcie */
+    const o = {s: it.en, src: 'gra-1'};
+    const D = dict(it.answer) || {lemma: it.answer, gl: it.gloss};
+    const ans = play ? '?' : enWords(it.answer, Object.assign({}, o, {first: it.pre.trim() === '', local: loc(it.answer, D.lemma, D.gl)}));
+    /* #34: polska podpowiedź tylko na prośbę */
+    let h = (play && S.hint) ? `<div class="box" id="g1hint"><span class="label">Podpowiedź</span><div class="hint"><b>${esc(it.gloss)}</b></div></div>` : '';
+    h += `<p class="en" id="g1sent">${enWords(it.pre, o)}<span class="gap${play ? '' : ' filled'}">${ans}</span>${enWords(it.post, Object.assign({}, o, {first: false}))}</p>
+      ${ADDTIP}
+      <div class="opts" id="g1opts">`;
+    for(const oi of S.order){
+      const o = it.opts[oi], isAns = o.w === it.answer;
+      let cls = 'opt';
+      if(!play){ if(isAns) cls += ' ok'; else if(S.pick === oi) cls += ' bad'; }
+      h += `<button class="${cls}" data-act="pick" data-i="${oi}" data-w="${esc(o.w)}" ${play ? '' : 'disabled'}>${esc(o.w)}</button>`;
+    }
+    h += `</div>`;
+    if(play){
+      h += `<div class="row">
+          <button class="btn" data-act="dunno">Nie wiem</button>
+          <button class="btn quiet" data-act="hint" ${S.hint ? 'disabled' : ''}>Pokaż podpowiedź po polsku</button>
+          <button class="btn quiet" data-act="reveal" ${S.revealed ? 'disabled' : ''}>Pokaż tłumaczenie zdania</button>
+        </div>`;
+      if(S.revealed) h += `<div class="tr">${esc(it.pl)}</div>`;
+    } else {
+      h += `<div class="tr">${esc(it.pl)}</div>`;
+      /* #28: słowo z luki i (gdy wybrano złe) wybrane słowo — z tłumaczeniem i zapisem do kolekcji */
+      h += `<div id="g1words">` + wordCard('g1ans', 'org', 'Słowo z luki', {word: it.answer, lemma: D.lemma, gl: D.gl, glCtx: it.gloss, sent: it.en, src: 'gra-1'});
+      if(S.pick !== null && it.opts[S.pick].w !== it.answer){
+        const pw = it.opts[S.pick].w, P = dict(pw) || {lemma: pw, gl: ''};
+        h += wordCard('g1you', 'you', 'Twój wybór', {word: pw, lemma: P.lemma, gl: P.gl, sent: '', src: 'gra-1'});
+      }
+      h += `</div>`;
+    }
+    return h;
+  },
+  act(S, a, d, it){
+    if(S.phase !== 'play') return;
+    if(a === 'pick'){
+      S.pick = +d.i;
+      const ok = it.opts[S.pick].w === it.answer;
+      finish(S, S.penalty ? 'Again' : (ok ? (S.hint ? 'Hard' : 'Good') : 'Again'), ok && !S.penalty);
+    } else if(a === 'dunno'){ S.pick = null; finish(S, 'Again', false); }
+    else if(a === 'hint'){ S.hint = true; ev(S, 'podpowiedź po polsku'); render(false); }
+    else if(a === 'reveal'){ S.revealed = true; S.penalty = true; ev(S, 'tłumaczenie przed werdyktem'); render(false); }
+  }
+};
+
+/* ---------- GRA 2: ROZSYPANKA (dawna gra 6) ---------- */
+GAMES[2] = {
+  title: 'Rozsypanka',
+  lead: 'Ułóż angielskie zdanie z rozsypanych wyrazów.',
+  init: it => ({built:[], caret:0, pool: shuf(it.toks.map((t,i)=>i)), gaveUp:false}),
+  ok(S, it){ return S.built.length === it.toks.length && S.built.every((ti,i) => it.toks[ti][0] === it.toks[i][0]); },
+  verdictText(S){
+    if(S.grade === 'Hard') return ['ok', 'Dobrze!', 'Zdanie ułożone poprawnie.'];
+    if(S.grade === 'Again') return ['bad', 'Nie tym razem', 'Poprawne zdanie jest pokazane niżej.'];
+    return null;
+  },
+  render(S, it){
+    let h = `<div class="box"><span class="label">Po polsku</span><div class="hint"><b>${esc(it.pl)}</b></div></div>`;
+    if(S.phase === 'play'){
+      h += `<p class="label">Twoje zdanie</p><div class="zone ${S.built.length ? '' : 'empty'}" id="g2built" data-ph="Dotknij wyrazu poniżej">`;
+      for(let p = 0; p <= S.built.length; p++){
+        if(S.built.length) h += `<button class="caret" data-act="caret" data-p="${p}" aria-pressed="${S.caret === p}" aria-label="wstaw tutaj"></button>`;
+        if(p < S.built.length){ const ti = S.built[p];
+          h += `<button class="tile ${it.toks[ti][1] ? 'func' : ''}" data-act="take" data-p="${p}">${esc(it.toks[ti][0])}</button>`; }
+      }
+      h += `</div><p class="label">Wyrazy</p>
+        <div class="zone ${S.pool.length ? '' : 'empty'}" id="g2pool" data-ph="Wszystkie wyrazy użyte">
+        ${S.pool.map(ti => `<button class="tile ${it.toks[ti][1] ? 'func' : ''}" data-act="put" data-ti="${ti}">${esc(it.toks[ti][0])}</button>`).join('')}
+        </div>
+        <div class="row">
+          <button class="btn" data-act="dunno">Nie wiem — pokaż zdanie</button>
+          <button class="btn quiet" data-act="skiptask">Inne zdanie</button>
+        </div>
+        <p class="small">Dotknij wyrazu w zdaniu, żeby go zdjąć. Dotknij przerwy między wyrazami, żeby wstawić tam następny. Po ułożeniu ostatniego wyrazu zdanie sprawdzi się samo.</p>`;
+    } else {
+      h += `<div class="box"><span class="label">Poprawne zdanie</span><div class="en" id="g2en">${enWords(it.en, {s: it.en, src: 'gra-2'})}</div></div>${ADDTIP}`;
+      if(!GAMES[2].ok(S, it) && S.built.length) h += `<div class="tr">Twoje ułożenie: <span class="en" style="font-size:16.5px">${esc(S.built.map(ti => it.toks[ti][0]).join(' '))}</span></div>`;
+    }
+    return h;
+  },
+  act(S, a, d, it){
+    if(S.phase !== 'play') return;
+    if(a === 'put'){
+      const ti = +d.ti; S.pool = S.pool.filter(x => x !== ti); S.built.splice(S.caret, 0, ti); S.caret++;
+      if(!S.pool.length){ ev(S, 'auto-sprawdzenie'); finish(S, GAMES[2].ok(S, it) ? 'Hard' : 'Again', GAMES[2].ok(S, it)); return; }   /* #20: ostatni wyraz = sprawdzenie */
+      render(false);
+    }
+    else if(a === 'take'){ const ti = S.built.splice(+d.p, 1)[0]; S.pool.push(ti); if(S.caret > +d.p) S.caret--; if(S.caret > S.built.length) S.caret = S.built.length; render(false); }
+    else if(a === 'caret'){ S.caret = +d.p; render(false); }
+    else if(a === 'skiptask'){ newTask(2); }
+    else if(a === 'dunno'){ S.gaveUp = true; ev(S, 'poddanie'); finish(S, 'Again', false); }
+  }
+};
+
+/* ---------- GRA 3: DEFINICJA → 4 SŁOWA (dawna gra 3) ---------- */
+GAMES[3] = {
+  title: 'Definicja',
+  lead: 'Które słowo pasuje do angielskiej definicji?',
+  init: it => ({pick:null, revealed:false, penalty:false,
+    opts: shuf([{w:it.lemma, correct:true}].concat(it.dist.map(d => ({w:d.w, correct:false}))))}),
+  verdictText(S){
+    if(S.penalty) return S.pick !== null && S.opts[S.pick].correct
+      ? ['warn', 'Dobrze, ale do powtórki', 'Tłumaczenie było odsłonięte przed odpowiedzią.']
+      : ['bad', 'Nie tym razem', 'Poprawna odpowiedź jest pokazana niżej.'];
+    return null;
+  },
+  render(S, it){
+    const play = S.phase === 'play';
+    let h = `<div class="box def"><span class="label">Definicja</span><div class="en" id="g3def">${esc(it.def)}</div></div>
+      <div class="opts two" id="g3opts">`;
+    S.opts.forEach((o, i) => {
+      let c = 'opt';
+      if(!play){ if(o.correct) c += ' ok'; else if(S.pick === i) c += ' bad'; }
+      h += `<button class="${c}" data-act="pick" data-i="${i}" data-w="${esc(o.w)}" ${play ? '' : 'disabled'}>${esc(o.w)}</button>`;
+    });
+    h += `</div>`;
+    if(play){
+      h += `<div class="row"><button class="btn quiet" data-act="reveal" ${S.revealed ? 'disabled' : ''}>Pokaż polskie tłumaczenie</button></div>`;
+      if(S.revealed) h += `<div class="tr"><b>${esc(it.gloss)}</b></div>`;
+    } else {
+      const f = formIn(it.ctx, it.lemma);
+      /* #27/#28: tłumaczenie poprawnego słowa i (po złej odpowiedzi) słowa wybranego — oba można zapisać */
+      h += `<div id="g3words">` + wordCard('g3ok', 'org', 'Poprawna odpowiedź', {word: it.lemma, lemma: it.lemma, gl: it.gloss, sent: it.ctx, src: 'gra-3'});
+      if(S.pick !== null && !S.opts[S.pick].correct){
+        const pw = S.opts[S.pick].w, P = dict(pw) || {lemma: pw, gl: ''};
+        h += wordCard('g3you', 'you', 'Twój wybór', {word: pw, lemma: P.lemma, gl: P.gl, sent: '', src: 'gra-3'});
+      }
+      h += `</div>`;
+      h += `<p class="label">W lekturze</p>` + ctxItem(`<b>${esc(it.lemma)}</b> — ${esc(it.gloss)}`, it.ctx, f, {src: 'gra-3', local: loc(f, it.lemma, it.gloss)}) + ADDTIP;
+      h += `<div class="tr">${esc(it.pl)}</div>`;
+    }
+    return h;
+  },
+  act(S, a, d, it){
+    if(S.phase !== 'play') return;
+    if(a === 'pick'){ S.pick = +d.i; const ok = S.opts[S.pick].correct; finish(S, S.penalty ? 'Again' : (ok ? 'Good' : 'Again'), ok && !S.penalty); }
+    else if(a === 'reveal'){ S.revealed = true; S.penalty = true; ev(S, 'tłumaczenie przed werdyktem'); render(false); }
+  }
+};
+
+/* ---------- GRA 4: PODSTAWIENIE (dawna gra 4) ---------- */
+function g4toks(en){
+  return en.split(/\s+/).map(raw => {
+    const m = raw.match(/^([^A-Za-z0-9]*)([A-Za-z0-9][A-Za-z0-9'’-]*)?([^A-Za-z0-9]*)$/);
+    if(!m) return {pre:raw, core:null, post:''};
+    return {pre:m[1] || '', core:m[2] || null, post:m[3] || ''};
+  });
+}
+function g4build(it){
+  const t = g4toks(it.en); let si = -1;
+  for(let i = 0; i < t.length; i++){ if(t[i].core === it.orig){ si = i; break; } }
+  if(si >= 0) t[si] = Object.assign({}, t[si], {core: it.sub});
+  return {t, si};
+}
+GAMES[4] = {
+  title: 'Podstawienie',
+  lead: 'Jedno słowo w zdaniu podmieniono na niepasujące. Wskaż je.',
+  init: it => { const b = g4build(it); return {pick:null, revealed:false, penalty:false, toks:b.t, si:b.si}; },
+  verdictText(S){
+    if(S.penalty) return S.pick === S.si
+      ? ['warn', 'Dobrze, ale do powtórki', 'Tłumaczenie było odsłonięte przed odpowiedzią.']
+      : ['bad', 'Nie tym razem', 'Poprawna odpowiedź jest pokazana niżej.'];
+    return null;
+  },
+  render(S, it){
+    const play = S.phase === 'play';
+    let h = `<p class="sent" id="g4sent">`;
+    S.toks.forEach((tk, i) => {
+      if(tk.pre) h += `<span class="punct">${esc(tk.pre)}</span>`;
+      if(tk.core !== null){
+        let cls = 'tok';
+        if(!play){ if(i === S.si) cls += ' ok'; else if(S.pick === i) cls += ' bad'; }
+        h += `<button class="${cls}" data-act="pick" data-i="${i}" ${play ? '' : 'disabled'}>${esc(tk.core)}</button>`;
+      }
+      if(tk.post) h += `<span class="punct">${esc(tk.post)}</span>`;
+      h += ' ';
+    });
+    h += `</p>`;
+    if(play){
+      h += `<div class="row"><button class="btn quiet" data-act="reveal" ${S.revealed ? 'disabled' : ''}>Pokaż polskie tłumaczenie zdania</button></div>`;
+      if(S.revealed) h += `<div class="tr">${esc(it.pl)}</div>`;
+    } else {
+      /* #21: po werdykcie tłumaczenie słowa podstawionego, oryginału i (gdy wskazano złe) słowa wskazanego */
+      const x = g4pl(it) || {orig:{lemma:it.lemma, gl:''}, sub:{lemma:it.sub, gl:''}, t:{}};
+      /* słowa zdania: lemat i znaczenie SŁOWNIKOWE (DICT); objaśnienie kontekstowe zostaje w kartach */
+      const local = {};
+      Object.keys(x.t).forEach(k => { const D = dict(k); local[k] = D ? {lemma: D.lemma, gl: D.gl, kind: D.kind} : {lemma: k, gl: x.t[k]}; });
+      const DO = dict(it.orig) || {lemma: x.orig.lemma, gl: x.orig.gl}, DS = dict(it.sub) || {lemma: x.sub.lemma, gl: x.sub.gl};
+      local[it.orig.toLowerCase()] = {lemma: DO.lemma, gl: DO.gl};
+      const o = {s: it.en, src: 'gra-4', local};
+      h += `<div class="box"><span class="label">Oryginalne zdanie</span><div class="en" id="g4orig">${enWords(it.en, Object.assign({mark: it.orig}, o))}</div></div>`;
+      h += `<div class="tr">${esc(it.pl)}</div>`;
+      /* #28: każde słowo z kart można dodać do kolekcji (gloss = znaczenie słownikowe z karty).
+         Słowo podstawione nie występuje w lekturze — zapisuje się bez zdania. */
+      h += `<div id="g4words">`
+        + wordCard('g4sub', 'sub', 'Podstawione', {word: it.sub, lemma: DS.lemma, gl: DS.gl, glCtx: x.sub.gl, show: x.sub.gl, sent: '', src: 'gra-4'})
+        + wordCard('g4org', 'org', 'W oryginale', {word: it.orig, lemma: DO.lemma, gl: DO.gl, glCtx: x.orig.gl, show: x.orig.gl, sent: it.en, src: 'gra-4'});
+      if(S.pick !== null && S.pick !== S.si){
+        const pw = S.toks[S.pick].core, pk = pw.toLowerCase().replace(/’/g, "'"), DP = dict(pw);
+        h += wordCard('g4you', 'you', 'Wskazane przez Ciebie',
+          {word: pw, lemma: DP ? DP.lemma : pk, kind: DP && DP.kind, gl: DP ? DP.gl : '', glCtx: x.t[pk] || '', show: x.t[pk] || (DP ? DP.gl : ''), sent: it.en, src: 'gra-4', start: S.pick === 0},
+          `<span class="why">To słowo jest w oryginalnym zdaniu.</span>`);
+      }
+      h += `</div>` + ADDTIP;
+      h += `<div class="box"><span class="label">Dlaczego nie pasuje</span><div class="hint">${esc(it.why)}</div></div>`;
+    }
+    return h;
+  },
+  act(S, a, d, it){
+    if(S.phase !== 'play') return;
+    if(a === 'pick'){ S.pick = +d.i; const ok = S.pick === S.si; finish(S, S.penalty ? 'Again' : (ok ? 'Good' : 'Again'), ok && !S.penalty); }
+    else if(a === 'reveal'){ S.revealed = true; S.penalty = true; ev(S, 'tłumaczenie przed werdyktem'); render(false); }
+  }
+};
+
+/* ---------- GRA 5: KRZYŻÓWKA (dawna gra 7) ----------
+   Naprawa (02.12.2026): poprawne słowo dla zaznaczonego hasła jest ZAWSZE przyjmowane —
+   jeśli koliduje na skrzyżowaniu z wcześniej wpisanym (a więc błędnym) słowem, to błędne
+   słowo wraca do banku. Start: hasło o najniższym numerze; auto-przejście po numerach;
+   dotknięcie kratki z numerem zaznacza hasło, które się w niej zaczyna. */
+/* ---- kolekcja jako źródło zadań (gry 5 i 6) ---- */
+/* krótka polska strona: pierwsze znaczenie (przed przecinkiem/średnikiem), jeśli glosa jest długa */
+function shortGloss(g){
+  g = String(g || '').replace(/\s+/g, ' ').trim();
+  if(g.length > 18){ const f = g.split(/[;,]/)[0].trim(); if(f) g = f; }
+  return g;
+}
+/* #37: aktualny słownik lektury (znaczenia słownikowe z ekranu Czytanie) — zastępuje
+   nieaktualne glosy zapisane wcześniej w kolekcji (np. kontekstowe „koło pomocnicze” dla auxiliary) */
+const LEXR = {'Anne of Green Gables': {"lived":"mieszkać; żyć","live":"mieszkać; żyć","just":"właśnie; tylko, po prostu","where":"gdzie","main":"główny","road":"droga","dip":"opadać, obniżać się; zanurzać","dipped":"opadać, obniżać się; zanurzać","down":"w dół","little":"mały, niewielki","hollow":"kotlina, zagłębienie terenu","fringe":"obrzeżać, okalać","fringed":"obrzeżać, okalać","alder":"olcha","alders":"olcha","ladies":"pani, dama","lady":"pani, dama","eardrops":"kolczyk (wiszący)","eardrop":"kolczyk (wiszący)","traverse":"przecinać, przemierzać","traversed":"przecinać, przemierzać","brook":"strumień, potok","had":"mieć; musieć","have":"mieć; musieć","source":"źródło","away":"daleko; z dala","back":"z tyłu, w głębi; z powrotem","woods":"las; drewno","wood":"las; drewno","old":"stary","place":"miejsce; posiadłość","repute":"uchodzić za (kogoś, coś)","reputed":"uchodzić za (kogoś, coś)","intricate":"zawiły, skomplikowany","headlong":"gwałtowny, pędzący na oślep","earlier":"wczesny","early":"wczesny","course":"bieg, kurs; tor","dark":"ciemny, mroczny","secrets":"tajemnica, sekret","secret":"tajemnica, sekret","pool":"staw, sadzawka; głębia (w strumieniu)","cascade":"kaskada, wodospad","reach":"docierać, dosięgać","reached":"docierać, dosięgać","quiet":"cichy, spokojny","well-conducted":"dobrze się prowadzący, układny","stream":"strumień, strumyk","even":"nawet","run":"biec; płynąć; prowadzić (coś)","door":"drzwi","due":"należyty, właściwy","regard":"wzgląd, poszanowanie","decency":"przyzwoitość","decorum":"dobre obyczaje, etykieta","probably":"prawdopodobnie","conscious":"świadomy","sitting":"siedzieć","sit":"siedzieć","window":"okno","keeping":"trzymać; utrzymywać","keep":"trzymać; utrzymywać","sharp":"ostry; bystry","everything":"wszystko","pass":"przechodzić, mijać; przejeżdżać","passed":"przechodzić, mijać; przejeżdżać","brooks":"strumień, potok","children":"dziecko","child":"dziecko","up":"w górę, wzwyż","noticed":"zauważać","notice":"zauważać","anything":"cokolwiek, coś","odd":"dziwny","never":"nigdy","rest":"odpoczywać, spoczywać","ferret out":"wywęszyć, wyśledzić","ferreted":"wywęszyć, wyśledzić","out":"wywęszyć, wyśledzić","whys":"dlaczego; przyczyna","why":"dlaczego; przyczyna","wherefores":"powód, przyczyna (książkowo)","wherefore":"powód, przyczyna (książkowo)","thereof":"tego, z tego (książkowo)","plenty":"mnóstwo, obfitość","people":"ludzie","attend":"zajmować się (czymś); uczęszczać","closely":"uważnie, dokładnie","neighbor's":"sąsiad","neighbor":"sąsiad","business":"sprawa, interes; firma","dint":"(tylko w wyrażeniu: dzięki, za pomocą)","neglecting":"zaniedbywać","neglect":"zaniedbywać","own":"własny","capable":"zdolny, zaradny","creature":"stworzenie, istota","creatures":"stworzenie, istota","manage":"radzić sobie; zarządzać, prowadzić","concern":"sprawa; troska","concerns":"sprawa; troska","other":"inny","folks":"ludzie","folk":"ludzie","bargain":"okazja; umowa, targ","notable":"wybitny, znakomity","housewife":"gospodyni domowa","work":"praca","always":"zawsze","do":"robić","done":"robić","well":"dobrze","ran":"biec; płynąć; prowadzić (coś)","sewing":"szycie","circle":"koło, krąg","helped":"pomagać","help":"pomagać","sunday-school":"szkółka niedzielna","strong":"silny","strongest":"silny","prop":"podpora","church":"kościół","aid":"pomoc","society":"towarzystwo, społeczeństwo","foreign":"zagraniczny, obcy","missions":"misje","auxiliary":"pomocniczy; organizacja pomocnicza","yet":"jednak; jeszcze","find":"znajdować","found":"znajdować","abundant":"obfity","time":"czas; raz","hours":"godzina","hour":"godzina","kitchen":"kuchnia","knit":"robić na drutach","knitting":"robić na drutach","cotton":"bawełna","warp":"osnowa (nici tkaniny)","quilt":"kołdra, pikowana narzuta","quilts":"kołdra, pikowana narzuta","knitted":"robić na drutach","sixteen":"szesnaście","housekeepers":"gospodyni","housekeeper":"gospodyni","wont":"(tylko w wyrażeniu: mieć zwyczaj)","tell":"mówić, opowiadać","awed":"pełen podziwu, onieśmielony","voices":"głos","voice":"głos","crossed":"przecinać, przekraczać","cross":"przecinać, przekraczać","wind":"wić się, kręcić się","wound":"wić się, kręcić się","steep":"stromy","red":"czerwony","hill":"wzgórze","beyond":"dalej, za (czymś)","occupy":"zajmować","occupied":"zajmować","triangular":"trójkątny","peninsula":"półwysep","jut out":"wystawać, wcinać się (w morze)","jutting":"wystawać, wcinać się (w morze)","water":"woda","two":"dwa","side":"strona, bok","sides":"strona, bok","anybody":"ktokolwiek","went":"iść, jechać","go":"iść, jechać","so":"tak; więc","unseen":"niewidoczny, niewidzialny","gauntlet":"szpaler (dawna kara: przejście między dwoma rzędami bijących); ciężka próba; rękawica","all-seeing":"wszystkowidzący","eye":"oko","there":"tam","afternoon":"popołudnie","june":"czerwiec","sun":"słońce","coming":"wpadać, wchodzić do środka","come in":"wpadać, wchodzić do środka","in":"wpadać, wchodzić do środka","warm":"ciepły","bright":"jasny","orchard":"sad","slope":"zbocze, stok","house":"dom","bridal":"ślubny","flush":"rumieniec; przypływ, rozkwit","pinky-white":"różowobiały","bloom":"kwiat, kwitnienie","hummed":"brzęczeć, nucić","hum":"brzęczeć, nucić","myriad":"mnóstwo, niezliczona ilość","bee":"pszczoła","bees":"pszczoła","meek":"potulny, łagodny","man":"mężczyzna, człowiek","called":"nazywać; wołać, dzwonić","call":"nazywać; wołać, dzwonić","husband":"mąż","sowing":"siać","sow":"siać","late":"późny","turnip":"rzepa","seed":"nasienie, ziarno","field":"pole","barn":"stodoła","big":"duży","over":"nad; tam, po drugiej stronie","knew":"wiedzieć, znać","know":"wiedzieć, znać","heard":"słyszeć","hear":"słyszeć","evening":"wieczór","before":"przed; wcześniej","store":"sklep","meant":"znaczyć; zamierzać","mean":"znaczyć; zamierzać","next":"następny","ask":"pytać; prosić","asked":"pytać; prosić","known":"wiedzieć, znać","volunteer":"zgłaszać się na ochotnika; podawać z własnej woli","information":"informacja","whole":"cały","life":"życie","here":"tutaj","half-past":"wpół do (następnej godziny)","three":"trzy","busy":"zajęty, pracowity","day":"dzień","placidly":"spokojnie, łagodnie","driving":"jechać, prowadzić (pojazd)","drive":"jechać, prowadzić (pojazd)","moreover":"ponadto, co więcej","wore":"nosić (ubranie)","wear":"nosić (ubranie)","white":"biały","collar":"kołnierz, kołnierzyk","best":"dobry","good":"dobry","suit":"garnitur","clothes":"ubrania","plain":"wyraźny, oczywisty; prosty","proof":"dowód","going":"iść, jechać","buggy":"bryczka, lekki powozik","sorrel":"kasztanowaty (o koniu)","mare":"klacz","betokened":"zapowiadać, oznaczać","betoken":"zapowiadać, oznaczać","considerable":"znaczny, spory","distance":"odległość","now":"teraz; no więc","deftly":"zręcznie","putting":"złożyć w całość, powiązać fakty","put together":"złożyć w całość, powiązać fakty","together":"złożyć w całość, powiązać fakty","give":"dawać","given":"dawać","pretty":"ładny; całkiem","guess":"przypuszczenie; zgadywać","questions":"pytanie","question":"pytanie","rarely":"rzadko","home":"dom","something":"coś","pressing":"pilny, naglący","unusual":"niezwykły","taking":"brać, zabierać","take":"brać, zabierać","shyest":"nieśmiały","shy":"nieśmiały","alive":"żywy, żyjący","hated":"nienawidzić, nie znosić","hate":"nienawidzić, nie znosić","strangers":"nieznajomy, obcy","stranger":"nieznajomy, obcy","talk":"rozmawiać, mówić","dress up":"wystroić się, odświętnie ubrać","dressed":"wystroić się, odświętnie ubrać","happen":"zdarzać się, dziać się","often":"często","ponder":"rozważać, rozmyślać","nothing":"nic","afternoon's":"popołudnie","enjoyment":"przyjemność","spoiled":"psuć","spoil":"psuć","step":"zajrzeć, wpaść (do kogoś)","step over":"zajrzeć, wpaść (do kogoś)","tea":"herbata; podwieczorek","find out":"dowiedzieć się","gone":"iść, jechać","worthy":"zacny, godny","woman":"kobieta","finally":"w końcu, ostatecznie","conclude":"wnioskować; kończyć","concluded":"wnioskować; kończyć","generally":"zwykle, zazwyczaj","town":"miasto, miasteczko","year":"rok","visit":"odwiedzać","visits":"odwiedzać","run out of":"zabraknąć (czegoś), wyczerpać zapas","of":"zabraknąć (czegoś), wyczerpać zapas","dress":"wystroić się, odświętnie ubrać","more":"więcej","fast":"szybko; szybki","enough":"dość, wystarczająco","doctor":"lekarz","happened":"zdarzać się, dziać się","last":"ostatni; zeszły","night":"noc","start off":"wyprawić kogoś w drogę","start":"wyprawić kogoś w drogę","off":"wyprawić kogoś w drogę","clean":"czysty; zupełnie (gwarowo)","puzzled":"wprawiać w zakłopotanie; zagadka","puzzle":"wprawiać w zakłopotanie; zagadka","minute's":"minuta","minute":"minuta","peace":"spokój, pokój","mind":"umysł","conscience":"sumienie","taken":"brać, zabierać","today":"dzisiaj","accordingly":"zatem, w związku z tym","set":"wyruszyć (w drogę)","set out":"wyruszyć (w drogę)","far":"daleko","rambling":"rozległy, chaotycznie rozbudowany","orchard-embowered":"otoczony sadem","scant":"skąpy, niespełna","quarter":"ćwierć, kwadrans","mile":"mila","sure":"pewny","long":"długi","lane":"dróżka, droga polna","made":"robić; sprawiać","make":"robić; sprawiać","deal":"ilość; umowa","further":"daleko","father":"ojciec","silent":"cichy, milczący","son":"syn","get":"dostawać; dostawać się, docierać","got":"dostawać; dostawać się, docierać","possibly":"możliwie; być może","fellow":"towarzysz, kolega","actually":"faktycznie, w rzeczywistości","retreat":"wycofywać się, chronić się","retreating":"wycofywać się, chronić się","founded":"zakładać (coś)","homestead":"gospodarstwo, zagroda","build":"budować","built":"budować","furthest":"najdalszy","edge":"krawędź, skraj","clear":"oczyszczać; karczować","cleared":"oczyszczać; karczować","land":"ziemia, grunt","barely":"ledwo, ledwie","visible":"widoczny","houses":"dom","sociably":"towarzysko","situated":"położony","living":"mieszkać; żyć","staying":"zostawać, przebywać","stay":"zostawać, przebywać","say":"mówić, powiedzieć","said":"mówić, powiedzieć","stepped":"stąpać, kroczyć","deep-rutted":"z głębokimi koleinami","grassy":"trawiasty","border":"obrzeżać, graniczyć","bordered":"obrzeżać, graniczyć","wild":"dziki","rose":"róża","bush":"krzak, krzew","bushes":"krzak, krzew","wonder":"zdziwienie, cud; zastanawiać się","trees":"drzewo","tree":"drzewo","much":"dużo, wiele","company":"towarzystwo; firma","dear":"drogi, kochany","ruther":"raczej (gwarowo); wolałbym","look":"patrzeć","seem":"wydawać się","contented":"zadowolony","then":"wtedy; potem","suppose":"przypuszczać, sądzić","be used to":"być przyzwyczajonym do","used":"być przyzwyczajonym do","to":"być przyzwyczajonym do","body":"ciało; człowiek (gwarowo)","get used to":"przyzwyczaić się do","hanged":"wisieć; wieszać","hang":"wisieć; wieszać","irishman":"Irlandczyk","ladies' eardrops":"fuksja (dosłownie: kolczyki pań)","by the time":"zanim, do czasu gdy","keep a sharp eye on":"bacznie obserwować, mieć (coś) na oku","out of place":"nie na miejscu","the whys and wherefores":"wszystkie przyczyny i powody","by dint of":"dzięki, za pomocą","into the bargain":"na dodatek, w dodatku","sewing circle":"kółko krawieckie (pań szyjących na cele dobroczynne)","church aid society":"kościelne towarzystwo dobroczynne","foreign missions auxiliary":"koło wspierania misji zagranicznych","be wont to":"mieć zwyczaj (coś robić), zwykle coś robić (książkowo)","of course":"oczywiście","this and that":"to i owo","make nothing of it":"nic z tego nie rozumieć","this time of year":"o tej porze roku","peace of mind":"spokój ducha","to be sure":"co prawda; oczywiście","a good deal":"znacznie, dużo","fellow men":"bliźni, inni ludzie","at all":"wcale, w ogóle","no wonder":"nic dziwnego","dear knows":"Bóg jeden wie (potocznie)"}};
+/* polska strona pary: bez wyjaśnień w cudzysłowie, bez „=”, bez dopisków „(tylko w wyrażeniu…)” */
+function cleanGloss(g){
+  g = String(g || '').replace(/\s+/g, ' ').trim();
+  if(/^\(?\s*tylko w wyra/i.test(g)) return '';
+  const parts = g.split(/[;,]/).map(x => x.trim()).filter(x => x && !/[„”"“=]/.test(x) && !/^\(.*\)$/.test(x));
+  return parts.join(', ');
+}
+function currentGloss(x){
+  const L = LEXR[x.book || ''];
+  if(L){ for(const k of [x.lemma, x.key, x.word]){ const v = k && L[String(k).toLowerCase()]; if(v) return v; } }
+  return x.gloss;
+}
+function enOf(x){ return String(x.kind === 'phrase' ? (x.word || x.lemma || x.key) : (x.lemma || x.word || x.key)).trim(); }
+/* wpisy z niepustym gloss, unikalne po polskiej stronie i po angielskiej (para jednoznaczna) */
+function glossed(maxWords){
+  const out = [], seenPl = new Set(), seenEn = new Set();
+  shuf(loadSaved()).forEach(x => {
+    if(!x || typeof x.key !== 'string') return;
+    if(!['word', 'pair', 'phrase', undefined].includes(x.kind)) return;
+    const gl = cleanGloss(currentGloss(x));
+    if(!gl) return;                               /* słowo bez samodzielnego znaczenia (np. „dint”) — nie do par */
+    const en = enOf(x), pl = shortGloss(gl);
+    if(!en || !pl || en.split(/\s+/).length > maxWords) return;
+    const kp = pl.toLowerCase(), ke = en.toLowerCase();
+    if(seenPl.has(kp) || seenEn.has(ke)) return;
+    seenPl.add(kp); seenEn.add(ke);
+    out.push({en, pl, key: x.key, word: x.word || en, lemma: x.lemma || en, sent: String(x.sentence || ''), book: x.book || '', gloss: gl});
+  });
+  return out;
+}
+function glossedCount(){ return glossed(3).length; }
+
+/* Generator krzyżówki z kolekcji: słowa 3–7 liter (a–z), układ z walidacją skrzyżowań i przyległości.
+   Zwraca zadanie w formacie DATA.cw ({rows, cols, e:[{n,d,r,c,en,pl,ctx}], dis}) albo null. */
+function genCrossword(cands){
+  const MAXC = 8, MAXR = 9;
+  for(let attempt = 0; attempt < 160; attempt++){
+    const pool = shuf(cands), words = pool.slice(0, 6);
+    const grid = new Map(), placed = [];
+    const at = (r, c) => grid.get(r + ',' + c);
+    const bbox = extra => { let r0 = 1e9, r1 = -1e9, c0 = 1e9, c1 = -1e9;
+      const add = (r, c) => { r0 = Math.min(r0, r); r1 = Math.max(r1, r); c0 = Math.min(c0, c); c1 = Math.max(c1, c); };
+      grid.forEach((v, k) => { const [r, c] = k.split(',').map(Number); add(r, c); });
+      (extra || []).forEach(([r, c]) => add(r, c));
+      return {r0, r1, c0, c1, w: c1 - c0 + 1, h: r1 - r0 + 1}; };
+    const cellsFor = (w, r, c, d) => [...w].map((ch, i) => d === 'A' ? [r, c + i, ch] : [r + i, c, ch]);
+    const fits = (w, r, c, d) => {
+      const cs = cellsFor(w, r, c, d); let cross = 0;
+      const [br, bc] = d === 'A' ? [r, c - 1] : [r - 1, c];
+      const [ar, ac] = d === 'A' ? [r, c + w.length] : [r + w.length, c];
+      if(at(br, bc) || at(ar, ac)) return -1;
+      for(const [rr, cc, ch] of cs){
+        const g = at(rr, cc);
+        if(g){ if(g.ch !== ch || g.dirs.includes(d)) return -1; cross++; continue; }
+        const nb = d === 'A' ? [[rr - 1, cc], [rr + 1, cc]] : [[rr, cc - 1], [rr, cc + 1]];
+        if(nb.some(([x, y]) => at(x, y))) return -1;
+      }
+      const b = bbox(cs.map(([x, y]) => [x, y]));
+      if(b.w > MAXC || b.h > MAXR) return -1;
+      return cross;
+    };
+    const put = (w, r, c, d) => { cellsFor(w, r, c, d).forEach(([rr, cc, ch]) => {
+      const k = rr + ',' + cc, g = grid.get(k); if(g) g.dirs.push(d); else grid.set(k, {ch, dirs:[d]}); });
+      placed.push({w, r, c, d}); };
+    put(words[0].en, 0, 0, Math.random() < .5 ? 'A' : 'D');
+    for(const x of words.slice(1)){
+      const opts = [];
+      placed.forEach(p => [...p.w].forEach((pch, pi) => [...x.en].forEach((ch, i) => {
+        if(ch !== pch) return;
+        const d = p.d === 'A' ? 'D' : 'A';
+        const pr = p.d === 'A' ? p.r : p.r + pi, pc = p.d === 'A' ? p.c + pi : p.c;
+        const r = d === 'A' ? pr : pr - i, c = d === 'A' ? pc - i : pc;
+        const k = fits(x.en, r, c, d); if(k > 0){ const b = bbox(cellsFor(x.en, r, c, d)); opts.push({r, c, d, s: b.w * b.h - k * 3 + Math.random() * 4}); }
+      })));
+      if(!opts.length) continue;
+      opts.sort((a, b) => a.s - b.s); const o = opts[0];
+      put(x.en, o.r, o.c, o.d);
+    }
+    if(placed.length < 4) continue;
+    /* normalizacja i walidacja: maksymalne ciągi ≥ 2 liter mają się pokrywać dokładnie ze słowami */
+    const B = bbox(), rows = B.h, cols = B.w;
+    const L = {}; grid.forEach((v, k) => { const [r, c] = k.split(',').map(Number); L[(r - B.r0) + ',' + (c - B.c0)] = v.ch; });
+    const words2 = placed.map(p => ({w: p.w, r: p.r - B.r0, c: p.c - B.c0, d: p.d}));
+    const runs = [];
+    for(let r = 0; r < rows; r++) for(let c = 0; c < cols; c++){
+      if(!L[r+','+c]) continue;
+      for(const d of ['A', 'D']){
+        const [pr, pc] = d === 'A' ? [r, c - 1] : [r - 1, c]; if(L[pr+','+pc]) continue;
+        let s = '', rr = r, cc = c; while(L[rr+','+cc]){ s += L[rr+','+cc]; if(d === 'A') cc++; else rr++; }
+        if(s.length >= 2) runs.push(d + r + ',' + c + ':' + s);
+      }
+    }
+    const want = words2.map(p => p.d + p.r + ',' + p.c + ':' + p.w);
+    if(runs.length !== want.length || !want.every(x => runs.includes(x))) continue;
+    /* numeracja standardowa: kratki startowe w kolejności wierszy */
+    const starts = [...new Set(words2.map(p => p.r * 100 + p.c))].sort((a, b) => a - b);
+    const byEn = {}; words.forEach(x => { byEn[x.en] = x; });
+    const e = words2.map(p => ({n: starts.indexOf(p.r * 100 + p.c) + 1, d: p.d, r: p.r, c: p.c, en: p.w, pl: byEn[p.w].pl,
+                                 ctx: byEn[p.w].sent, word: byEn[p.w].word, book: byEn[p.w].book}));
+    const used = new Set(e.map(x => x.en)), lens = new Set(e.map(x => x.en.length));
+    const rest = shuf(cands.filter(x => !used.has(x.en)));
+    const dis = rest.filter(x => lens.has(x.en.length)).concat(rest.filter(x => !lens.has(x.en.length))).slice(0, 2).map(x => x.en);
+    return {rows, cols, e, dis, fromCollection: true};
+  }
+  return null;
+}
+function cwCandidates(){
+  return glossed(1).filter(x => /^[a-z]{3,7}$/.test(x.en.toLowerCase())).map(x => Object.assign({}, x, {en: x.en.toLowerCase()}));
+}
+
+function cellsOf(e){ const a = []; for(let i = 0; i < e.en.length; i++) a.push(e.d === 'A' ? [e.r, e.c+i] : [e.r+i, e.c]); return a; }
+function dirName(d){ return d === 'A' ? 'poziomo' : 'pionowo'; }
+function entryLabel(e){ return e.n + ' ' + dirName(e.d); }
+GAMES[5] = {
+  title: 'Krzyżówka',
+  lead: 'Wybierz hasło (z listy albo kratkę), potem dotknij angielskiego słowa z banku. Polską podpowiedź odsłonisz przyciskiem.',
+  /* krzyżówka z kolekcji, gdy jest ≥ 5 słów z tłumaczeniem (3–7 liter); inaczej stała pula */
+  make(){ const c = cwCandidates(); return c.length >= 5 ? genCrossword(c) : null; },
+  init(it){
+    const map = {};
+    it.e.forEach((e, ei) => cellsOf(e).forEach(([r, c], pos) => { (map[r+','+c] = map[r+','+c] || []).push({ei, pos}); }));
+    const ord = it.e.map((e, i) => i).sort((a, b) => it.e[a].n - it.e[b].n || (it.e[a].d === 'A' ? -1 : 1));
+    const start = {}; it.e.forEach((e, ei) => { (start[e.r+','+e.c] = start[e.r+','+e.c] || []).push(ei); });
+    /* #22: polskie definicje ukryte; shown[ei] = odsłonięta, plShown = liczba odsłoniętych (do decyzji o ocenie) */
+    return {fill: it.e.map(() => null), sel: ord[0], ord, map, start, err:0, tries:0, lastWrong:[], shown: it.e.map(() => false), plShown: 0,
+            bank: shuf(it.e.map(e => e.en).concat(it.dis))};
+  },
+  letterAt(S, r, c, fill){ for(const {ei, pos} of S.map[r+','+c] || []) if(fill[ei]) return fill[ei][pos]; return ''; },
+  render(S, it){
+    const play = S.phase === 'play', G = GAMES[5];
+    const selCells = new Set(play ? cellsOf(it.e[S.sel]).map(([r, c]) => r+','+c) : []);
+    const wrongCells = new Set();
+    S.lastWrong.forEach(ei => { if(!S.fill[ei]) cellsOf(it.e[ei]).forEach(([r, c]) => wrongCells.add(r+','+c)); });
+    const startNum = {}; it.e.forEach(e => { startNum[e.r+','+e.c] = e.n; });
+    let h = '';
+    if(play) h += it.fromCollection
+      ? `<p class="srcnote" id="g5src">Hasła z Twojej kolekcji.</p>`
+      : `<p class="srcnote" id="g5src">Gdy w kolekcji będzie co najmniej 5 krótkich słów (3–7 liter) z tłumaczeniem, krzyżówka ułoży się z nich.</p>`;
+    if(play && S.msg) h += `<div class="note ${S.msg.t} pop" id="g5msg" role="status">${S.msg.h}</div>`;
+    h += `<div class="cwgrid ${play ? '' : 'solved'}" id="cwgrid" style="--cols:${it.cols};grid-template-columns:repeat(${it.cols},var(--cs))">`;
+    for(let r = 0; r < it.rows; r++) for(let c = 0; c < it.cols; c++){
+      const k = r+','+c;
+      if(!S.map[k]){ h += `<div class="bl"></div>`; continue; }
+      const L = play ? G.letterAt(S, r, c, S.fill) : G.letterAt(S, r, c, it.e.map(e => e.en));
+      const cls = ['cl']; if(selCells.has(k)) cls.push('on'); if(wrongCells.has(k)) cls.push('wrong'); if(!play) cls.push('done');
+      h += `<button class="${cls.join(' ')}" data-act="cell" data-r="${r}" data-c="${c}" ${play ? '' : 'disabled'} aria-label="kratka${startNum[k] ? ' numer ' + startNum[k] : ''}${L ? ', litera ' + L : ''}">${startNum[k] ? `<span class="num">${startNum[k]}</span>` : ''}${esc(L)}</button>`;
+    }
+    h += `</div>`;
+    if(play){
+      const e = it.e[S.sel];
+      const fillTxt = S.fill[S.sel] ? ` <span class="fw">→ ${esc(S.fill[S.sel])}</span>` : '';
+      h += `<div class="selclue" id="g5sel" data-ei="${S.sel}"><div class="k">${esc(entryLabel(e))} · ${letters(e.en.length)}</div>
+        <div class="v">${S.shown[S.sel]
+          ? `<span id="g5pl">${esc(e.pl)}</span>${fillTxt}`
+          : `${fillTxt ? fillTxt.trim() + '<br>' : ''}<button class="btn plbtn" id="g5showpl" data-act="showpl">Pokaż po polsku</button>`}</div></div>`;
+      h += `<p class="label">Bank słów</p><div class="zone" id="g5bank">`;
+      S.bank.forEach((w, bi) => {
+        const at = S.fill.indexOf(w);
+        h += `<button class="tile ${at >= 0 ? 'used' : ''}" data-act="pick" data-bi="${bi}" data-w="${esc(w)}">${esc(w)}${at >= 0 ? `<span class="where">${it.e[at].n}${it.e[at].d === 'A' ? '→' : '↓'}</span>` : ''}</button>`;
+      });
+      h += `</div><div class="row"><button class="btn quiet" data-act="clear" ${S.fill[S.sel] ? '' : 'disabled'}>Wyczyść zaznaczone hasło</button></div>`;
+      h += `<div class="cluecols" id="g5clues">`;
+      for(const d of ['A', 'D']){
+        h += `<div><p class="label">${d === 'A' ? 'Poziomo' : 'Pionowo'}</p>`;
+        S.ord.forEach(ei => { const e = it.e[ei]; if(e.d !== d) return;
+          h += `<button class="clue" data-act="sel" data-ei="${ei}" data-n="${e.n}" data-d="${e.d}" aria-pressed="${S.sel === ei}" aria-label="${e.n} ${dirName(e.d)}, ${letters(e.en.length)}"><span class="n">${e.n}</span><span class="${S.shown[ei] ? 'pl' : 'hid'}">${S.shown[ei] ? esc(e.pl) : dirName(e.d)}</span>${S.fill[ei] ? `<span class="fw">${esc(S.fill[ei])}</span>` : ''}<span class="len">${letters(e.en.length)}</span></button>`;
+        });
+        h += `</div>`;
+      }
+      h += `</div>`;
+    } else {
+      h += `<p class="label">Hasła w lekturze</p>`;
+      S.ord.forEach(ei => { const e = it.e[ei], f = markIn(e.ctx, e.word || e.en, e.en);
+        h += ctxItem(`${esc(entryLabel(e))} · ${esc(e.pl)} → <b>${esc(e.en)}</b>${e.book ? ` <span class="bk">· ${esc(e.book)}</span>` : ''}`, e.ctx, f, {src: 'gra-5', local: loc(f, e.en, e.pl)}); });
+      h += ADDTIP;
+    }
+    return h;
+  },
+  advance(S, it){
+    const n = S.ord.length, p = S.ord.indexOf(S.sel);
+    for(let k = 1; k <= n; k++){ const j = S.ord[(p + k) % n]; if(!S.fill[j]){ S.sel = j; return; } }
+  },
+  act(S, a, d, it){
+    if(S.phase !== 'play') return;
+    const G = GAMES[5];
+    if(a === 'sel'){ S.sel = +d.ei; S.msg = null; render(false); return; }
+    if(a === 'showpl'){ if(!S.shown[S.sel]){ S.shown[S.sel] = true; S.plShown++; ev(S, 'odsłonięto definicję ' + entryLabel(it.e[S.sel])); } render(false); return; }
+    if(a === 'cell'){
+      const k = d.r + ',' + d.c, list = (S.map[k] || []).map(x => x.ei);
+      if(!list.length) return;
+      const starts = (S.start[k] || []);
+      if(list.length === 1) S.sel = list[0];
+      else if(list.includes(S.sel)) S.sel = list.find(x => x !== S.sel);           /* drugie dotknięcie przełącza kierunek */
+      else if(starts.length) S.sel = starts.find(x => !S.fill[x]) ?? starts[0];   /* kratka z numerem: hasło, które tu się zaczyna */
+      else { const f = list.find(x => !S.fill[x]); S.sel = f !== undefined ? f : list[0]; }
+      S.msg = null; render(false); return;
+    }
+    if(a === 'clear'){ if(S.fill[S.sel]){ ev(S, 'wyczyszczono ' + entryLabel(it.e[S.sel])); S.fill[S.sel] = null; S.msg = null; render(false); } return; }
+    if(a !== 'pick') return;
+    const w = S.bank[+d.bi], e = it.e[S.sel];
+    if(S.fill[S.sel] === w) return;
+    if(w.length !== e.en.length){
+      S.msg = {t:'warn', h:`„${esc(w)}” ma ${letters(w.length)}, a hasło ${esc(entryLabel(e))} — ${letters(e.en.length)}.`};
+      render(false); return;
+    }
+    const correct = w === e.en;
+    if(!correct) S.err++;                                  /* licznik pomyłek — tylko do oceny, niewidoczny */
+    const src = S.fill.indexOf(w);
+    const tmp = S.fill.slice(); if(src >= 0) tmp[src] = null; tmp[S.sel] = null;
+    const clash = [];                                      /* skrzyżowania z innymi literami */
+    cellsOf(e).forEach(([r, c], p) => {
+      for(const {ei, pos} of S.map[r+','+c]){
+        if(ei === S.sel || !tmp[ei]) continue;
+        if(tmp[ei][pos] !== w[p] && !clash.some(x => x.ei === ei)) clash.push({ei, a:w[p], b:tmp[ei][pos]});
+      }
+    });
+    let note = null;
+    if(clash.length){
+      if(!correct){
+        const x = clash[0];
+        ev(S, 'kolizja ' + w + ' vs ' + tmp[x.ei]);
+        S.msg = {t:'err', h:`„${esc(w)}” nie pasuje na skrzyżowaniu z hasłem ${esc(entryLabel(it.e[x.ei]))} (${x.a.toUpperCase()} ≠ ${x.b.toUpperCase()}). Spróbuj innego słowa.`};
+        render(false); return;
+      }
+      /* poprawne słowo wygrywa: kolidujące słowa są na pewno błędne (rozwiązanie jest spójne) — wracają do banku */
+      const freed = clash.map(x => ({w: tmp[x.ei], lab: entryLabel(it.e[x.ei])}));
+      clash.forEach(x => { tmp[x.ei] = null; });
+      ev(S, 'poprawne ' + w + ' wypiera ' + freed.map(f => f.w).join(','));
+      note = {t:'warn', h: freed.map(f => `„${esc(f.w)}” nie pasowało do hasła ${esc(f.lab)}`).join('; ') + ` — wróciło do banku.`};
+    }
+    tmp[S.sel] = w; S.fill = tmp;
+    ev(S, 'wpisano ' + w + ' → ' + entryLabel(e) + (correct ? '' : ' (błędnie)'));
+    S.msg = note || (src >= 0 ? {t:'info', h:`Przeniesiono „${esc(w)}” do hasła ${esc(entryLabel(e))}.`} : null);
+    S.lastWrong = S.lastWrong.filter(i => i !== S.sel);
+    if(S.fill.every(Boolean)){ G.check(S, it); return; }
+    G.advance(S, it);
+    render(false);
+  },
+  check(S, it){
+    S.tries++;
+    const wrong = it.e.map((e, i) => S.fill[i] === e.en ? -1 : i).filter(i => i >= 0);
+    if(!wrong.length){ finish(S, S.err === 0 ? 'Good' : S.err === 1 ? 'Hard' : 'Again', true); return; }
+    S.lastWrong = wrong; wrong.forEach(i => S.fill[i] = null);
+    S.sel = S.ord.find(i => wrong.includes(i));
+    S.msg = {t:'err', h:`${wrong.length === 1 ? 'Jedno hasło nie pasuje' : 'Kilka haseł nie pasuje'} (${wrong.map(i => esc(entryLabel(it.e[i]))).join(', ')}) — wyczyściłem je i zaznaczyłem na czerwono. Spróbuj jeszcze raz.`};
+    render(false);
+  }
+};
+
+/* ---------- GRA 6: PARY (dawna gra 8) ----------
+   #29: pary WYŁĄCZNIE ze słów dodanych do kolekcji (eg_saved_v1, niepusty gloss, kind word/pair/phrase,
+   frazy do 3 słów). Losowane 4 różne wpisy o unikalnej polskiej stronie; po polsku = gloss (pierwsze
+   znaczenie, jeśli długi), po angielsku = lemat/słowo. Gdy wpisów < 4 — stan pusty. */
+let flashT = null;
+GAMES[6] = {
+  title: 'Pary',
+  lead: 'Połącz polskie słowa z angielskimi: dotknij słowa po jednej stronie, potem po drugiej.',
+  make(){
+    const all = glossed(3);
+    if(all.length < 4){
+      let total = 0; try{ total = loadSaved().filter(x => x && typeof x.key === 'string').length; }catch(e){}
+      return {empty: true, n: all.length, total};
+    }
+    /* spróbuj nie powtórzyć dokładnie poprzedniego zestawu */
+    const prev = ST[6] && ST[6].it && ST[6].it.p ? ST[6].it.p.map(x => x.key).sort().join('|') : '';
+    let pick = all.slice(0, 4);
+    for(let k = 0; k < 6 && all.length > 4 && pick.map(x => x.key).sort().join('|') === prev; k++) pick = shuf(all).slice(0, 4);
+    return {p: pick.map(x => ({en: x.en, pl: x.pl, ctx: x.sent, key: x.key, word: x.word, book: x.book}))};
+  },
+  renderEmpty(it){
+    return `<div class="empty6" id="g6empty"><div class="big" aria-hidden="true">⇄</div>
+      <p>Dodaj co najmniej 4 słowa do kolekcji (w czytaniu albo w grach), żeby zagrać w pary. <span class="cnt">Masz teraz ${it.n}.</span></p>
+      ${it.total > it.n ? `<p class="small">Do par liczą się słowa z polskim tłumaczeniem.</p>` : ''}
+      <a class="btn primary" id="g6read" href="czytanie.html">Przejdź do czytania</a></div>`;
+  },
+  init(it){
+    const L = shuf(it.p.map((_, i) => i)); let R;
+    do { R = shuf(L); } while(R.some((x, i) => x === L[i]));   /* żaden rząd nie jest z góry dopasowany */
+    return {L, R, selL:null, selR:null, done:[], errors:0, flash:null};
+  },
+  render(S, it){
+    const n = it.p.length;
+    let h = '';
+    if(S.phase === 'play'){
+      h += `<p class="srcnote" id="g6src">Słowa z Twojej kolekcji.</p>`;
+      if(S.msg) h += `<div class="note ${S.msg.t} pop" id="g6msg" role="status">${S.msg.h}</div>`;
+      h += `<div class="pairs" id="pairs"><div class="pcolh">po polsku</div><div class="pcolh">po angielsku</div>`;
+      for(let row = 0; row < n; row++){
+        for(const side of ['L', 'R']){
+          const pi = S[side][row], p = it.p[pi], di = S.done.indexOf(pi);
+          const cls = ['pt']; if(side === 'R') cls.push('enw');
+          if(di >= 0) cls.push('done');
+          else if(S.flash && S.flash[side] === pi) cls.push('bad');
+          else if((side === 'L' ? S.selL : S.selR) === pi) cls.push('sel');
+          h += `<button class="${cls.join(' ')}" data-act="tap" data-side="${side}" data-pi="${pi}" ${di >= 0 ? 'disabled' : ''} aria-pressed="${(side === 'L' ? S.selL : S.selR) === pi}"${side === 'R' ? ' lang="en"' : ''}>${esc(side === 'L' ? p.pl : p.en)}${di >= 0 ? `<span class="pb">${di + 1}</span>` : ''}</button>`;
+        }
+      }
+      h += `</div>`;
+    } else {
+      h += `<p class="label">Twoje słowa w zdaniach</p>`;
+      it.p.forEach(p => { const f = markIn(p.ctx, p.word, p.en);
+        h += ctxItem(`${esc(p.pl)} → <b>${esc(p.en)}</b>${p.book ? ` <span class="bk">· ${esc(p.book)}</span>` : ''}`, p.ctx, f, {src: 'gra-6', local: loc(f, p.en, p.pl)}); });
+      if(it.p.some(p => p.ctx)) h += ADDTIP;
+    }
+    return h;
+  },
+  act(S, a, d, it){
+    if(a !== 'tap' || S.phase !== 'play') return;
+    const side = d.side, pi = +d.pi;
+    if(S.done.includes(pi)) return;
+    if(flashT){ clearTimeout(flashT); flashT = null; S.flash = null; }
+    S.msg = null;
+    if(side === 'L') S.selL = S.selL === pi ? null : pi; else S.selR = S.selR === pi ? null : pi;
+    if(S.selL === null || S.selR === null){ render(false); return; }
+    const x = S.selL, y = S.selR; S.selL = S.selR = null;
+    if(x === y){
+      S.done.push(x); ev(S, 'para ' + it.p[x].en);
+      if(S.done.length === it.p.length){ finish(S, S.errors === 0 ? 'Good' : S.errors === 1 ? 'Hard' : 'Again', true); return; }
+      render(false); return;
+    }
+    S.errors++; ev(S, 'zła para');
+    S.flash = {L:x, R:y}; S.msg = {t:'err', h:`„${esc(it.p[x].pl)}” to nie „${esc(it.p[y].en)}”. Spróbuj inaczej.`};
+    render(false);
+    const tok = S; flashT = setTimeout(() => { flashT = null; if(ST[6] === tok && cur === 6){ tok.flash = null; render(false); } }, 700);
+  }
+};
+
+/* start: Gra 1 */
+newTask(1);
+</script>
+</body>
+</html>
