@@ -139,6 +139,19 @@ SECRET_VALUE=""
 cleanup() { SECRET_VALUE=""; ANTHROPIC_API_KEY_IN=""; DISPATCH_TOKEN_IN=""; CF_ID_IN=""; CF_SECRET_IN=""; }
 trap cleanup EXIT
 
+# --- 2b. Wartosci znane z wdrozenia (plik .secrets/cloudflare.env, ignorowany przez git) -----
+REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+if [ -f "$REPO_ROOT/.secrets/cloudflare.env" ]; then
+  say "Wczytuje tokeny uslugowe z .secrets/cloudflare.env"
+  # shellcheck disable=SC1091
+  set -a; . "$REPO_ROOT/.secrets/cloudflare.env"; set +a
+  AUDIO_SERVICE_CLIENT_ID="${AUDIO_SERVICE_CLIENT_ID:-${AUDIO_CF_ACCESS_CLIENT_ID:-}}"
+fi
+ACCESS_AUD="${ACCESS_AUD:-66a6ee8ca9c25d972ae79a6eab366abc14c1544a8da12bdfa3f3bfebf72f3f58}"
+ACCESS_TEAM_DOMAIN="${ACCESS_TEAM_DOMAIN:-billowing-bird-a616.cloudflareaccess.com}"
+API_BASE_URL="${API_BASE_URL:-https://eg-api.eg-marcin.workers.dev}"
+ALLOWED_EMAILS="${ALLOWED_EMAILS:-marcin.chwalik@gmail.com}"
+
 # --- 3. Sekrety wspolne: PIPELINE_TOKEN (generowany, ustawiany w obu miejscach naraz) --------
 say ""
 say "[1/9] PIPELINE_TOKEN (generowany automatycznie; GitHub + Worker)"
@@ -263,8 +276,13 @@ else
     CF_ID_IN="dry-run"
     CF_SECRET_IN="dry-run"
   else
-    prompt_hidden CF_ID_IN "Wklej Client ID service tokenu Access (pipeline; wpisywanie ukryte)"
-    prompt_hidden CF_SECRET_IN "Wklej Client Secret service tokenu Access (pipeline; wpisywanie ukryte)"
+    if [ -n "${CF_ACCESS_CLIENT_ID:-}" ] && [ -n "${CF_ACCESS_CLIENT_SECRET:-}" ]; then
+      CF_ID_IN="$CF_ACCESS_CLIENT_ID"; CF_SECRET_IN="$CF_ACCESS_CLIENT_SECRET"
+      say "  wartosci z .secrets/cloudflare.env"
+    else
+      prompt_hidden CF_ID_IN "Wklej Client ID service tokenu Access (pipeline; wpisywanie ukryte)"
+      prompt_hidden CF_SECRET_IN "Wklej Client Secret service tokenu Access (pipeline; wpisywanie ukryte)"
+    fi
   fi
   SECRET_VALUE="$CF_ID_IN"
   set_gh CF_ACCESS_CLIENT_ID
