@@ -1,0 +1,9 @@
+# Skopiuj do .dev.vars (plik jest w .gitignore). To sa WARTOSCI TESTOWE, nie prawdziwe sekrety.
+DEV_BYPASS_AUTH=1
+PIPELINE_TOKEN=dev-pipeline-token-not-a-real-secret
+# Bez tych dwoch wartosci POST /v1/books zapisze ksiazke, ale dispatch zakonczy sie bledem dispatch_not_configured.
+GITHUB_DISPATCH_TOKEN=
+GITHUB_REPO=
+# W trybie dev nieuzywane (bramka wylaczona):
+ACCESS_AUD=
+ACCESS_TEAM_DOMAIN=

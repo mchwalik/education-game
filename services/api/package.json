@@ -1,0 +1,25 @@
+{
+  "name": "@eg/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Education game - zaplecze (Cloudflare Workers + D1 + R2)",
+  "scripts": {
+    "dev": "wrangler dev --local --persist-to .wrangler/state",
+    "migrate:local": "wrangler d1 migrations apply DB --local --persist-to .wrangler/state",
+    "typecheck": "tsc --noEmit --allowImportingTsExtensions",
+    "test": "vitest run",
+    "build:dry": "wrangler deploy --dry-run --outdir .wrangler/dry"
+  },
+  "dependencies": {
+    "@eg/contracts": "*",
+    "jose": "^6.2.19"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.10.2",
+    "@cloudflare/workers-types": "^5.20261201.1",
+    "typescript": "^5.6.0",
+    "vitest": "~4.1.12",
+    "wrangler": "4.170.0"
+  }
+}

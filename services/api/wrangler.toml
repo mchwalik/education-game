@@ -1,0 +1,39 @@
+# Education game - API (Cloudflare Worker + D1 + R2)
+# Uwaga: identyfikatory zasobow ponizej sa ZASTEPCZE. Prawdziwe powstaja po
+# `wrangler d1 create` (database_id) i `wrangler r2 bucket create` - patrz README, sekcja "Wdrozenie".
+name = "eg-api"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+
+# Obsluga lokalna (wrangler dev --local) nie potrzebuje konta Cloudflare.
+
+[[d1_databases]]
+binding = "DB"
+database_name = "eg-db"
+database_id = "00000000-0000-0000-0000-000000000000"  # ZASTEPCZY - podmien po `wrangler d1 create eg-db`
+migrations_dir = "migrations"
+
+[[r2_buckets]]
+binding = "BUCKET"
+bucket_name = "eg-bucket"
+
+[vars]
+# Pelny origin aplikacji (PWA) - jedyna domena dopuszczona w CORS. Pusty = brak CORS (ten sam origin).
+APP_ORIGIN = "https://eg.example.invalid"
+# Limity aplikacji (nasze decyzje projektowe, nie limity Cloudflare). Wartosci jako tekst.
+MAX_EVENTS_PER_BATCH = "100"
+MAX_EVENTS_BODY_BYTES = "524288"
+MAX_EVENT_PAYLOAD_BYTES = "16384"
+MAX_PACKAGE_BYTES = "33554432"
+MAX_AUDIO_BYTES = "5242880"
+EVENTS_PAGE_DEFAULT = "200"
+EVENTS_PAGE_MAX = "500"
+GITHUB_API_BASE = "https://api.github.com"
+# DEV_BYPASS_AUTH NIE wpisujemy tutaj - tylko w lokalnym pliku .dev.vars.
+
+# Sekrety (ustawiane przez `wrangler secret put <NAZWA>`, nigdy w tym pliku):
+#   PIPELINE_TOKEN          - token Bearer dla pipeline'u (GitHub Actions)
+#   GITHUB_DISPATCH_TOKEN   - token GitHub uprawniony do repository_dispatch
+#   GITHUB_REPO             - "wlasciciel/repo" (wartosc nie jest tajna, ale trzymana jako sekret/zmienna wdrozeniowa)
+#   ACCESS_AUD              - znacznik AUD aplikacji Cloudflare Access
+#   ACCESS_TEAM_DOMAIN      - np. "twojzespol.cloudflareaccess.com"
