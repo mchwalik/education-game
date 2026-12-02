@@ -64,7 +64,7 @@ describe('POST /v1/events', () => {
     const row = await baseEnv.DB.prepare('SELECT payload FROM events WHERE event_id = ?')
       .bind(events[0]!.event_id)
       .first<{ payload: string }>();
-    expect(JSON.parse(row!.payload)).toEqual({ item_id: 'en:cottage:noun#1' });
+    expect(JSON.parse(row!.payload)).toEqual({ item_id: 'en:cottage#1' });
   });
 
   it('duplikat wewnatrz jednej partii liczy sie raz', async () => {

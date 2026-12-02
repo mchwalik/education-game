@@ -1,28 +1,8 @@
+import { clientEventViolation } from '@eg/contracts';
 import type { Limits } from '../env';
 import { HttpError, json, readJsonLimited } from '../http';
 import { appendEvents, readEventsSince } from '../store/events';
 import { validateEvent, type FieldError, type IncomingEvent } from '../validate';
-
-/**
- * Zdarzenia wylacznie serwerowe: klient (bramka uzytkownika) nie moze ich wyslac. Serwer zapisuje je sam
- * (device_id "server", typy import_*), wiec dopuszczenie ich od klienta pozwolilo by podrobic stan importu.
- * TODO: gdy @eg/contracts wyeksportuje SERVER_ONLY_EVENT_TYPES (agent MODEL), zaimportowac stad zamiast listy lokalnej.
- */
-export const SERVER_ONLY_EVENT_TYPES: readonly string[] = [
-  'import_started',
-  'import_chapter_ready',
-  'import_done',
-  'import_error',
-];
-export const RESERVED_DEVICE_IDS: readonly string[] = ['server'];
-
-function isServerOnly(ev: IncomingEvent): boolean {
-  return (
-    ev.type.startsWith('import_') ||
-    SERVER_ONLY_EVENT_TYPES.includes(ev.type) ||
-    RESERVED_DEVICE_IDS.includes(ev.device_id.toLowerCase())
-  );
-}
 
 /**
  * POST /v1/events  { "events": [ {event_id, type, ts, device_id, book_id?, payload?}, ... ] }
@@ -51,10 +31,14 @@ export async function postEvents(
   list.forEach((raw, i) => {
     const ev = validateEvent(raw, i, limits.maxEventPayloadBytes, errors);
     if (!ev) return;
-    if (isServerOnly(ev)) {
+    const violation = clientEventViolation({
+      type: ev.type,
+      device_id: ev.device_id.toLowerCase(),
+    });
+    if (violation || ev.type.startsWith('import_')) {
       errors.push({
         index: i,
-        field: RESERVED_DEVICE_IDS.includes(ev.device_id.toLowerCase()) ? 'device_id' : 'type',
+        field: violation === 'reserved_device_id' ? 'device_id' : 'type',
         message:
           'Zdarzenia serwerowe (device_id "server", typy import_*) moze zapisywac tylko serwer.',
       });

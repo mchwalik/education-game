@@ -128,7 +128,7 @@ export const newEvent = (over: Record<string, unknown> = {}) => ({
   ts: new Date().toISOString(),
   device_id: 'phone-1',
   book_id: 'gutenberg:45',
-  payload: { item_id: 'en:cottage:noun#1' },
+  payload: { item_id: 'en:cottage#1' },
   ...over,
 });
 
