@@ -198,16 +198,18 @@ def _parse_sentences(chunk: list[ASentence]):
             if not isinstance(pl, str) or not pl.strip():
                 raise ValueError(f"puste tłumaczenie {sid}")
             toks = by_id[sid].tokens
+            kept = []
             for w in e.get("words", []):
                 i = int(w["i"])
                 if not (0 <= i < len(toks)) or not is_content(toks[i]):
-                    raise ValueError(f"{sid}: słowo {i} poza zakresem lub nietreściowe")
+                    # pojedynczy zły indeks (np. słowo funkcyjne) nie wywraca całej porcji — wpis pomijamy;
+                    # brakujące glosy słów treściowych i tak zgłasza ostrzeżenie „pusty glos” przy zastosowaniu wyniku
+                    continue
                 if not isinstance(w["gl"], str) or not isinstance(w["ctx"], str):
                     raise ValueError(f"{sid}: gl/ctx muszą być tekstem")
-            for p in e.get("phrases", []):
-                a, b = int(p["a"]), int(p["b"])
-                if not (0 <= a <= b < len(toks)):
-                    raise ValueError(f"{sid}: fraza poza zakresem")
+                kept.append(w)
+            e["words"] = kept
+            e["phrases"] = [p for p in e.get("phrases", []) if 0 <= int(p["a"]) <= int(p["b"]) < len(toks)]  # zła fraza: pomijamy
             got[sid] = e
         missing = set(by_id) - set(got)
         if missing:

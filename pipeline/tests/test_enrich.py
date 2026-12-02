@@ -138,17 +138,20 @@ def test_model_returning_unknown_sentence_id_is_rejected(sents):
         run(sents, Liar())
 
 
-def test_word_index_pointing_at_function_word_is_rejected(sents):
+def test_word_index_pointing_at_function_word_is_skipped(sents):
+    # od 02.12.2026: zły indeks słowa nie wywraca porcji (book #6) — wpis jest pomijany
     class Bad(MockLLM):
         def complete(self, requests):
             out = super().complete(requests)
-            d = json.loads(out[0].text)
-            d["sentences"][0]["words"].append({"i": 0, "gl": "x", "ctx": "y"})  # „Mrs.” to PROPN -> nietreściowy
-            out[0] = LLMResponse(out[0].custom_id, json.dumps(d))
+            for k, r in enumerate(out):
+                d = json.loads(r.text)
+                if "sentences" in d:
+                    d["sentences"][0]["words"].append({"i": 0, "gl": "x", "ctx": "y"})  # „Mrs.” to PROPN -> nietreściowy
+                    out[k] = LLMResponse(r.custom_id, json.dumps(d))
             return out
 
-    with pytest.raises(EnrichError):
-        run(sents, Bad())
+    st = run(sents, Bad())
+    assert sents[0].tokens[0].gl != "x" and st is not None
 
 
 def test_same_phrase_in_two_sentences_merges_occurrences(sents):
@@ -344,3 +347,14 @@ def test_gap_synonym_distractor_is_ambiguous(sents):
     assert not res.ok and any(a["w"] == "witnessed" for a in res.detail["ambiguous"])
     item["opts"][3] = {"w": "sang"}
     assert GapAmbiguityValidator().validate(item, ValidationContext({s.sentence_id: s}, fit_scorer=NoFit())).ok
+
+
+def test_bad_word_index_is_skipped_not_fatal(sents):
+    # przebieg book #6: jedno słowo z indeksem słowa funkcyjnego wywracało całą porcję (s-c26-0010, s-c27-0013)
+    from eg_pipeline.enrich import _parse_sentences
+    s = sents[0]
+    func_i = next(k for k, t in enumerate(s.tokens) if t.func)
+    parse = _parse_sentences([s])
+    got = parse(None, {"sentences": [{"id": s.sentence_id, "pl": "x", "words": [{"i": func_i, "gl": "a", "ctx": "a"}, {"i": 999, "gl": "b", "ctx": "b"}],
+                                      "pairs": [], "phrases": [{"a": 0, "b": 999, "label": "z", "gl": "z", "ctx": "z"}]}]})
+    assert got[s.sentence_id]["words"] == [] and got[s.sentence_id]["phrases"] == []
