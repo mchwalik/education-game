@@ -22,5 +22,10 @@ export default tseslint.config(
   {
     languageOptions: { globals: { ...globals.browser, ...globals.node } },
   },
+  {
+    // deklaracje środowiska (np. rozszerzanie Env w Cloudflare Workers) bywają puste z założenia
+    files: ['**/*.d.ts'],
+    rules: { '@typescript-eslint/no-empty-object-type': 'off' },
+  },
   prettier,
 );
