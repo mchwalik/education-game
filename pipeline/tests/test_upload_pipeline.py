@@ -210,6 +210,22 @@ def test_run_with_upload_sends_only_one_chapter_and_manifest_each_time(tmp_path,
         assert c["headers"]["X-Text-Hash"] == manifests[-1]["book"]["text_hash"]
 
 
+def test_job_id_from_env_goes_to_status_and_report(tmp_path, synth_file, segmenter, nlp, server, monkeypatch):
+    job = "0B3F4A52-6C1E-4F0A-9D63-7A1F2F9C0E11"
+    monkeypatch.setenv("EG_JOB_ID", job)
+    _run(tmp_path, synth_file, segmenter, nlp, chapters_spec="1", upload=True, api=api(server))
+    first = json.loads(server.calls[0]["body"])
+    assert first["state"] == "started" and first["job_id"] == job.lower()
+    assert json.loads((tmp_path / "report.json").read_text())["job_id"] == job.lower()
+
+
+def test_job_id_missing_or_invalid_is_omitted(tmp_path, synth_file, segmenter, nlp, server, monkeypatch):
+    monkeypatch.setenv("EG_JOB_ID", "nie-uuid")
+    _run(tmp_path, synth_file, segmenter, nlp, chapters_spec="1", upload=True, api=api(server))
+    assert "job_id" not in json.loads(server.calls[0]["body"])
+    assert json.loads((tmp_path / "report.json").read_text())["job_id"] is None
+
+
 def test_subset_run_leaves_other_chapters_pending(tmp_path, synth_file, segmenter, nlp, server):
     _run(tmp_path, synth_file, segmenter, nlp, chapters_spec="1-2", upload=True, api=api(server))
     last = [json.loads(c["body"]) for c in server.calls if c["path"].endswith("/manifest")][-1]

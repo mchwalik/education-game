@@ -6,7 +6,7 @@ wysyłamy TYLKO ten rozdział i manifest (mały), więc ruch rośnie liniowo, ni
 - `PUT  {API_BASE_URL}/v1/books/:id/chapters/:n` — paczka rozdziału; nagłówki X-Content-Sha256, X-Text-Hash, X-Schema-Version.
 - `PUT  {API_BASE_URL}/v1/books/:id/manifest`    — manifest; nagłówek X-Content-Sha256. API sprawdza, że każdy rozdział `ready`
   ma wgraną paczkę o tym samym sha256 i rozmiarze (409 `chapter_mismatch`), więc rozdział wysyłamy ZAWSZE przed manifestem.
-- `POST {API_BASE_URL}/v1/books/:id/status`      — {state: started|error, chapters_total?, message?, title?, author?, text_hash?, schema_version?}
+- `POST {API_BASE_URL}/v1/books/:id/status`      — {state: started|error, job_id?, chapters_total?, message?, title?, author?, text_hash?, schema_version?}
 
 Uwierzytelnienie: `Authorization: Bearer <PIPELINE_TOKEN>`; gdy Worker stoi za Cloudflare Access, dodatkowo nagłówki service tokenu
 `CF-Access-Client-Id` / `CF-Access-Client-Secret` (env CF_ACCESS_CLIENT_ID / CF_ACCESS_CLIENT_SECRET, oba albo żaden).

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+import re
 import statistics
 import sys
 import time
@@ -97,6 +99,15 @@ def _source_dict(book_num: int, f: Fetched | None) -> dict:
     return s
 
 
+_UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+
+
+def job_id_from_env() -> str | None:
+    """job_id zadania importu z Workera (workflow przekazuje go w EG_JOB_ID); pusty/niepoprawny = None."""
+    raw = (os.environ.get("EG_JOB_ID") or "").strip().lower()
+    return raw if _UUID_RE.match(raw) else None
+
+
 def run(
     book_num: int,
     *,
@@ -134,10 +145,11 @@ def run(
     cache: ResponseCache | None = None
     client = None
     error_event_id = uuid7()
+    job_id = job_id_from_env()
     cache_path = Path(cache_dir) if cache_dir else out_dir / "llm-cache"
 
     def partial_report(extra: dict) -> dict:
-        rep = {"book_id": book_id, "mock": mock, "chapters_ready": sorted(ready), "chapters_processed": processed,
+        rep = {"book_id": book_id, "job_id": job_id, "mock": mock, "chapters_ready": sorted(ready), "chapters_processed": processed,
                "chapters_skipped_ready": skipped_ready, "warnings": warnings, **extra}
         if client is not None and getattr(client, "usage", None) is not None:
             rep["llm"] = client.usage.report(cfg, client.mode, mock)
@@ -205,7 +217,7 @@ def run(
         # --- start + stan już gotowych rozdziałów (A5/wznowienie) -----------------------------------------------------------
         api_ready: dict[int, dict] = {}
         if api:
-            resp = api.post_status(book_id, "started", chapters_total=total, title=clean.title, author=clean.author,
+            resp = api.post_status(book_id, "started", job_id=job_id, chapters_total=total, title=clean.title, author=clean.author,
                                    text_hash=clean.text_hash, schema_version=SCHEMA_VERSION, include_ready_chapters=True)
             for c in (resp or {}).get("ready_chapters", []) or []:
                 if c.get("sentence_count") is not None:
@@ -303,6 +315,7 @@ def run(
         report = {
             "pipeline_version": __version__,
             "book_id": book_id,
+            "job_id": job_id,
             "mock": mock,
             "chapters_requested": chosen,
             "chapters_total": total,
@@ -338,7 +351,7 @@ def run(
         (out_dir / "report.json").write_text(json.dumps(partial_report(extra), ensure_ascii=False, indent=2), encoding="utf-8")
         if api:
             try:
-                api.post_status(book_id, "error", message=msg, event_id=error_event_id)
+                api.post_status(book_id, "error", job_id=job_id, message=msg, event_id=error_event_id)
                 (out_dir / ".error_reported").write_text(msg, encoding="utf-8")  # workflow nie dubluje błędu
             except Exception as e2:  # noqa: BLE001
                 log(f"[upload] nie udało się zgłosić błędu do API: {e2}")

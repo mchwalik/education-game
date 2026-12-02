@@ -170,13 +170,14 @@ Po stronie Workera dispatch wymaga `GITHUB_DISPATCH_TOKEN` i `GITHUB_REPO` (patr
 1. `env`: `EG_CHAPTERS_PER_WAVE`, `EG_RUN_DEADLINE_SECONDS`, `EG_FIT_MODEL` (domyślnie `distilbert/distilgpt2`), `EG_TOKEN_BUDGET`
    i `EG_LLM_MODEL` z `vars.*` (test `test_workflow` wymaga już wszystkich zmiennych z tabeli konfiguracji).
 2. Cache odpowiedzi modelu: `actions/cache/restore` przed krokiem „Pipeline” i `actions/cache/save` z `if: always()` po nim,
-   ścieżka `pipeline/out/book/llm-cache`, klucz `llm-cache-<numer>-${{ github.run_id }}`, `restore-keys: llm-cache-<numer>-`.
+   ścieżka `pipeline/out/book/llm-cache`, klucz `llm-cache-<numer>-${{ github.run_id }}-${{ github.run_attempt }}`, `restore-keys: llm-cache-<numer>-`.
 3. Cache `~/.cache/huggingface` (model gry 4) obok cache `~/.cache/stanza`.
 4. `timeout-minutes: 240` bez zmian; `EG_RUN_DEADLINE_SECONDS` (domyślnie 13200) musi być od niego mniejszy.
 5. Kod wyjścia 3 = „do wznowienia”: krok „Pipeline” kończy się sukcesem z ostrzeżeniem i wpisem w podsumowaniu, więc krok
    „Zgłoś błąd do API” się nie uruchamia; ponowne uruchomienie workflow jest ręczne (albo z Workera).
 6. Job `params` normalizuje numer książki (`gutenberg:45` → `45`) i waliduje `job_id` (UUID); job `build` ma grupę współbieżności
-   `book-<numer>`, a `job_id` dostaje krok „Pipeline” w zmiennej `EG_JOB_ID` (pipeline jeszcze jej nie czyta).
+   `book-<numer>`, a `job_id` dostaje krok „Pipeline” w zmiennej `EG_JOB_ID`; pipeline dołącza go do zgłoszeń
+   `POST /status` (pole `job_id`) i do `report.json`. API na dziś samo wybiera aktywne zadanie i tego pola nie czyta.
 
 ## Do decyzji Marcina (świadomie nierozstrzygnięte)
 
