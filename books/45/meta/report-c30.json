@@ -1,0 +1,111 @@
+{
+  "pipeline_version": "0.1.0",
+  "book_id": "gutenberg:45",
+  "job_id": null,
+  "mock": false,
+  "chapters_requested": [
+    30
+  ],
+  "chapters_total": 38,
+  "chapters_processed": [
+    30
+  ],
+  "chapters_skipped_ready": [],
+  "chapters_ready": [
+    30
+  ],
+  "counts": {
+    "sentences": 234,
+    "paragraphs_processed": 44,
+    "phrases": 82,
+    "games": {
+      "gap": 8,
+      "scramble": 30,
+      "definition": 8,
+      "substitution": 8
+    }
+  },
+  "chapter_bytes": {
+    "count": 1,
+    "min": 771846,
+    "median": 771846,
+    "max": 771846,
+    "total": 771846,
+    "manifest": 4564,
+    "by_chapter": {
+      "30": 771846
+    }
+  },
+  "schema_validation": {
+    "status": "ok",
+    "errors": []
+  },
+  "timing": {
+    "totals_s": {
+      "fetch": 0.132,
+      "clean": 0.062,
+      "load_models": 4.921,
+      "segment": 18.972,
+      "package": 0.024,
+      "validate": 0.523,
+      "annotate": 0.607,
+      "enrich": 6.285
+    },
+    "calls": {
+      "fetch": 1,
+      "clean": 1,
+      "load_models": 1,
+      "segment": 2,
+      "package": 3,
+      "validate": 3,
+      "annotate": 1,
+      "enrich": 1
+    },
+    "per_chapter_s": {
+      "30": {
+        "segment": 0.0,
+        "annotate": 0.607,
+        "package": 0.024,
+        "validate": 0.461
+      }
+    },
+    "wall_total_s": 33.224
+  },
+  "llm": {
+    "requests": 0,
+    "failed": 0,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0,
+    "total_tokens": 0,
+    "by_stage": {},
+    "mode": "batch",
+    "estimated_cost": null,
+    "cost_note": "nieustalone — brak cen w zmiennych środowiskowych: EG_PRICE_INPUT_PER_MTOK, EG_PRICE_OUTPUT_PER_MTOK; raport pokazuje same tokeny"
+  },
+  "budget": {
+    "limit_tokens": 20000000,
+    "used_tokens": 0
+  },
+  "model": {
+    "name": "claude-sonnet-5-5",
+    "version": "claude-sonnet-5-5"
+  },
+  "prompt_version": "enrich-v2",
+  "warnings": [
+    "g45:c30:s0002: ctx 'zająć się' słowa 'see' nie występuje dosłownie w tłumaczeniu",
+    "g45:c30:s0024: ctx 'która' słowa 'that' nie występuje dosłownie w tłumaczeniu",
+    "g45:c30:s0043: ctx 'starać się' słowa 'try' nie występuje dosłownie w tłumaczeniu",
+    "g45:c30:s0117: ctx 'rzucać się' słowa 'rush' nie występuje dosłownie w tłumaczeniu",
+    "g45:c30:s0135: ctx 'uczyć się' słowa 'study' nie występuje dosłownie w tłumaczeniu",
+    "g45:c30:s0144: ctx 'uwijać się' słowa 'hustle' nie występuje dosłownie w tłumaczeniu",
+    "c30: luka g45:c30:s0032 odrzucona przez walidator"
+  ],
+  "cache": {
+    "hits": 26,
+    "writes": 0,
+    "truncated_hits": 5,
+    "dir": "out/book/llm-cache"
+  }
+}
