@@ -1,0 +1,109 @@
+{
+  "pipeline_version": "0.1.0",
+  "book_id": "gutenberg:45",
+  "job_id": null,
+  "mock": false,
+  "chapters_requested": [
+    12
+  ],
+  "chapters_total": 38,
+  "chapters_processed": [
+    12
+  ],
+  "chapters_skipped_ready": [],
+  "chapters_ready": [
+    12
+  ],
+  "counts": {
+    "sentences": 159,
+    "paragraphs_processed": 47,
+    "phrases": 44,
+    "games": {
+      "gap": 7,
+      "scramble": 30,
+      "definition": 7,
+      "substitution": 7
+    }
+  },
+  "chapter_bytes": {
+    "count": 1,
+    "min": 379371,
+    "median": 379371,
+    "max": 379371,
+    "total": 379371,
+    "manifest": 4564,
+    "by_chapter": {
+      "12": 379371
+    }
+  },
+  "schema_validation": {
+    "status": "ok",
+    "errors": []
+  },
+  "timing": {
+    "totals_s": {
+      "fetch": 0.539,
+      "clean": 0.042,
+      "load_models": 3.619,
+      "segment": 11.13,
+      "package": 0.009,
+      "validate": 0.194,
+      "annotate": 0.172,
+      "enrich": 4.808
+    },
+    "calls": {
+      "fetch": 1,
+      "clean": 1,
+      "load_models": 1,
+      "segment": 2,
+      "package": 3,
+      "validate": 3,
+      "annotate": 1,
+      "enrich": 1
+    },
+    "per_chapter_s": {
+      "12": {
+        "segment": 0.0,
+        "annotate": 0.172,
+        "package": 0.009,
+        "validate": 0.152
+      }
+    },
+    "wall_total_s": 21.691
+  },
+  "llm": {
+    "requests": 0,
+    "failed": 0,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0,
+    "total_tokens": 0,
+    "by_stage": {},
+    "mode": "batch",
+    "estimated_cost": null,
+    "cost_note": "nieustalone — brak cen w zmiennych środowiskowych: EG_PRICE_INPUT_PER_MTOK, EG_PRICE_OUTPUT_PER_MTOK; raport pokazuje same tokeny"
+  },
+  "budget": {
+    "limit_tokens": 20000000,
+    "used_tokens": 0
+  },
+  "model": {
+    "name": "claude-sonnet-5-5",
+    "version": "claude-sonnet-5-5"
+  },
+  "prompt_version": "enrich-v2",
+  "warnings": [
+    "g45:c12:s0084: ctx 'bawić się' słowa 'play' nie występuje dosłownie w tłumaczeniu",
+    "c12: brak gry definition dla g45:c12:s0139",
+    "c12: brak gry substitution dla g45:c12:s0139",
+    "c12: brak gry gap dla g45:c12:s0139",
+    "c12: luka g45:c12:s0081 odrzucona przez walidator"
+  ],
+  "cache": {
+    "hits": 17,
+    "writes": 0,
+    "truncated_hits": 2,
+    "dir": "out/book/llm-cache"
+  }
+}
