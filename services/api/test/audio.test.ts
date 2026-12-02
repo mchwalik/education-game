@@ -1,6 +1,6 @@
 import { audioToMeta, validate, type AudioMeta } from '@eg/contracts';
 import { describe, expect, it } from 'vitest';
-import { baseEnv, harness } from './helpers';
+import { baseEnv, envWith, harness, signToken } from './helpers';
 
 const sid = () => `g${Math.floor(Math.random() * 90000) + 10000}:c04:s0072`;
 
@@ -241,5 +241,80 @@ describe('audio meta (znaczniki slow, plan awaryjny TTS)', () => {
     expect((await res.json<{ details: { field: string }[] }>()).details[0]!.field).toBe(
       'sentence_id',
     );
+  });
+});
+
+describe('audio: bramka wgrywania (service token)', () => {
+  const putReq = (
+    h: Awaited<ReturnType<typeof harness>>,
+    id: string,
+    headers: Record<string, string>,
+    path = `/v1/audio/${id}`,
+  ) =>
+    h.handle(path, {
+      method: 'PUT',
+      headers: { 'content-type': 'audio/wav', ...headers },
+      body: new Uint8Array([1, 2, 3, 4]),
+    });
+
+  it('service token z Client ID z AUDIO_SERVICE_CLIENT_ID wgrywa audio i meta, ale nie czyta ani nie tyka reszty API', async () => {
+    const h = await harness();
+    const id = sid();
+    const svc = await signToken(h.key, { email: null, commonName: 'audio-svc.access' });
+    const hdr = { 'cf-access-jwt-assertion': svc };
+    expect((await putReq(h, id, hdr)).status).toBe(201);
+    // pozostale trasy uzytkownika zostaja zamkniete dla service tokenu
+    expect((await h.handle(`/v1/audio/${id}`, { headers: hdr })).status).toBe(401);
+    expect((await h.handle('/v1/books', { headers: hdr })).status).toBe(401);
+    expect(
+      (await h.handle('/v1/events', { method: 'POST', headers: hdr, body: '{}' })).status,
+    ).toBe(401);
+    // trasy pipeline'u wymagaja Bearera, nie service tokenu audio
+    expect(
+      (
+        await h.handle('/v1/books/gutenberg:45/status', {
+          method: 'POST',
+          headers: hdr,
+          body: '{}',
+        })
+      ).status,
+    ).toBe(401);
+    // meta: sciezka tez objeta ta sama bramka (tu 400 = przeszlo bramke, zla tresc)
+    const meta = await h.handle(`/v1/audio/${id}/meta`, {
+      method: 'PUT',
+      headers: { ...hdr, 'content-type': 'application/json' },
+      body: '{}',
+    });
+    expect(meta.status).toBe(400);
+  });
+
+  it('inny service token (np. pipeline) i brak AUDIO_SERVICE_CLIENT_ID -> 401', async () => {
+    const h = await harness();
+    const id = sid();
+    const other = await signToken(h.key, { email: null, commonName: 'pipeline-svc.access' });
+    expect((await putReq(h, id, { 'cf-access-jwt-assertion': other })).status).toBe(401);
+    const svc = await signToken(h.key, { email: null, commonName: 'audio-svc.access' });
+    const res = await h.handle(`/v1/audio/${id}`, {
+      method: 'PUT',
+      headers: { 'cf-access-jwt-assertion': svc, 'content-type': 'audio/wav' },
+      body: new Uint8Array([1]),
+      env: envWith({ AUDIO_SERVICE_CLIENT_ID: undefined }),
+    });
+    expect(res.status).toBe(401);
+  });
+
+  it('service token ze zlym podpisem/audience nie przechodzi; uzytkownik spoza listy -> 403', async () => {
+    const h = await harness();
+    const id = sid();
+    const badAud = await signToken(h.key, {
+      email: null,
+      commonName: 'audio-svc.access',
+      aud: 'inna',
+    });
+    expect((await putReq(h, id, { 'cf-access-jwt-assertion': badAud })).status).toBe(401);
+    const stranger = await signToken(h.key, { email: 'obcy@example.test' });
+    expect((await putReq(h, id, { 'cf-access-jwt-assertion': stranger })).status).toBe(403);
+    // zwykly uzytkownik z listy nadal moze
+    expect((await putReq(h, id, await h.authHeaders())).status).toBe(201);
   });
 });

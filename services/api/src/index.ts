@@ -1,4 +1,9 @@
-import { authenticatePipeline, authenticateUser, type AuthDeps } from './auth';
+import {
+  authenticateAudioWriter,
+  authenticatePipeline,
+  authenticateUser,
+  type AuthDeps,
+} from './auth';
 import { preflight, withCors } from './cors';
 import { readLimits, type AppEnv } from './env';
 import { HttpError, errorResponse, json } from './http';
@@ -19,7 +24,7 @@ import { BOOK_ID_RE, SENTENCE_ID_RE } from './validate';
 
 export type Deps = AuthDeps;
 
-type Gate = 'none' | 'user' | 'pipeline';
+type Gate = 'none' | 'user' | 'audio-writer' | 'pipeline';
 
 interface Route {
   method: string;
@@ -105,7 +110,7 @@ const routes: Route[] = [
   {
     method: 'PUT',
     pattern: /^\/v1\/audio\/([^/]+)$/,
-    gate: 'user',
+    gate: 'audio-writer',
     handler: ({ request, env, params }) =>
       putAudio(request, env, readLimits(env), sentenceIdParam(params[0]!)),
   },
@@ -118,7 +123,7 @@ const routes: Route[] = [
   {
     method: 'PUT',
     pattern: /^\/v1\/audio\/([^/]+)\/meta$/,
-    gate: 'user',
+    gate: 'audio-writer',
     handler: ({ request, env, params }) => putAudioMeta(request, env, sentenceIdParam(params[0]!)),
   },
   {
@@ -171,6 +176,7 @@ export function createHandler(deps: Deps) {
         matchedPath = true;
         if (r.method !== request.method) continue;
         if (r.gate === 'user') await authenticateUser(request, env, deps);
+        else if (r.gate === 'audio-writer') await authenticateAudioWriter(request, env, deps);
         else if (r.gate === 'pipeline') await authenticatePipeline(request, env);
         const res = await r.handler({ request, env, url, deps, params: m.slice(1) });
         return withCors(res, request, env);

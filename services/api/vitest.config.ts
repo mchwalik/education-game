@@ -20,6 +20,8 @@ export default defineConfig(async () => {
             GITHUB_REPO: 'octo/eg-test',
             ACCESS_AUD: 'test-aud-tag',
             ACCESS_TEAM_DOMAIN: 'testteam.cloudflareaccess.com',
+            ALLOWED_EMAILS: 'marcin@example.test',
+            AUDIO_SERVICE_CLIENT_ID: 'audio-svc.access',
             APP_ORIGIN: 'https://app.example.test',
             MAX_EVENTS_PER_BATCH: '50',
             MAX_PACKAGE_BYTES: '1048576',

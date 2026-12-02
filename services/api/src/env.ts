@@ -23,6 +23,10 @@ export interface AppEnv {
   GITHUB_REPO?: string;
   ACCESS_AUD?: string;
   ACCESS_TEAM_DOMAIN?: string;
+  /** Dozwolone e-maile (po przecinku); pusta/brak = bramka uzytkownika odmawia (503). */
+  ALLOWED_EMAILS?: string;
+  /** Client ID OSOBNEGO service tokenu Access, ktoremu wolno wgrywac audio (PUT /v1/audio/*). Brak = tylko uzytkownicy. */
+  AUDIO_SERVICE_CLIENT_ID?: string;
 }
 
 export interface Limits {

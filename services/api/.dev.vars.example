@@ -7,3 +7,5 @@ GITHUB_REPO=
 # W trybie dev nieuzywane (bramka wylaczona):
 ACCESS_AUD=
 ACCESS_TEAM_DOMAIN=
+ALLOWED_EMAILS=
+AUDIO_SERVICE_CLIENT_ID=

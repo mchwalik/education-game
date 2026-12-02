@@ -37,3 +37,5 @@ GITHUB_API_BASE = "https://api.github.com"
 #   GITHUB_REPO             - "wlasciciel/repo" (wartosc nie jest tajna, ale trzymana jako sekret/zmienna wdrozeniowa)
 #   ACCESS_AUD              - znacznik AUD aplikacji Cloudflare Access
 #   ACCESS_TEAM_DOMAIN      - np. "twojzespol.cloudflareaccess.com"
+#   ALLOWED_EMAILS          - dozwolone e-maile po przecinku (pusta = API odmawia, 503); obrona w glab obok polityki Access
+#   AUDIO_SERVICE_CLIENT_ID - (opcjonalny) Client ID OSOBNEGO service tokenu Access do PUT /v1/audio/* (plan awaryjny TTS z komputera)

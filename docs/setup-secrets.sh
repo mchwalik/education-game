@@ -8,13 +8,18 @@
 # Wartosci NIE trafiaja do plikow, do historii polecenia, do argumentow procesow ani na ekran.
 #
 # Idempotentny: sekret, ktory juz istnieje, jest pomijany (chyba ze --rotate NAZWA albo --rotate-all).
+# Wyjatki, ktore wymuszaja zgodnosc obu stron:
+#   - PIPELINE_TOKEN: ustawiany ZAWSZE w obu miejscach naraz (najpierw Worker, potem GitHub). Gdy poprzedni przebieg
+#     zatrzymal sie po Workerze (znacznik w ~/.local/state), kolejny przebieg sam generuje nowy token dla obu stron.
+#   - CF_ACCESS_CLIENT_ID i CF_ACCESS_CLIENT_SECRET: para (service token pipeline'u), ustawiana razem.
 # Opcje:   --rotate NAZWA   (mozna powtarzac)   wymusza ponowne ustawienie wskazanego sekretu
 #          --rotate-all                          wymusza ponowne ustawienie wszystkich
 #          --repo wlasciciel/repo                gdy nie da sie wykryc repozytorium z git remote
 #          --dry-run                             tylko sprawdza stan, niczego nie ustawia
 #
-# Wartosci NIEtajne (API_BASE_URL, ACCESS_AUD, ACCESS_TEAM_DOMAIN) moga byc podane zmiennymi srodowiskowymi
+# Wartosci NIEtajne (API_BASE_URL, ACCESS_AUD, ACCESS_TEAM_DOMAIN, ALLOWED_EMAILS, AUDIO_SERVICE_CLIENT_ID) moga byc podane zmiennymi srodowiskowymi
 # o tych samych nazwach (np. przez Claude'a); jesli ich brak, skrypt zapyta (widoczne wpisywanie).
+# AUDIO_SERVICE_CLIENT_ID (Client ID OSOBNEGO service tokenu do PUT /v1/audio/*) jest opcjonalny: ustawiany tylko, gdy podany.
 #
 # Nazwy zgodne z: services/api/wrangler.toml (sekrety Workera), .github/workflows/book.yml (secrets.*).
 set -euo pipefail
@@ -40,7 +45,7 @@ while [ $# -gt 0 ]; do
       REPO="$1"
       ;;
     -h | --help)
-      sed -n '2,20p' "$0"
+      sed -n '2,28p' "$0"
       exit 0
       ;;
     *)
@@ -129,29 +134,41 @@ prompt_visible() {
   printf -v "$1" '%s' "$__v"
 }
 
+PENDING_FILE="${XDG_STATE_HOME:-$HOME/.local/state}/eg-setup-secrets.pipeline-token.pending"
 SECRET_VALUE=""
-cleanup() { SECRET_VALUE=""; ANTHROPIC_API_KEY_IN=""; DISPATCH_TOKEN_IN=""; }
+cleanup() { SECRET_VALUE=""; ANTHROPIC_API_KEY_IN=""; DISPATCH_TOKEN_IN=""; CF_ID_IN=""; CF_SECRET_IN=""; }
 trap cleanup EXIT
 
 # --- 3. Sekrety wspolne: PIPELINE_TOKEN (generowany, ustawiany w obu miejscach naraz) --------
 say ""
-say "[1/7] PIPELINE_TOKEN (generowany automatycznie; GitHub + Worker)"
-if has_gh PIPELINE_TOKEN && has_wr PIPELINE_TOKEN && ! wants_rotate PIPELINE_TOKEN; then
+say "[1/9] PIPELINE_TOKEN (generowany automatycznie; GitHub + Worker)"
+PENDING=0
+[ -f "$PENDING_FILE" ] && PENDING=1
+if has_gh PIPELINE_TOKEN && has_wr PIPELINE_TOKEN && ! wants_rotate PIPELINE_TOKEN && [ "$PENDING" -eq 0 ]; then
   say "  juz ustawiony w obu miejscach - pomijam (aby wygenerowac nowy: --rotate PIPELINE_TOKEN)"
 else
+  [ "$PENDING" -eq 1 ] && say "  poprzedni przebieg zatrzymal sie w polowie - generuje nowy token dla obu stron"
   if [ "$DRY_RUN" -eq 1 ]; then
     SECRET_VALUE="dry-run"
   else
     SECRET_VALUE="$(openssl rand -hex 32)"
+    # znacznik PRZED pierwszym zapisem: jesli cos padnie miedzy Workerem a GitHubem, nastepny przebieg naprawi rozjazd
+    mkdir -p "$(dirname "$PENDING_FILE")"
+    : >"$PENDING_FILE"
+    trap 'say "PIPELINE_TOKEN: Worker i GitHub moga miec ROZNE wartosci. Uruchom ponownie skrypt (albo: --rotate PIPELINE_TOKEN)." >&2; cleanup' EXIT
   fi
-  set_gh PIPELINE_TOKEN
   set_wr PIPELINE_TOKEN
+  set_gh PIPELINE_TOKEN
   SECRET_VALUE=""
+  if [ "$DRY_RUN" -eq 0 ]; then
+    rm -f "$PENDING_FILE"
+    trap cleanup EXIT
+  fi
 fi
 
 # --- 4. Klucz Anthropic (tylko GitHub) -----------------------------------------------------
 say ""
-say "[2/7] ANTHROPIC_API_KEY (tylko GitHub Actions)"
+say "[2/9] ANTHROPIC_API_KEY (tylko GitHub Actions)"
 if has_gh ANTHROPIC_API_KEY && ! wants_rotate ANTHROPIC_API_KEY; then
   say "  juz ustawiony - pomijam (nowy klucz: --rotate ANTHROPIC_API_KEY)"
 else
@@ -168,7 +185,7 @@ fi
 
 # --- 5. Token GitHub do repository_dispatch (tylko Worker) ---------------------------------
 say ""
-say "[3/7] GITHUB_DISPATCH_TOKEN (tylko Worker)"
+say "[3/9] GITHUB_DISPATCH_TOKEN (tylko Worker)"
 if has_wr GITHUB_DISPATCH_TOKEN && ! wants_rotate GITHUB_DISPATCH_TOKEN; then
   say "  juz ustawiony - pomijam (nowy token: --rotate GITHUB_DISPATCH_TOKEN)"
 else
@@ -185,7 +202,7 @@ fi
 
 # --- 6. Wartosci nietajne: GITHUB_REPO, ACCESS_AUD, ACCESS_TEAM_DOMAIN (Worker), API_BASE_URL (GitHub)
 say ""
-say "[4/7] GITHUB_REPO (Worker) = $REPO"
+say "[4/9] GITHUB_REPO (Worker) = $REPO"
 if has_wr GITHUB_REPO && ! wants_rotate GITHUB_REPO; then
   say "  juz ustawiony - pomijam"
 else
@@ -195,7 +212,7 @@ else
 fi
 
 say ""
-say "[5/7] ACCESS_AUD (Worker) - znacznik AUD aplikacji Cloudflare Access (nietajny; zmienna ACCESS_AUD lub wpisz)"
+say "[5/9] ACCESS_AUD (Worker) - znacznik AUD aplikacji Cloudflare Access (nietajny; zmienna ACCESS_AUD lub wpisz)"
 if has_wr ACCESS_AUD && ! wants_rotate ACCESS_AUD; then
   say "  juz ustawiony - pomijam"
 else
@@ -207,7 +224,7 @@ else
 fi
 
 say ""
-say "[6/7] ACCESS_TEAM_DOMAIN (Worker) - np. nazwa.cloudflareaccess.com (bez https://)"
+say "[6/9] ACCESS_TEAM_DOMAIN (Worker) - np. nazwa.cloudflareaccess.com (bez https://)"
 if has_wr ACCESS_TEAM_DOMAIN && ! wants_rotate ACCESS_TEAM_DOMAIN; then
   say "  juz ustawiony - pomijam"
 else
@@ -221,7 +238,7 @@ else
 fi
 
 say ""
-say "[7/7] API_BASE_URL (GitHub) - adres Workera, np. https://eg.twojadomena.pl (bez koncowego /)"
+say "[7/9] API_BASE_URL (GitHub) - adres Workera, np. https://eg.twojadomena.pl (bez koncowego /)"
 if has_gh API_BASE_URL && ! wants_rotate API_BASE_URL; then
   say "  juz ustawiony - pomijam"
 else
@@ -235,6 +252,50 @@ else
   SECRET_VALUE="$API_BASE_URL"
   set_gh API_BASE_URL
   SECRET_VALUE=""
+fi
+
+say ""
+say "[8/9] CF_ACCESS_CLIENT_ID + CF_ACCESS_CLIENT_SECRET (GitHub) - service token Access dla pipeline'u (para, ustawiana razem)"
+if has_gh CF_ACCESS_CLIENT_ID && has_gh CF_ACCESS_CLIENT_SECRET && ! wants_rotate CF_ACCESS_CLIENT_ID && ! wants_rotate CF_ACCESS_CLIENT_SECRET; then
+  say "  juz ustawione - pomijam (nowa para: --rotate CF_ACCESS_CLIENT_ID)"
+else
+  if [ "$DRY_RUN" -eq 1 ]; then
+    CF_ID_IN="dry-run"
+    CF_SECRET_IN="dry-run"
+  else
+    prompt_hidden CF_ID_IN "Wklej Client ID service tokenu Access (pipeline; wpisywanie ukryte)"
+    prompt_hidden CF_SECRET_IN "Wklej Client Secret service tokenu Access (pipeline; wpisywanie ukryte)"
+  fi
+  SECRET_VALUE="$CF_ID_IN"
+  set_gh CF_ACCESS_CLIENT_ID
+  SECRET_VALUE="$CF_SECRET_IN"
+  set_gh CF_ACCESS_CLIENT_SECRET
+  SECRET_VALUE=""
+  CF_ID_IN=""
+  CF_SECRET_IN=""
+fi
+
+say ""
+say "[9/9] ALLOWED_EMAILS (Worker) - dozwolone e-maile po przecinku (bez niej API odmawia, 503); AUDIO_SERVICE_CLIENT_ID (opcjonalnie)"
+if has_wr ALLOWED_EMAILS && ! wants_rotate ALLOWED_EMAILS; then
+  say "  ALLOWED_EMAILS juz ustawiony - pomijam (nowa lista: --rotate ALLOWED_EMAILS)"
+else
+  [ "$DRY_RUN" -eq 1 ] && ALLOWED_EMAILS="${ALLOWED_EMAILS:-dry-run}"
+  prompt_visible ALLOWED_EMAILS "ALLOWED_EMAILS"
+  SECRET_VALUE="$ALLOWED_EMAILS"
+  set_wr ALLOWED_EMAILS
+  SECRET_VALUE=""
+fi
+if [ -n "${AUDIO_SERVICE_CLIENT_ID:-}" ]; then
+  if has_wr AUDIO_SERVICE_CLIENT_ID && ! wants_rotate AUDIO_SERVICE_CLIENT_ID; then
+    say "  AUDIO_SERVICE_CLIENT_ID juz ustawiony - pomijam"
+  else
+    SECRET_VALUE="$AUDIO_SERVICE_CLIENT_ID"
+    set_wr AUDIO_SERVICE_CLIENT_ID
+    SECRET_VALUE=""
+  fi
+else
+  say "  AUDIO_SERVICE_CLIENT_ID: pominiety (opcjonalny; podaj zmienna srodowiskowa, gdy utworzysz osobny service token do audio)"
 fi
 
 say ""

@@ -66,11 +66,7 @@ jobs:
       EG_BATCH_DISCOUNT: ${{ vars.EG_BATCH_DISCOUNT || '0.5' }}
       EG_BATCH_POLL_SECONDS: ${{ vars.EG_BATCH_POLL_SECONDS }}
       EG_BATCH_TIMEOUT_SECONDS: ${{ vars.EG_BATCH_TIMEOUT_SECONDS }}
-      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-      PIPELINE_TOKEN: ${{ secrets.PIPELINE_TOKEN }}
-      API_BASE_URL: ${{ secrets.API_BASE_URL }}
-      CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
-      CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+      # Sekretów celowo NIE ma w env zadania: dostają je wyłącznie kroki „Pipeline” i „Zgłoś błąd” (nie pip install, nie pytest).
     steps:
       - name: Ustal numer książki i tryb
         id: params
@@ -90,9 +86,11 @@ jobs:
             echo "upload=$upload"
           } >> "$GITHUB_OUTPUT"
 
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.13'
           cache: pip
@@ -106,7 +104,7 @@ jobs:
 
       - name: Cache modeli stanza
         id: stanza-cache
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/stanza
           key: stanza-en-tokenize-${{ runner.os }}-stanza1.15.1
@@ -123,6 +121,11 @@ jobs:
           NUM: ${{ steps.params.outputs.num }}
           MOCK: ${{ steps.params.outputs.mock }}
           UPLOAD: ${{ steps.params.outputs.upload }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          PIPELINE_TOKEN: ${{ secrets.PIPELINE_TOKEN }}
+          API_BASE_URL: ${{ secrets.API_BASE_URL }}
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
         run: |
           set -euo pipefail
           args=(run --book "$NUM" --out out/book)
@@ -154,6 +157,10 @@ jobs:
           NUM: ${{ steps.params.outputs.num }}
           UPLOAD: ${{ steps.params.outputs.upload }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          PIPELINE_TOKEN: ${{ secrets.PIPELINE_TOKEN }}
+          API_BASE_URL: ${{ secrets.API_BASE_URL }}
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
         run: |
           [ -n "${NUM:-}" ] || exit 0
           [ "${UPLOAD:-false}" = "true" ] || exit 0
@@ -168,7 +175,7 @@ jobs:
 
       - name: Raport, manifest i paczki rozdziałów jako artefakt
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: book-${{ steps.params.outputs.num || 'unknown' }}-${{ github.run_id }}
           path: |

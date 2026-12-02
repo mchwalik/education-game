@@ -34,12 +34,13 @@ export async function signToken(
     expSec?: number;
     nowSec?: number;
     email?: string | null;
+    commonName?: string;
   } = {},
 ): Promise<string> {
   const now = opts.nowSec ?? Math.floor(Date.now() / 1000);
   return new SignJWT(
     opts.email === null
-      ? { common_name: 'svc.access', sub: '' }
+      ? { common_name: opts.commonName ?? 'svc.access', sub: '' }
       : { email: opts.email ?? 'marcin@example.test' },
   )
     .setProtectedHeader({ alg: 'RS256', kid: key.kid })

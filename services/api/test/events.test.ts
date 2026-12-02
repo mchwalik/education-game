@@ -348,3 +348,29 @@ describe('dziennik tylko do dopisywania', () => {
     expect(await count(e.device_id)).toBe(1);
   });
 });
+
+describe('zdarzenia serwerowe nie wchodza od klienta', () => {
+  it('odrzuca device_id "server" i typy import_* (cala partia 400, nic nie zapisane)', async () => {
+    const h = await harness();
+    const cases = [
+      newEvent({ device_id: 'server' }),
+      newEvent({ device_id: 'SERVER' }),
+      newEvent({ type: 'import_done', payload: { chapters_total: 1 } }),
+      newEvent({ type: 'import_error', payload: { message: 'x' } }),
+      newEvent({ type: 'import_started', payload: {} }),
+      newEvent({ type: 'import_chapter_ready', payload: {} }),
+    ];
+    for (const ev of cases) {
+      const good = newEvent({ device_id: 'phone-srv-test' });
+      const res = await h.handle('/v1/events', {
+        ...jsonBody({ events: [good, ev] }),
+        headers: await h.authHeaders({ 'content-type': 'application/json' }),
+      });
+      expect(res.status, JSON.stringify(ev)).toBe(400);
+      const body = await res.json<{ error: string; details: { index: number }[] }>();
+      expect(body.error).toBe('validation_failed');
+      expect(body.details.some((d) => d.index === 1)).toBe(true);
+    }
+    expect(await count('phone-srv-test')).toBe(0);
+  });
+});

@@ -149,6 +149,37 @@ describe('bramka uzytkownika (Cloudflare Access JWT)', () => {
   });
 });
 
+describe('lista dozwolonych e-maili (ALLOWED_EMAILS)', () => {
+  it('e-mail spoza listy -> 403, nawet z poprawnym JWT', async () => {
+    const h = await harness();
+    const tok = await signToken(h.key, { email: 'obcy@example.test' });
+    const res = await h.handle('/v1/books', { headers: { 'cf-access-jwt-assertion': tok } });
+    expect(res.status).toBe(403);
+  });
+
+  it('porownanie bez rozroznienia wielkosci liter; lista po przecinku/spacji', async () => {
+    const h = await harness();
+    const env = envWith({ ALLOWED_EMAILS: 'inny@example.test, MARCIN@Example.Test' });
+    const res = await h.handle('/v1/books', { headers: await h.authHeaders(), env });
+    expect(res.status).toBe(200);
+  });
+
+  it('fail closed: pusta lub brakujaca lista -> 503 (produkcja), nie dostep', async () => {
+    const h = await harness();
+    const headers = await h.authHeaders();
+    for (const v of [undefined, '', '  , ']) {
+      const res = await h.handle('/v1/books', { headers, env: envWith({ ALLOWED_EMAILS: v }) });
+      expect(res.status, JSON.stringify(v)).toBe(503);
+    }
+  });
+
+  it('tryb dev (localhost) nie wymaga listy', async () => {
+    const h = await harness();
+    const env = envWith({ DEV_BYPASS_AUTH: '1', ALLOWED_EMAILS: undefined });
+    expect((await h.handle('http://localhost:8787/v1/books', { env })).status).toBe(200);
+  });
+});
+
 describe("bramka pipeline'u (PIPELINE_TOKEN)", () => {
   const paths: [string, string][] = [
     ['PUT', '/v1/books/gutenberg:45/manifest'],

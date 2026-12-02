@@ -4,6 +4,27 @@ import { appendEvents, readEventsSince } from '../store/events';
 import { validateEvent, type FieldError, type IncomingEvent } from '../validate';
 
 /**
+ * Zdarzenia wylacznie serwerowe: klient (bramka uzytkownika) nie moze ich wyslac. Serwer zapisuje je sam
+ * (device_id "server", typy import_*), wiec dopuszczenie ich od klienta pozwolilo by podrobic stan importu.
+ * TODO: gdy @eg/contracts wyeksportuje SERVER_ONLY_EVENT_TYPES (agent MODEL), zaimportowac stad zamiast listy lokalnej.
+ */
+export const SERVER_ONLY_EVENT_TYPES: readonly string[] = [
+  'import_started',
+  'import_chapter_ready',
+  'import_done',
+  'import_error',
+];
+export const RESERVED_DEVICE_IDS: readonly string[] = ['server'];
+
+function isServerOnly(ev: IncomingEvent): boolean {
+  return (
+    ev.type.startsWith('import_') ||
+    SERVER_ONLY_EVENT_TYPES.includes(ev.type) ||
+    RESERVED_DEVICE_IDS.includes(ev.device_id.toLowerCase())
+  );
+}
+
+/**
  * POST /v1/events  { "events": [ {event_id, type, ts, device_id, book_id?, payload?}, ... ] }
  * Idempotentnie po event_id: ponowne wyslanie tego samego event_id nie tworzy nowego wiersza i nie zmienia starego.
  * Partia jest przyjmowana w calosci albo odrzucana w calosci (400 + lista bledow) - klient moze bezpiecznie ponawiac.
@@ -29,7 +50,17 @@ export async function postEvents(
   const events: IncomingEvent[] = [];
   list.forEach((raw, i) => {
     const ev = validateEvent(raw, i, limits.maxEventPayloadBytes, errors);
-    if (ev) events.push(ev);
+    if (!ev) return;
+    if (isServerOnly(ev)) {
+      errors.push({
+        index: i,
+        field: RESERVED_DEVICE_IDS.includes(ev.device_id.toLowerCase()) ? 'device_id' : 'type',
+        message:
+          'Zdarzenia serwerowe (device_id "server", typy import_*) moze zapisywac tylko serwer.',
+      });
+      return;
+    }
+    events.push(ev);
   });
   if (errors.length > 0)
     throw new HttpError(400, 'validation_failed', 'Niepoprawne zdarzenia.', errors.slice(0, 50));
