@@ -83,3 +83,12 @@ def test_no_untrusted_expression_inside_run_scripts():
     for step in load()["jobs"]["build"]["steps"]:
         run = step.get("run", "")
         assert "client_payload" not in run and "inputs." not in run
+
+
+def test_batches_fast_start():
+    """Tor A (03.12.2026): w trybie batchy bez pytest na jobie i z cache segmentacji książki."""
+    job = load()["jobs"]["build"]
+    tests = [s for s in job["steps"] if str(s.get("name", "")).startswith("Testy")][0]
+    assert "mode != 'batches'" in tests["if"]
+    seg = [s for s in job["steps"] if s.get("name") == "Cache segmentacji książki (tryb batchy)"][0]
+    assert seg["with"]["path"] == "pipeline/out/book/.cache" and "segment.py" in seg["with"]["key"]

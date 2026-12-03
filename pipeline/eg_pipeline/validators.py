@@ -24,6 +24,7 @@ import json
 import os
 import re
 from dataclasses import dataclass, field
+import threading
 from functools import lru_cache
 from pathlib import Path
 from typing import Protocol
@@ -405,10 +406,16 @@ class CausalLMFit:
 
 
 _scorer_cache: dict = {}
+_scorer_lock = threading.Lock()  # wstępne ładowanie w wątku tła (batch_run) + pierwsze użycie = jedno ładowanie
 
 
 def default_fit_scorer():
     """Domyślny skaler dopasowania albo None (brak transformers/modelu lub EG_FIT_MODEL=off)."""
+    with _scorer_lock:
+        return _default_fit_scorer_unlocked()
+
+
+def _default_fit_scorer_unlocked():
     if "s" not in _scorer_cache:
         name = os.environ.get("EG_FIT_MODEL", FIT_MODEL)
         try:

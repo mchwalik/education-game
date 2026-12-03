@@ -26,3 +26,13 @@ def test_italic_spans_relative_to_sentence(segmenter):
     recs = segment_chapter(ch, segmenter)
     assert recs[0].italics == []
     assert [recs[1].text[x:y] for x, y in recs[1].italics] == ["never"]
+
+
+def test_segment_cache_roundtrip(tmp_path):
+    from eg_pipeline.segment import SentenceRec, load_segment_cache, save_segment_cache
+
+    recs = {1: [SentenceRec(1, 0, 1, "Hello there.", [(0, 5)]), SentenceRec(1, 0, 2, "Bye.")], 2: []}
+    assert load_segment_cache(tmp_path, "abc" * 10) is None
+    save_segment_cache(tmp_path, "abc" * 10, recs)
+    assert load_segment_cache(tmp_path, "abc" * 10) == recs
+    assert load_segment_cache(tmp_path, "def" * 10) is None

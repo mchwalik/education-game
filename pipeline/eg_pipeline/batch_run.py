@@ -31,7 +31,7 @@ from .lexicon import Lexicon
 from .llm import BudgetExceeded, LLMClient, ResumableStop, make_client
 from .package import build_chapter_package, build_manifest, dumps, sha256_hex
 from .prompts import prompt_version
-from .segment import StanzaSegmenter, segment_chapter
+from .segment import StanzaSegmenter, load_segment_cache, save_segment_cache, segment_chapter
 from .timing import StageTimer
 from .validate import validate_batch_file, validate_batch_manifest
 from .verify import CANON
@@ -53,6 +53,25 @@ def _load_source(book_num: int, out_dir: Path, source_file: Path | None, http, l
     src_cache.write_bytes(fetched.content)
     log(f"[fetch] {fetched.url} ({len(fetched.content)} B)")
     return fetched, fetched.content
+
+
+def _preload_models_async(log) -> None:
+    """Ładuje w wątku tła model align (ctx, tryb lite) i model gry 4 — oba leniwe singletony; błąd = ładowanie w miejscu użycia."""
+    import threading
+
+    def work():
+        t0 = time.perf_counter()
+        try:
+            from .align import get_aligner
+            from .validators import default_fit_scorer
+
+            get_aligner()
+            default_fit_scorer()
+            log(f"[preload] modele align i gry 4 gotowe w tle po {time.perf_counter() - t0:.1f} s")
+        except Exception as e:  # noqa: BLE001 — brak pakietu/sieci: model załaduje się (albo nie) przy pierwszym użyciu
+            log(f"[preload] pominięto: {type(e).__name__}")
+
+    threading.Thread(target=work, name="eg-preload", daemon=True).start()
 
 
 def _plan_only(b: dict) -> dict:
@@ -78,6 +97,7 @@ def run_batches(
     log=None,
     target: int = TARGET_SENTENCES,
     first: int = FIRST_SENTENCES,
+    preload_models: bool = True,
 ):
     from .pipeline import CanonicalMismatch, RunIncomplete, RunResult, _source_dict, job_id_from_env
 
@@ -143,11 +163,24 @@ def run_batches(
             clean = clean_book(raw)
         warnings += clean.warnings
         total_ch = len(clean.chapters)
+        # modele align i gry 4 ładują się w tle (ok. 20 s), równolegle z segmentacją i zapytaniami do modelu językowego
+        if preload_models and not mock and llm is None:
+            _preload_models_async(log)
+        # segmentacja całej książki: z cache (ten sam tekst i segmenter) albo stanza (ok. 20 s) — tylko przy prawdziwym
+        # segmenterze (wstrzyknięta atrapa w testach liczy zawsze)
+        seg_cache_dir = out_dir / ".cache"
+        recs_by_ch = load_segment_cache(seg_cache_dir, clean.text_hash) if segmenter is None else None
         with timer.stage("load_models"):
-            segmenter = segmenter or StanzaSegmenter()
+            if recs_by_ch is None:
+                segmenter = segmenter or StanzaSegmenter()
             nlp = nlp or load_spacy()
         with timer.stage("segment"):
-            recs_by_ch = {c.n: segment_chapter(c, segmenter) for c in clean.chapters}
+            if recs_by_ch is None:
+                recs_by_ch = {c.n: segment_chapter(c, segmenter) for c in clean.chapters}
+                if isinstance(segmenter, StanzaSegmenter):
+                    save_segment_cache(seg_cache_dir, clean.text_hash, recs_by_ch)
+            else:
+                log(f"[segment] z cache ({sum(len(r) for r in recs_by_ch.values())} zdań)")
         sent_total = sum(len(r) for r in recs_by_ch.values())
         canon = CANON.get(str(book_num))
         if canon and not ignore_canonical:

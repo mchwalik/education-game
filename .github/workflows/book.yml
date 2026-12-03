@@ -340,10 +340,22 @@ jobs:
         if: steps.stanza-cache.outputs.cache-hit != 'true' && steps.guard.outputs.skip != 'true'
         run: python -m eg_pipeline models
 
+      # od 03.12.2026 (tor A, czas startu): w trybie batchy testy pomijane (ok. 36 s na jobie batcha 1) — te same testy
+      # przechodzą w ci.yml przy każdym pushu; tryb rozdziałów bez zmian
       - name: Testy (atrapa, bez sieci poza instalacją; tylko w jobie pierwszego rozdziału)
-        if: matrix.chapter == fromJSON(needs.params.outputs.chapters)[0] && steps.guard.outputs.skip != 'true'
+        if: matrix.chapter == fromJSON(needs.params.outputs.chapters)[0] && needs.params.outputs.mode != 'batches' && steps.guard.outputs.skip != 'true'
         # EG_LLM_THINKING/EG_LLM_EFFORT z env zadania nie wpływają na testy (izolacja: autouse w tests/conftest.py)
         run: python -m pytest
+
+      # Cache segmentacji książki i tekstu źródłowego (out/book/.cache): granice batchy wymagają segmentacji CAŁEJ książki
+      # (stanza, ok. 20 s na każdym jobie). Nazwa pliku w cache zawiera text_hash i hash kodu segmentera, więc nieaktualny
+      # wpis nie zostanie użyty. Od 03.12.2026 (tor A).
+      - name: Cache segmentacji książki (tryb batchy)
+        if: needs.params.outputs.mode == 'batches' && steps.guard.outputs.skip != 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: pipeline/out/book/.cache
+          key: segcache-${{ needs.params.outputs.num }}-${{ hashFiles('pipeline/eg_pipeline/segment.py', 'pipeline/eg_pipeline/clean.py', 'pipeline/requirements.txt') }}
 
       - name: Przywróć cache odpowiedzi modelu
         if: inputs.fresh != true && steps.guard.outputs.skip != 'true'
