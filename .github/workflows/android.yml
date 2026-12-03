@@ -1,14 +1,19 @@
 name: android
 
-# Ręczny build podpisanego AAB (Trusted Web Activity) do wgrania w Google Play Console.
+# Ręczny build podpisanego AAB (Trusted Web Activity) do wgrania w Google Play Console
+# oraz podpisanego APK do instalacji bezpośrednio na telefonie (bez Sklepu Play).
 #  - generuje projekt Gradle z apps/android/twa-manifest.json (Bubblewrap `update`, bez pytań),
-#  - buduje `bundleRelease` (targetSdk 36 z szablonu Bubblewrap 1.28.x),
-#  - podpisuje kluczem UPLOAD z sekretów repozytorium (jarsigner; hasła przez zmienne środowiskowe, nie argumenty),
-#  - wystawia plik AAB jako artefakt przebiegu (Actions -> przebieg -> Artifacts).
+#  - buduje `bundleRelease` i `assembleRelease` (targetSdk 36 z szablonu Bubblewrap 1.28.x),
+#  - podpisuje kluczem UPLOAD z sekretów repozytorium: AAB jarsignerem, APK apksignerem (schematy v2+v3);
+#    hasła przez zmienne środowiskowe, nie argumenty,
+#  - wystawia AAB i APK jako artefakty przebiegu (Actions -> przebieg -> Artifacts).
+# UWAGA: repozytorium jest publiczne, więc artefakty może pobrać każdy zalogowany użytkownik GitHub (wymagany jest
+# tylko dostęp do odczytu repo). Dlatego krótka retencja (APK 3 dni, AAB 7 dni); po pobraniu można je usunąć
+# (docs/ANDROID-KLUCZ.md). Klucz NIE trafia do artefaktów - tylko podpis (certyfikat jest publiczny z natury).
 # Sekrety (Settings -> Secrets and variables -> Actions; ustawia je apps/android/scripts/setup-android-secrets.sh):
 #   ANDROID_UPLOAD_KEYSTORE_BASE64, ANDROID_UPLOAD_KEYSTORE_PASSWORD, ANDROID_UPLOAD_KEY_ALIAS, ANDROID_UPLOAD_KEY_PASSWORD
 # Zmienna repozytorium (opcjonalna): EG_ANDROID_HOST — domyślny host Workera, gdy pole `host` jest puste.
-# Instrukcja krok po kroku: apps/android/README.md.
+# Instrukcja krok po kroku: docs/ANDROID-KLUCZ.md (klucz, sekrety, instalacja) i apps/android/README.md (całość).
 
 on:
   workflow_dispatch:
@@ -132,11 +137,11 @@ jobs:
           node apps/android/scripts/generate.mjs \
             --host "$EG_HOST" --version-code "$EG_VERSION_CODE" --version-name "$EG_VERSION_NAME"
 
-      - name: Build bundleRelease
+      - name: Build bundleRelease + assembleRelease
         working-directory: apps/android/dist/project
-        run: ./gradlew --no-daemon --console=plain bundleRelease
+        run: ./gradlew --no-daemon --console=plain bundleRelease assembleRelease
 
-      - name: Podpisz AAB kluczem upload
+      - name: Podpisz AAB i APK kluczem upload
         working-directory: apps/android/dist/project
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 }}
@@ -152,11 +157,24 @@ jobs:
             -storepass:env KS_PASS -keypass:env KEY_PASS \
             -signedjar "$GITHUB_WORKSPACE/eg-release.aab" \
             app/build/outputs/bundle/release/app-release.aab "$KEY_ALIAS" > /dev/null
-          jarsigner -verify -keystore "$ks" "$GITHUB_WORKSPACE/eg-release.aab" | head -n 1
+          # Pierwsza linia wyjścia jarsignera bywa pusta - szukamy wprost wyniku weryfikacji.
+          verify_out="$(jarsigner -verify "$GITHUB_WORKSPACE/eg-release.aab" 2>&1)"
+          printf '%s\n' "$verify_out" | grep -q 'jar verified' || { echo "::error::Weryfikacja podpisu AAB nie powiodła się."; exit 1; }
+          echo "AAB: jar verified"
+          # APK (uniwersalny, bez podziałów): zipalign -> apksigner (v2+v3; v1 zbędny przy minSdk 24, v4 .idsig niepotrzebny).
+          bt="$ANDROID_HOME/build-tools/35.0.0"
+          "$bt/zipalign" -p -f 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/eg-aligned.apk"
+          "$bt/apksigner" sign --ks "$ks" --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass env:KS_PASS --key-pass env:KEY_PASS --v4-signing-enabled false \
+            --out "$GITHUB_WORKSPACE/eg-release.apk" "$RUNNER_TEMP/eg-aligned.apk"
+          rm -f "$RUNNER_TEMP/eg-aligned.apk"
+          "$bt/apksigner" verify "$GITHUB_WORKSPACE/eg-release.apk"
+          echo "APK: apksigner verify OK"
           {
-            echo "### AAB podpisany kluczem upload"
+            echo "### AAB i APK podpisane kluczem upload"
             echo "- host: \`$EG_HOST\`, versionName: \`$EG_VERSION_NAME\`, versionCode: \`$EG_VERSION_CODE\`"
-            echo "- SHA-256 certyfikatu UPLOAD (nie mylić z kluczem podpisującym aplikację z Play App Signing):"
+            echo "- pliki: \`eg-release.aab\` (do Play Console), \`eg-release.apk\` (instalacja bezpośrednio na telefonie)"
+            echo "- SHA-256 certyfikatu UPLOAD (ten odcisk dopisz do assetlinks.json, jeśli instalujesz APK; Play App Signing ma inny):"
             keytool -list -v -keystore "$ks" -storepass:env KS_PASS -alias "$KEY_ALIAS" \
               | sed -n 's/^[[:space:]]*SHA256:[[:space:]]*/  - `/p' | sed 's/$/`/'
           } >> "$GITHUB_STEP_SUMMARY"
@@ -170,4 +188,11 @@ jobs:
           name: education-game-aab-${{ env.EG_VERSION_CODE }}
           path: eg-release.aab
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 7
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: education-game-apk-${{ env.EG_VERSION_CODE }}
+          path: eg-release.apk
+          if-no-files-found: error
+          retention-days: 3

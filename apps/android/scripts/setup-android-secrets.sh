@@ -11,7 +11,9 @@
 #   ANDROID_UPLOAD_KEY_PASSWORD        - haslo klucza (domyslnie takie samo jak magazynu - dla PKCS12 tak ma byc;
 #                                        --separate-key-password pyta o osobne)
 # Idempotentny: istniejace sekrety sa pomijane, chyba ze --rotate.
-# Klucz upload generujesz raz (komenda keytool w apps/android/README.md, krok 4) i trzymasz kopie poza repozytorium.
+# Gdy nie ma pliku keystore w domyslnym miejscu (~/.eg-android/upload.keystore), skrypt sam go generuje (keytool zapyta
+# dwa razy o NOWE haslo; RSA 2048, 30 lat, alias upload). Kopie keystore i hasla trzymasz poza repozytorium.
+# Instrukcja krok po kroku: docs/ANDROID-KLUCZ.md.
 set -euo pipefail
 umask 077
 
@@ -40,10 +42,24 @@ say() { printf '%s\n' "$*"; }
 die() { printf 'BLAD: %s\n' "$*" >&2; exit 1; }
 
 command -v gh >/dev/null 2>&1 || die "Brak 'gh' (GitHub CLI). Zainstaluj: brew install gh, potem: gh auth login"
-command -v keytool >/dev/null 2>&1 || die "Brak 'keytool' (JDK). Zainstaluj: brew install --cask temurin@17"
+# Na macOS /usr/bin/keytool istnieje zawsze, ale bez JDK to tylko atrapa ("Unable to locate a Java Runtime") - sprawdzamy, czy dziala.
+keytool -help >/dev/null 2>&1 || die "Brak dzialajacego 'keytool' (JDK). Zainstaluj: brew install --cask temurin@17"
 command -v base64 >/dev/null 2>&1 || die "Brak 'base64'."
 gh auth status >/dev/null 2>&1 || die "GitHub CLI niezalogowany. Uruchom: gh auth login"
-[ -f "$KEYSTORE" ] || die "Nie ma pliku keystore: $KEYSTORE (wygeneruj go wg apps/android/README.md, krok 4, albo podaj --keystore)"
+DEFAULT_KEYSTORE="${HOME}/.eg-android/upload.keystore"
+if [ ! -f "$KEYSTORE" ]; then
+  [ "$KEYSTORE" = "$DEFAULT_KEYSTORE" ] || die "Nie ma pliku keystore: $KEYSTORE (podaj poprawna sciezke w --keystore)"
+  [ "$DRY_RUN" -eq 0 ] || die "Nie ma pliku keystore: $KEYSTORE (w trybie --dry-run nie generuje nowego)"
+  say "Nie ma jeszcze klucza upload - generuje nowy: $KEYSTORE"
+  say "keytool zapyta DWA RAZY o NOWE haslo (min. 6 znakow, wpisywanie niewidoczne). Zapisz je od razu w menedzerze hasel."
+  mkdir -p "$(dirname "$KEYSTORE")"
+  chmod 700 "$(dirname "$KEYSTORE")"
+  keytool -genkeypair -storetype PKCS12 -keystore "$KEYSTORE" -alias "$ALIAS" \
+    -keyalg RSA -keysize 2048 -validity 10950 -dname "CN=Education game, C=PL" \
+    || { rm -f "$KEYSTORE"; die "keytool nie wygenerowal klucza."; }
+  chmod 600 "$KEYSTORE"
+  say "Klucz zapisany. Teraz podasz to samo haslo jeszcze raz - skrypt sprawdzi je i wysle do GitHub."
+fi
 
 if [ -z "$REPO" ]; then
   REPO="$(gh repo view --json nameWithOwner --jq .nameWithOwner 2>/dev/null || true)"

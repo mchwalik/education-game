@@ -62,6 +62,9 @@ Create app → nazwa „Education game”, język domyślny polski, **App** (nie
 
 ### 3. Klucz upload na Macu [Marcin]
 
+**Najprościej: `docs/ANDROID-KLUCZ.md`** — kroki 3 i 4 jednym skryptem (sam generuje klucz, jeśli go nie ma), plus
+instalacja APK na telefonie i test wewnętrzny. Poniżej wersja ręczna.
+
 Klucz upload podpisuje pliki, które wgrywasz; klucz, którym Google podpisuje aplikację u użytkowników, trzyma Google (Play App Signing).
 
 ```bash
@@ -106,9 +109,10 @@ gh run download <ID_PRZEBIEGU> -n education-game-aab-<versionCode>   # plik eg-r
 ```
 
 Albo w GitHub: Actions → android → Run workflow. `version_code` puste = numer przebiegu (rośnie sam); przy każdym wgraniu do Play musi być **większy niż poprzedni**.
-W podsumowaniu przebiegu zobaczysz odcisk SHA-256 certyfikatu **upload**. Plik AAB jest w artefaktach przez 30 dni; klucz nie opuszcza runnera (usuwany na końcu).
+W podsumowaniu przebiegu zobaczysz odcisk SHA-256 certyfikatu **upload**. Pliki są w artefaktach: AAB 7 dni, APK (instalacja bez Sklepu) 3 dni — repozytorium jest publiczne, więc artefakty
+może pobrać każdy zalogowany użytkownik GitHub; klucz nie opuszcza runnera (usuwany na końcu).
 
-Co robi workflow: JDK 17 (Temurin), Android SDK z runnera (platforma 36), `bubblewrap update` → `./gradlew bundleRelease` → `jarsigner` kluczem upload (hasła przez zmienne środowiskowe `-storepass:env`, nie w argumentach) → artefakt.
+Co robi workflow: JDK 17 (Temurin), Android SDK z runnera (platforma 36), `bubblewrap update` → `./gradlew bundleRelease assembleRelease` → `jarsigner` (AAB) i `zipalign` + `apksigner` (APK, v2+v3) kluczem upload (hasła przez zmienne środowiskowe, nie w argumentach) → artefakty.
 
 ### 7. Pierwsze wgranie i Play App Signing [Marcin]
 
