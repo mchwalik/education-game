@@ -133,7 +133,7 @@ Wszystko jest w `docs/PLAY-LISTING.md`: nazwa, opisy, kategoria (Education), gru
 
 ### 10. Grafiki [Claude]
 
-Ikona 512 jest (`apps/play/src/icons/icon-512.png`). **Do zrobienia:** grafika funkcji 1024×500 i 2–8 zrzutów telefonu (9:16) — patrz `docs/PLAY-LISTING.md`, sekcja „Grafiki”.
+Gotowe w `docs/play-assets/` (opis: `docs/play-assets/README.md`, wymagania: `docs/PLAY-LISTING.md`, sekcja „Grafiki”): ikona `icon-512.png` (512×512, kopia `apps/play/src/icons/icon-512.png`), grafika funkcji `feature-graphic-1024x500.png` (1024×500, bez alfy) i 8 zrzutów telefonu `screenshots/*.png` (1082×2402, proporcja ≈ 2,22 — w limicie Play 2,3×, ale nie 9:16). Do sklepu: zrzuty 01–06 i 08; `07-kolekcja-kopia.png` pominąć (wadliwy).
 
 ### 11. Test zamknięty: 12 testerów × 14 dni (konto osobiste) [Marcin rekrutuje, Claude pomaga w przygotowaniu]
 
