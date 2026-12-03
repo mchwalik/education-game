@@ -1,0 +1,121 @@
+{
+  "pipeline_version": "0.1.0",
+  "book_id": "gutenberg:45",
+  "job_id": null,
+  "mock": false,
+  "chapters_requested": [
+    2
+  ],
+  "chapters_total": 38,
+  "chapters_processed": [
+    2
+  ],
+  "chapters_skipped_ready": [],
+  "chapters_ready": [
+    2
+  ],
+  "counts": {
+    "sentences": 342,
+    "paragraphs_processed": 77,
+    "phrases": 85,
+    "games": {
+      "gap": 7,
+      "scramble": 30,
+      "definition": 8,
+      "substitution": 8
+    }
+  },
+  "chapter_bytes": {
+    "count": 1,
+    "min": 878010,
+    "median": 878010,
+    "max": 878010,
+    "total": 878010,
+    "manifest": 4566,
+    "by_chapter": {
+      "2": 878010
+    }
+  },
+  "schema_validation": {
+    "status": "ok",
+    "errors": []
+  },
+  "timing": {
+    "totals_s": {
+      "fetch": 1.269,
+      "clean": 0.048,
+      "load_models": 3.113,
+      "segment": 13.929,
+      "package": 0.025,
+      "validate": 0.409,
+      "annotate": 0.573,
+      "enrich": 4.981
+    },
+    "calls": {
+      "fetch": 1,
+      "clean": 1,
+      "load_models": 1,
+      "segment": 2,
+      "package": 3,
+      "validate": 3,
+      "annotate": 1,
+      "enrich": 1
+    },
+    "per_chapter_s": {
+      "2": {
+        "segment": 0.0,
+        "annotate": 0.573,
+        "package": 0.025,
+        "validate": 0.365
+      }
+    },
+    "wall_total_s": 25.24
+  },
+  "llm": {
+    "requests": 0,
+    "failed": 0,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0,
+    "total_tokens": 0,
+    "by_stage": {},
+    "thinking_settings": "thinking=between_tools;effort=-",
+    "thinking_tokens": 0,
+    "thinking_blocks": 0,
+    "responses_with_thinking": 0,
+    "truncated_count": 0,
+    "truncated_output_tokens": 0,
+    "truncated": [],
+    "mode": "sync",
+    "estimated_cost": 0.0,
+    "cost_note": "ceny z EG_PRICE_*",
+    "cost_unit": "waluta cen z konfiguracji (EG_PRICE_*)"
+  },
+  "budget": {
+    "limit_tokens": 20000000,
+    "used_tokens": 0
+  },
+  "model": {
+    "name": "claude-sonnet-5-5",
+    "version": "claude-sonnet-5-5"
+  },
+  "prompt_version": "enrich-v3.3",
+  "warnings": [
+    "g45:c02:s0009: pusty glos słowa 'who'",
+    "g45:c02:s0033: ctx 'zajrzenie w oczy' słowa 'bearding' nie występuje dosłownie w tłumaczeniu",
+    "g45:c02:s0074: ctx 'przyznać się' słowa 'confess' nie występuje dosłownie w tłumaczeniu",
+    "g45:c02:s0086: ctx 'wyglądałaby' słowa 'look' nie występuje dosłownie w tłumaczeniu",
+    "g45:c02:s0100: odrzucona fraza 'worth while' (nachodzi na inną frazę w zdaniu)",
+    "g45:c02:s0334: ctx 'która' słowa 'who' nie występuje dosłownie w tłumaczeniu",
+    "c2: odrzucony element gap",
+    "c2: luka g45:c02:s0001 odrzucona przez walidator",
+    "c2: luka g45:c02:s0122 odrzucona przez walidator"
+  ],
+  "cache": {
+    "hits": 30,
+    "writes": 0,
+    "truncated_hits": 0,
+    "dir": "out/book/llm-cache"
+  }
+}
