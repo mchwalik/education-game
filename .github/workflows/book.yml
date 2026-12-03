@@ -39,6 +39,10 @@ on:
         description: 'Gałąź na gotowe rozdziały (books = aplikacja; do testów np. books-haiku)'
         required: false
         default: 'books'
+      fresh:
+        description: 'Bez cache odpowiedzi modelu (pomiar czasu / ponowne generowanie; płatne)'
+        type: boolean
+        default: false
       upload:
         description: 'Wyślij wynik do API (wymaga sekretów API_BASE_URL i PIPELINE_TOKEN; za Access także CF_ACCESS_*)'
         type: boolean
@@ -228,6 +232,7 @@ jobs:
         run: python -m pytest
 
       - name: Przywróć cache odpowiedzi modelu
+        if: ${{ inputs.fresh != true }}
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: pipeline/out/book/llm-cache
