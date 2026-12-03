@@ -29,6 +29,10 @@ from dataclasses import dataclass
 from typing import Callable, Sequence
 
 ALIGN_MODEL = "aneuraz/awesome-align-with-co"
+# Od 03.12.2026 (tor G, czas startu): repozytorium modelu ma w gałęzi głównej tylko pytorch_model.bin (1,1 GB), a transformers
+# dociągał DODATKOWO model.safetensors z gałęzi konwersji (refs/pr) — razem 2,2 GB pobierania/cache. Przypięta rewizja z
+# safetensors = jedno pobranie 1,1 GB; wagi i osadzenia identyczne (sprawdzone na warstwie 8). Inny model: EG_ALIGN_REVISION.
+ALIGN_SAFETENSORS_REVISION = {"aneuraz/awesome-align-with-co": "421117c14db8e34573986e6450361bbdf4abcbb4"}
 ALIGN_LAYER = 8
 ALIGN_METHOD = "softmax"
 ALIGN_THRESHOLD = 1e-6
@@ -71,7 +75,9 @@ class HFEmbedder:
         level = hf_logging.get_verbosity()
         hf_logging.set_verbosity_error()  # raport o głowicach MLM/pooler nieużywanych przy osadzeniach — szum w logu
         try:
-            self.model = AutoModel.from_pretrained(model, output_hidden_states=True).eval()
+            rev = os.environ.get("EG_ALIGN_REVISION") or ALIGN_SAFETENSORS_REVISION.get(model)
+            kw = {"revision": rev, "use_safetensors": True} if rev else {}
+            self.model = AutoModel.from_pretrained(model, output_hidden_states=True, **kw).eval()
         finally:
             hf_logging.set_verbosity(level)
         enc = getattr(self.model, "encoder", None)

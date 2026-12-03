@@ -12,6 +12,7 @@ niedokończone batche wracają do `pending`.
 from __future__ import annotations
 
 import json
+import math
 import statistics
 import sys
 import time
@@ -19,7 +20,7 @@ from pathlib import Path
 
 from . import SCHEMA_VERSION, __version__
 from .annotate import annotate_sentences, load_spacy
-from .batches import (FIRST_SENTENCES, TARGET_SENTENCES, batch_filename, batch_ranges, check_plan, games_for_batch, games_split,
+from .batches import (FIRST_SENTENCES, TAIL_EXTRA, TARGET_SENTENCES, TOLERANCE, batch_filename, batch_ranges, check_plan, games_for_batch, games_split,
                       paragraph_units, parse_batches, plan_batches, set_status, with_batches)
 from .cache import ResponseCache
 from .clean import clean_book
@@ -56,22 +57,93 @@ def _load_source(book_num: int, out_dir: Path, source_file: Path | None, http, l
 
 
 def _preload_models_async(log) -> None:
-    """Ładuje w wątku tła model align (ctx, tryb lite) i model gry 4 — oba leniwe singletony; błąd = ładowanie w miejscu użycia."""
+    """Ładuje w wątkach tła model align (ctx, tryb lite) i model gry 4 — oba leniwe singletony; błąd = ładowanie w miejscu użycia.
+    Od 03.12.2026 (tor G): dwa wątki naraz — w trybie batchy workflow nie przywraca cache Hugging Face, więc modele są
+    pobierane z Hub (align 1,1 GB, gra 4 0,34 GB) równolegle z segmentacją i zapytaniami do modelu językowego."""
     import threading
 
-    def work():
+    def work(name, fn):
         t0 = time.perf_counter()
         try:
-            from .align import get_aligner
-            from .validators import default_fit_scorer
-
-            get_aligner()
-            default_fit_scorer()
-            log(f"[preload] modele align i gry 4 gotowe w tle po {time.perf_counter() - t0:.1f} s")
+            fn()
+            log(f"[preload] model {name} gotowy w tle po {time.perf_counter() - t0:.1f} s")
         except Exception as e:  # noqa: BLE001 — brak pakietu/sieci: model załaduje się (albo nie) przy pierwszym użyciu
-            log(f"[preload] pominięto: {type(e).__name__}")
+            log(f"[preload] {name}: pominięto ({type(e).__name__})")
 
-    threading.Thread(target=work, name="eg-preload", daemon=True).start()
+    def align():
+        from .align import get_aligner
+
+        get_aligner()
+
+    def fit():
+        from .validators import default_fit_scorer
+
+        if default_fit_scorer() is None:
+            raise RuntimeError("brak modelu gry 4")
+
+    for name, fn in (("align", align), ("gry 4", fit)):
+        threading.Thread(target=work, args=(name, fn), name=f"eg-preload-{name}", daemon=True).start()
+
+
+def _chapters_for(plan: list[dict], wanted: list[int], total_ch: int) -> set[int]:
+    """Rozdziały potrzebne dla zleconych batchy: ich rozdziały + rozdział poprzedni (kontekst `lead` z końca batcha wcześniej)."""
+    need: set[int] = set()
+    for b in plan:
+        if b["n"] in wanted:
+            chs = b["chapters"]
+            need.update(chs)
+            if chs[0] > 1:
+                need.add(chs[0] - 1)
+    return {c for c in need if 1 <= c <= total_ch}
+
+
+def _prefix_enough(part: dict, book_num: int, spec: str | None, target: int, first: int) -> bool:
+    """Czy prefiks książki (rozdziały 1..k) wyznacza granice zleconych batchy tak samo jak cała książka.
+    plan_batches idzie od początku: batch n zależy od akapitów do swojego końca i od reguły ogona (pozostało <= próg).
+    Gdy w prefiksie od startu batcha n zostaje > max(górna granica okna, próg ogona) zdań, ani skan okna, ani reguła ogona
+    nie zobaczą różnicy między prefiksem a całą książką (w całej książce zostaje co najmniej tyle samo) — także dla batchy < n."""
+    if not spec or not str(spec).strip():
+        return False  # wszystkie batche = cała książka
+    units = paragraph_units(part, book_num)
+    plan = plan_batches(units, target, first)
+    try:
+        n = max(parse_batches(spec, 10**6))
+    except ValueError:
+        return False
+    if n > len(plan):
+        return False
+    b = plan[n - 1]
+    goal = first if n == 1 else target
+    hi = math.floor(goal * (1 + TOLERANCE))
+    tail = hi if n == 1 else math.floor(goal * (1 + TAIL_EXTRA))
+    start = next(k for k, u in enumerate(units) if u.first_sid == b["first_sid"])
+    remaining = sum(u.count for u in units[start:])
+    return remaining > max(hi, tail)
+
+
+def _segment_rest_async(chapters: list, segmenter):
+    import threading
+
+    out: dict = {"recs": {}}
+
+    def work():
+        try:
+            for c in chapters:
+                out["recs"][c.n] = segment_chapter(c, segmenter)
+        except BaseException as e:  # noqa: BLE001 — przekazywany do wątku głównego przy dołączaniu
+            out["error"] = e
+
+    th = threading.Thread(target=work, name="eg-segment-rest", daemon=True)
+    th.start()
+    return th, out
+
+
+def _estimate_sentences(clean, part: dict) -> int:
+    """Szacunek liczby zdań książki z prefiksu (proporcja znaków) — tylko do gęstości gier nowej książki przed końcem segmentacji."""
+    chars = {c.n: sum(len(p.text) for p in c.paragraphs) for c in clean.chapters}
+    done_chars = sum(chars[k] for k in part) or 1
+    done_sent = sum(len(v) for v in part.values())
+    return max(done_sent, round(done_sent * sum(chars.values()) / done_chars))
 
 
 def _plan_only(b: dict) -> dict:
@@ -162,40 +234,25 @@ def run_batches(
         with timer.stage("clean"):
             clean = clean_book(raw)
         warnings += clean.warnings
+        # kontrakt F↔G p. 6: książka nieangielska = błąd PRZED etapem modelu językowego (0 USD)
+        if clean.language and not clean.language.lower().startswith("english"):
+            raise ValueError(f"książka nie jest po angielsku (Language: {clean.language}) — przerwano przed zapytaniami do modelu")
         total_ch = len(clean.chapters)
         # modele align i gry 4 ładują się w tle (ok. 20 s), równolegle z segmentacją i zapytaniami do modelu językowego
         if preload_models and not mock and llm is None:
             _preload_models_async(log)
-        # segmentacja całej książki: z cache (ten sam tekst i segmenter) albo stanza (ok. 20 s) — tylko przy prawdziwym
-        # segmenterze (wstrzyknięta atrapa w testach liczy zawsze)
+        # segmentacja: z cache (ten sam tekst i segmenter) albo stanza. Od 03.12.2026 (tor G, czas startu) NIE czekamy na
+        # segmentację całej książki przed zapytaniami do modelu: synchronicznie liczymy tylko rozdziały potrzebne dla
+        # zleconych batchy (granice z manifestu) albo — dla nowej książki — prefiks wystarczający do wyznaczenia ich granic
+        # (patrz _prefix_enough); resztę liczy wątek tła w czasie zapytań do modelu. Pełna segmentacja (kontrola liczb
+        # kanonicznych, check_plan, cały plan do manifestu) jest dołączana PRZED pierwszym zapisem batcha — wynik i kontrole
+        # są takie same jak przy segmentacji z góry, zmienia się tylko kolejność pracy.
         seg_cache_dir = out_dir / ".cache"
         recs_by_ch = load_segment_cache(seg_cache_dir, clean.text_hash) if segmenter is None else None
         with timer.stage("load_models"):
             if recs_by_ch is None:
                 segmenter = segmenter or StanzaSegmenter()
             nlp = nlp or load_spacy()
-        with timer.stage("segment"):
-            if recs_by_ch is None:
-                recs_by_ch = {c.n: segment_chapter(c, segmenter) for c in clean.chapters}
-                if isinstance(segmenter, StanzaSegmenter):
-                    save_segment_cache(seg_cache_dir, clean.text_hash, recs_by_ch)
-            else:
-                log(f"[segment] z cache ({sum(len(r) for r in recs_by_ch.values())} zdań)")
-        sent_total = sum(len(r) for r in recs_by_ch.values())
-        canon = CANON.get(str(book_num))
-        if canon and not ignore_canonical:
-            got = {"chapters": total_ch, "paragraphs": clean.paragraph_count, "sentences": sent_total}
-            bad = {k: (got[k], canon[k]) for k in got if got[k] != canon[k]}
-            if bad:
-                raise CanonicalMismatch(f"liczby kanoniczne różnią się: {bad} (otrzymano, kanoniczne)")
-        elif canon:
-            warnings.append("pominięto kontrolę liczb kanonicznych (--ignore-canonical)")
-        else:
-            warnings.append(f"brak liczb kanonicznych dla {book_id} — kontrola pominięta")
-
-        # --- granice batchy: z manifestu (ten sam text_hash) albo wyliczone -------------------------------------------------
-        units = paragraph_units(recs_by_ch, book_num)
-        plan = plan_batches(units, target, first, warnings=warnings)
         if sink is not None:
             with timer.stage("upload"):
                 prev, _sha = sink.get_json(manifest_path)
@@ -204,29 +261,112 @@ def run_batches(
             prev = json.loads(mp.read_text(encoding="utf-8")) if mp.exists() else None
         reused = bool(prev and prev.get("book", {}).get("text_hash") == clean.text_hash and prev.get("batches"))
         if reused:
-            errs = check_plan(prev["batches"], units)
-            if errs:
-                raise BatchPlanMismatch("granice batchy z manifestu nie pasują do segmentacji: " + "; ".join(errs[:3]))
-            if [_plan_only(b) for b in prev["batches"]] != [_plan_only(b) for b in plan]:
-                warnings.append("granice batchy wzięte z manifestu (ten sam text_hash) — różnią się od wyliczonych teraz")
-            plan = [dict(b) for b in prev["batches"]]
             target = prev.get("batching", {}).get("target_sentences", target)
             first = prev.get("batching", {}).get("first_sentences", first)
-        base = (prev if reused else None) or build_manifest(
-            gutenberg_id=book_num, clean=clean, source=_source_dict(book_num, fetched), ready={},
-            model_name=client.model_name, model_version=client.model_version, prompt_version=PROMPT_VERSION)
-        local_manifest = with_batches(
-            {k: v for k, v in base.items() if k not in ("batching", "batches", "batches_total", "batches_ready", "progress_pct")},
-            plan, target, first)
-        local_manifest["provenance"] = build_manifest(
-            gutenberg_id=book_num, clean=clean, source=_source_dict(book_num, fetched), ready={},
-            model_name=client.model_name, model_version=client.model_version, prompt_version=PROMPT_VERSION)["provenance"]
-        wanted = parse_batches(batches_spec, len(plan))
-        log(f"[batches] {len(plan)} batchy ({'z manifestu' if reused else 'wyliczone'}); do przetworzenia: {wanted}")
-        sync(wanted, "processing", ("pending",), f"książka {book_num}: batche {batches_spec or 'wszystkie'} -> processing")
+        bg = None  # (wątek, wynik) segmentacji reszty książki
+        part: dict[int, list] = {}
+        with timer.stage("segment"):
+            if recs_by_ch is not None:
+                log(f"[segment] z cache ({sum(len(r) for r in recs_by_ch.values())} zdań)")
+            else:
+                if reused:
+                    wanted0 = parse_batches(batches_spec, len(prev["batches"]))
+                    need = _chapters_for(prev["batches"], wanted0, total_ch)
+                    for c in clean.chapters:
+                        if c.n in need:
+                            part[c.n] = segment_chapter(c, segmenter)
+                else:
+                    for c in clean.chapters:
+                        part[c.n] = segment_chapter(c, segmenter)
+                        if _prefix_enough(part, book_num, batches_spec, target, first):
+                            break
+                rest = [c for c in clean.chapters if c.n not in part]
+                if rest:
+                    bg = _segment_rest_async(rest, segmenter)
+                    log(f"[segment] {len(part)} rozdz. od razu, {len(rest)} w tle (w czasie zapytań do modelu)")
+                else:
+                    recs_by_ch = dict(part)
 
-        recs_in_order = [r for ch in sorted(recs_by_ch) for r in recs_by_ch[ch]]
-        ranges = batch_ranges(plan, recs_in_order, book_num)
+        def finish_segmentation() -> None:
+            """Dołącza wątek tła; zapis cache segmentacji i kontrola liczb kanonicznych (jak przed 03.12.2026)."""
+            nonlocal recs_by_ch, bg
+            if recs_by_ch is None:
+                with timer.stage("segment_wait"):
+                    full = dict(part)
+                    if bg is not None:
+                        th, out = bg
+                        th.join()
+                        if "error" in out:
+                            raise out["error"]
+                        full.update(out["recs"])
+                        bg = None
+                recs_by_ch = {k: full[k] for k in sorted(full)}
+                if isinstance(segmenter, StanzaSegmenter):
+                    save_segment_cache(seg_cache_dir, clean.text_hash, recs_by_ch)
+            sent_all = sum(len(r) for r in recs_by_ch.values())
+            canon = CANON.get(str(book_num))
+            if canon and not ignore_canonical:
+                got = {"chapters": total_ch, "paragraphs": clean.paragraph_count, "sentences": sent_all}
+                bad = {k: (got[k], canon[k]) for k in got if got[k] != canon[k]}
+                if bad:
+                    raise CanonicalMismatch(f"liczby kanoniczne różnią się: {bad} (otrzymano, kanoniczne)")
+            elif canon:
+                warnings.append("pominięto kontrolę liczb kanonicznych (--ignore-canonical)")
+            else:
+                warnings.append(f"brak liczb kanonicznych dla {book_id} — kontrola pominięta")
+
+        def build_local(plan_: list[dict]) -> dict:
+            base = (prev if reused else None) or build_manifest(
+                gutenberg_id=book_num, clean=clean, source=_source_dict(book_num, fetched), ready={},
+                model_name=client.model_name, model_version=client.model_version, prompt_version=PROMPT_VERSION)
+            m = with_batches(
+                {k: v for k, v in base.items() if k not in ("batching", "batches", "batches_total", "batches_ready", "progress_pct")},
+                plan_, target, first)
+            m["provenance"] = build_manifest(
+                gutenberg_id=book_num, clean=clean, source=_source_dict(book_num, fetched), ready={},
+                model_name=client.model_name, model_version=client.model_version, prompt_version=PROMPT_VERSION)["provenance"]
+            return m
+
+        def final_plan() -> list[dict]:
+            """Plan z pełnej segmentacji; przy manifestcie z tym samym text_hash — jego granice po kontroli check_plan."""
+            units_all = paragraph_units(recs_by_ch, book_num)
+            plan_all = plan_batches(units_all, target, first, warnings=warnings)
+            if not reused:
+                return plan_all
+            errs = check_plan(prev["batches"], units_all)
+            if errs:
+                raise BatchPlanMismatch("granice batchy z manifestu nie pasują do segmentacji: " + "; ".join(errs[:3]))
+            if [_plan_only(b) for b in prev["batches"]] != [_plan_only(b) for b in plan_all]:
+                warnings.append("granice batchy wzięte z manifestu (ten sam text_hash) — różnią się od wyliczonych teraz")
+            return [dict(b) for b in prev["batches"]]
+
+        # --- granice batchy: z manifestu (ten sam text_hash) albo wyliczone -------------------------------------------------
+        if recs_by_ch is not None:
+            finish_segmentation()
+            plan = final_plan()
+        elif reused:
+            plan = [dict(b) for b in prev["batches"]]
+        else:
+            plan = plan_batches(paragraph_units(part, book_num), target, first)  # prefiks: zlecone batche mają już granice ostateczne
+        wanted = parse_batches(batches_spec, len(plan))
+        if recs_by_ch is not None or reused:
+            local_manifest = build_local(plan)
+            log(f"[batches] {len(plan)} batchy ({'z manifestu' if reused else 'wyliczone'}); do przetworzenia: {wanted}")
+            sync(wanted, "processing", ("pending",), f"książka {book_num}: batche {batches_spec or 'wszystkie'} -> processing")
+        else:
+            log(f"[batches] nowa książka: granice batchy {wanted} z prefiksu ({sum(len(r) for r in part.values())} zdań); "
+                f"pełny plan po segmentacji w tle")
+        # liczba zdań książki do gęstości gier: z pełnej segmentacji, z manifestu albo (nowa książka, segmentacja w tle)
+        # szacunek z prefiksu proporcjonalnie do długości tekstu
+        if recs_by_ch is not None:
+            sent_total = sum(len(r) for r in recs_by_ch.values())
+        elif reused:
+            sent_total = sum(b["sentences"] for b in plan)
+        else:
+            sent_total = _estimate_sentences(clean, part)
+        avail = recs_by_ch if recs_by_ch is not None else part
+        recs_in_order = [r for ch in sorted(avail) for r in avail[ch]]
+        ranges = batch_ranges([b for b in plan if b["n"] in wanted], recs_in_order, book_num)
         game_totals: dict[str, int] = {}
         phrase_total = sentence_done = 0
         for n in wanted:
@@ -263,6 +403,17 @@ def run_batches(
                 phrase_total += len(pkg["phrases"])
                 for gname, items in pkg["games"].items():
                     game_totals[gname] = game_totals.get(gname, 0) + len(items)
+            if local_manifest is None or recs_by_ch is None:
+                # segmentacja w tle: dołącz przed pierwszym zapisem (kontrole jak przy segmentacji z góry)
+                finish_segmentation()
+                full_plan = final_plan()
+                if [_plan_only(x) for x in full_plan if x["n"] in wanted] != [_plan_only(x) for x in plan if x["n"] in wanted]:
+                    raise BatchPlanMismatch("granice batchy z prefiksu różnią się od pełnego planu (błąd _prefix_enough)")
+                plan = full_plan
+                if local_manifest is None:
+                    local_manifest = build_local(plan)
+                    log(f"[batches] {len(plan)} batchy (wyliczone po segmentacji w tle)")
+                    sync(wanted, "processing", ("pending",), f"książka {book_num}: batche {batches_spec or 'wszystkie'} -> processing")
             doc = {"schema_version": SCHEMA_VERSION, "book_id": book_id, "text_hash": clean.text_hash, "batch": n, "chapters": parts}
             with timer.stage("validate", n):
                 st, errs = validate_batch_file(doc, local_manifest)
@@ -309,6 +460,14 @@ def run_batches(
         return RunResult(local_manifest, report, out_dir)
     except Exception as e:
         rest = [n for n in wanted if n not in done]
+        if local_manifest is None and bg is not None and not isinstance(e, (CanonicalMismatch, BatchPlanMismatch)):
+            # nowa książka, błąd w czasie segmentacji w tle: manifest i tak powstaje (statusy pending) — kontrakt F↔G p. 4
+            try:
+                finish_segmentation()
+                local_manifest = build_local(final_plan())
+                sync([], "pending", None, f"książka {book_num}: manifest (przebieg przerwany błędem)")
+            except Exception as e2:  # noqa: BLE001
+                log(f"[batches] nie udało się zapisać manifestu po błędzie: {e2}")
         if local_manifest is not None and rest:
             try:
                 sync(rest, "pending", ("processing",), f"książka {book_num}: batche {rest} -> pending (błąd przebiegu)")

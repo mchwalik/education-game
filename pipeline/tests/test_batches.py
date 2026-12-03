@@ -210,6 +210,13 @@ def test_run_batches_error_reverts_processing(tmp_path, synth_file, segmenter, n
     monkeypatch.setattr(br, "enrich_wave", boom)
     with pytest.raises(RuntimeError):
         _rb(tmp_path, synth_file, segmenter, nlp, "1-2", sink=sink, target=3, first=2)
+    # od 03.12.2026: nowa książka nie dostaje statusu processing przed zapytaniami (granice z prefiksu, pełny plan po segmentacji
+    # w tle) — po błędzie manifest i tak powstaje, ze statusami pending
+    assert sink.history[-1][1] == "pending" and sink.history[-1][2] == "pending"
+    sink.history.clear()
+    monkeypatch.setattr(br, "enrich_wave", boom)
+    with pytest.raises(RuntimeError):
+        _rb(tmp_path, synth_file, segmenter, nlp, "1-2", sink=sink, target=3, first=2)
     assert sink.history[0][1] == "processing" and sink.history[-1][1] == "pending" and sink.history[-1][2] == "pending"
     rep = json.loads((tmp_path / "out" / "report.json").read_text())
     assert "awaria modelu" in rep["error"]

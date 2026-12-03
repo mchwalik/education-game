@@ -225,7 +225,9 @@ jobs:
       EG_LLM_MODEL: ${{ inputs.model || vars.EG_LLM_MODEL }}
       # od 03.12.2026 domyślnie zwykłe zapytania (sync) — bez kolejki Batch API (~5 min na rundę); decyzja Marcina
       EG_LLM_MODE: ${{ vars.EG_LLM_MODE || 'sync' }}
-      EG_SYNC_CONCURRENCY: ${{ vars.EG_SYNC_CONCURRENCY || '4' }}
+      # tryb batchy (od 03.12.2026, tor G): batch 1 = ok. 10 zapytań (słownik + zdania + gry) w JEDNEJ fali — przy 4 naraz szły
+      # 3 rundy (ok. 50 s), przy 12 jedna (czas = najdłuższe zapytanie). Koszt bez zmian (te same zapytania). Rozdziały: jak było.
+      EG_SYNC_CONCURRENCY: ${{ needs.params.outputs.mode == 'batches' && (vars.EG_BATCH_SYNC_CONCURRENCY || '12') || (vars.EG_SYNC_CONCURRENCY || '4') }}
       TARGET_BRANCH: ${{ needs.params.outputs.target }}
       EG_SENTENCES_PER_REQUEST: ${{ inputs.sentences_per_request || vars.EG_SENTENCES_PER_REQUEST }}
       EG_LLM_MAX_TOKENS: ${{ vars.EG_LLM_MAX_TOKENS }}
@@ -327,8 +329,11 @@ jobs:
 
       # ~/.cache/huggingface: model gry 4 (EG_FIT_MODEL) i model align (EG_ALIGN_MODEL, ok. 0,7 GB) — razem ok. 1,1 GB;
       # oba w kluczu, więc zmiana któregokolwiek tworzy nowy wpis (stary nie podmienia się sam, bo cache jest niezmienny)
+      # Tryb batchy (od 03.12.2026, tor G): BEZ przywracania tego cache (ok. 30 s na ścieżce krytycznej przy 2,2 GB). Modele
+      # align i gry 4 są potrzebne dopiero po odpowiedziach modelu językowego, więc wątek tła pipeline'u (_preload_models_async)
+      # pobiera je z Hugging Face Hub (ok. 1,45 GB po przypięciu rewizji safetensors w align.py) równolegle z zapytaniami.
       - name: Cache modeli Hugging Face (gra 4 + align)
-        if: steps.guard.outputs.skip != 'true'
+        if: steps.guard.outputs.skip != 'true' && needs.params.outputs.mode != 'batches'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/huggingface
