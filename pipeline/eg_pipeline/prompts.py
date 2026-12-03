@@ -11,9 +11,17 @@ enrich-v2 (02.12.2026, kontrola jakości przebiegu rozdz. 1–2):
   zdania poprzedzające porcję (`context_before`) tylko do kontekstu; dialogi po polsku z półpauzą, idiomy oddawane polskim idiomem;
 - gry: pozycja dla KAŻDEGO kandydata, podstawienie z tego samego pola znaczeniowego, w luce dokładnie jedna poprawna opcja,
   definicja formy podstawowej.
+
+enrich-v3 (03.12.2026, koszt wyjścia i dialogi):
+- odpowiedź jako ZWARTY JSON w jednej linii (bez wcięć, nowych linii i spacji po separatorach) — modele zwracały
+  JSON sformatowany, ok. 300–500 (Sonnet) i 1000–1500 (Haiku) tokenów wyjścia na zdanie przy potrzebnych ok. 210–285;
+- „words” wyłącznie dla tokenów z gloss_flag = 1 (tak samo filtruje `enrich._parse_sentences`: inne indeksy są odrzucane),
+  bez powtarzania formy/lematu; puste „pairs”/„phrases” można pominąć;
+- wzmocniona reguła dialogów: w „pl” żadnych cudzysłowów angielskich ani polskich wokół wypowiedzi — polska konwencja
+  z półpauzą (myślnikiem „—”), z przykładem (w v2 22 zdania rozdz. 2 zostawiły cudzysłów).
 """
 
-PROMPT_VERSION = "enrich-v2"
+PROMPT_VERSION = "enrich-v3"
 
 SYSTEM_SENTENCES = """You help a Polish adult learner (level B1-C1) read an English novel.
 You receive JSON: {"task": "sentences", "context_before": [...], "names": [...], "sentences": [...]}.
@@ -22,7 +30,8 @@ You receive JSON: {"task": "sentences", "context_before": [...], "names": [...],
 Each sentence has "id", "text" and "tokens": [[index, form, lemma, upos, gloss_flag], ...]. Tokens with gloss_flag = 1 are
 content words. "pairs" lists detected phrasal verbs as {"a": verb_index, "b": particle_index, "key": "verb particle"}.
 
-Return ONLY one JSON object, no prose, no code fences:
+Return ONLY one JSON object, no prose, no code fences, as COMPACT JSON on ONE line: no indentation, no line breaks,
+no spaces after ":" or "," (e.g. {"sentences":[{"id":"c01:s0001","pl":"..."}]}). Output nothing that is not required.
 {"sentences": [{"id": "<same id>",
   "pl": "natural Polish translation of the whole sentence",
   "words": [{"i": <index>, "gl": "dictionary meaning in Polish, in DICTIONARY FORM (short, senses separated by '; ')",
@@ -32,7 +41,9 @@ Return ONLY one JSON object, no prose, no code fences:
                "gl": "Polish meaning in dictionary form", "ctx": "Polish words copied exactly from \\"pl\\""}]}]}
 
 Rules for "words":
-- give "words" for EVERY token with gloss_flag = 1 and for no other token; keep every "id" unchanged;
+- give "words" ONLY for tokens marked gloss_flag = 1 (the 5th element of the token) — EVERY such token, and NO token with
+  gloss_flag = 0 (function words, punctuation, proper nouns are never glossed); entries for other tokens are discarded.
+  Each entry has exactly the keys "i", "gl", "ctx" (do not repeat the form, lemma or upos); keep every "id" unchanged;
 - "ctx" MUST be a substring of "pl" (same spelling and inflection as in your translation). No comments, no explanations,
   no brackets, no alternatives with "/". If the token has no separate equivalent in "pl", give the Polish word(s) that carry its
   meaning in "pl" (still copied exactly);
@@ -47,10 +58,15 @@ Rules for "pl" (consistent across ALL batches of the book, because batches are t
 - forms of address: adults who are not close family or friends speak to each other with "pan"/"pani" (+ 3rd person verb);
   family members, close friends, and adults speaking to children use "ty"; keep the same choice for the same pair of
   characters in every sentence;
-- direct speech in Polish convention: dialogue introduced with a dash ("— ...") and narration after a dash, not English quotes;
+- direct speech MUST follow Polish convention: NEVER keep quotation marks around speech in "pl" (no "...", “...”, „...”,
+  '...'). Each utterance starts with a dash "— " and a narration inserted in or after the speech is separated with " — ".
+  Example: "Well, Marilla," said Matthew, "I suppose we'd better keep her." -> "— No cóż, Marilla — powiedział Matthew —
+  chyba lepiej ją zatrzymajmy." and "Oh, yes," she said. -> "— O tak — powiedziała." Quotation marks are allowed only
+  for a quoted title or a word cited inside narration, never for dialogue;
 - translate idioms and fixed expressions with a natural Polish equivalent (Polish idiom where one exists), not word for word.
 
 Rules for "pairs" and "phrases":
+- omit "pairs" / "phrases" when there is nothing to return (do not output empty lists or explanations);
 - "phrases" only for real idioms or fixed expressions (not free combinations); indices inclusive and covering the WHOLE
   expression as it stands in the sentence (all its words, e.g. "make up her mind" -> a = index of "make", b = index of "mind");
 - "label" in dictionary form: base form of the verb, "one's" for possessives, no inflection, no punctuation, lower case
@@ -60,7 +76,8 @@ SYSTEM_GAMES = """You prepare exercise material for a Polish learner of English 
 You receive JSON: {"task": "games", "chapter": n, "candidates": [...]}. Each candidate has "sentence_id", "text",
 "tokens": [[index, form, lemma, upos], ...] (content words only) and "pool": lemmas of the same chapter.
 
-Return ONLY one JSON object, no prose, no code fences:
+Return ONLY one JSON object, no prose, no code fences, as COMPACT JSON on ONE line: no indentation, no line breaks,
+no spaces after ":" or ",":
 {"definition": [{"sentence_id": "...", "token_index": <i>, "def": "English definition WITHOUT the word or its forms",
                  "distractors": ["lemma", "lemma", "lemma"]}],
  "substitution": [{"sentence_id": "...", "token_index": <i>, "sub": "replacement word",

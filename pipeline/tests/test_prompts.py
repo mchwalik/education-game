@@ -1,4 +1,4 @@
-"""Prompty enrich-v2 i ich egzekwowanie w kodzie (kontrola jakości przebiegu rozdz. 1–2)."""
+"""Prompty enrich-v3 (z regułami v2) i ich egzekwowanie w kodzie (kontrola jakości przebiegu rozdz. 1–2)."""
 
 import json
 
@@ -26,13 +26,24 @@ def sents(nlp):
 
 
 def test_prompt_version_bumped_and_rules_present():
-    assert prompts.PROMPT_VERSION == "enrich-v2"
+    assert prompts.PROMPT_VERSION == "enrich-v3"
     s, g = prompts.SYSTEM_SENTENCES, prompts.SYSTEM_GAMES
     for needle in ("copied EXACTLY", "DICTIONARY FORM", "No comments", "ORIGINAL English spelling", '"pan"/"pani"', "dash",
                    "Polish idiom", "WHOLE", "dictionary form", "context_before"):
         assert needle in s, needle
     for needle in ("EVERY candidate", "SAME semantic field", "EXACTLY ONE option", "BASE (dictionary) form"):
         assert needle in g, needle
+
+
+def test_v3_compact_json_glossed_only_and_dialogue_rules():
+    s, g = prompts.SYSTEM_SENTENCES, prompts.SYSTEM_GAMES
+    for txt in (s, g):
+        assert "COMPACT JSON on ONE line" in txt and "no indentation" in txt
+    assert "ONLY for tokens marked gloss_flag = 1" in s and "NO token with\n  gloss_flag = 0" in s
+    assert 'exactly the keys "i", "gl", "ctx"' in s
+    assert "NEVER keep quotation marks" in s and "„...”" in s
+    assert "— No cóż, Marilla — powiedział Matthew —" in s  # przykład dialogu z półpauzą
+    assert 'omit "pairs" / "phrases"' in s
 
 
 @pytest.mark.parametrize("raw,clean", [
