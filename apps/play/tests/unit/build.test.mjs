@@ -21,6 +21,13 @@ test('build: dist z ekranami, rdzeniem i service workerem', () => {
   const index = readFileSync(join(r.dist, 'index.html'), 'utf8');
   assert.doesNotMatch(index, /<script[^>]+(uwagi|h2c)/);
   if (r.sw) assert.match(readFileSync(join(r.dist, 'sw.js'), 'utf8'), new RegExp(r.sw.version));
+  // uwagi głosowe: moduł w powłoce, oba pliki w precache (zrzut działa też offline)
+  assert.match(index, /<script src="\/notes\.js" defer><\/script>/);
+  if (r.sw) {
+    const sw = readFileSync(join(r.dist, 'sw.js'), 'utf8');
+    assert.match(sw, /"\/notes\.js"/);
+    assert.match(sw, /"\/h2c\.js"/);
+  }
 });
 
 test('odciski funkcji ekranów podmienianych przez play-adapter.js są aktualne', () => {
