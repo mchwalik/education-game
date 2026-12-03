@@ -1,0 +1,6 @@
+# Skopiuj do .dev.vars (plik jest w .gitignore). WARTOSCI TESTOWE, nie prawdziwe sekrety.
+GITHUB_TOKEN=
+MCP_PATH_SECRET=dev-mcp-path-secret-0123456789abcdef
+REST_TOKEN=dev-rest-token
+# lokalnie (wrangler dev) zapytania przychodza z 127.0.0.1, wiec filtr IP trzeba wylaczyc:
+MCP_ALLOWED_CIDRS=*

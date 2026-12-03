@@ -1,0 +1,229 @@
+import { config, type AppEnv, type Config } from './env';
+import type { Coordinator, DailyUsage } from './coordinator';
+import { dispatchBatches, getFile, GitHubError, invalidate, type Fetcher } from './github';
+import { batchOf, expandRange, parseSid, plan, readBatches } from './plan';
+
+/** Logika wspólna dla trasy REST (/v1/...) i narzędzi MCP. */
+
+export class ServiceError extends Error {
+  constructor(
+    public code: string,
+    public http: number,
+    message: string,
+    public details?: unknown,
+  ) {
+    super(message);
+  }
+}
+
+export interface Deps {
+  fetch: Fetcher;
+  now: () => number;
+}
+
+const BOOK_RE = /^[1-9]\d{0,6}$/;
+
+export class Service {
+  readonly cfg: Config;
+  constructor(
+    private env: AppEnv,
+    private deps: Deps,
+  ) {
+    this.cfg = config(env);
+  }
+
+  private coord(): DurableObjectStub<Coordinator> {
+    return this.env.COORD.get(
+      this.env.COORD.idFromName('global'),
+    ) as DurableObjectStub<Coordinator>;
+  }
+
+  /** Lista dozwolonych książek — pusta lista = nic nie jest dozwolone (fail closed). */
+  book(raw: unknown): string {
+    const s =
+      typeof raw === 'string'
+        ? raw.replace(/^gutenberg:/, '')
+        : typeof raw === 'number'
+          ? String(raw)
+          : '';
+    if (!BOOK_RE.test(s)) throw new ServiceError('bad_book', 400, 'Niepoprawny numer książki.');
+    if (!this.cfg.allowedBooks.has(s))
+      throw new ServiceError('book_not_allowed', 403, 'Ta książka nie jest na liście dozwolonych.');
+    return s;
+  }
+
+  private token(): string {
+    if (!this.env.GITHUB_TOKEN || !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(this.cfg.repo)) {
+      throw new ServiceError(
+        'not_configured',
+        503,
+        'Worker nie ma ustawionego GITHUB_TOKEN albo GITHUB_REPO.',
+      );
+    }
+    return this.env.GITHUB_TOKEN;
+  }
+
+  async rateLimit(keys: { key: string; limit: number }[]): Promise<void> {
+    const r = await this.coord().rateCheck(keys, this.deps.now());
+    if (!r.ok)
+      throw new ServiceError('rate_limited', 429, 'Za dużo zapytań — spróbuj za chwilę.', {
+        retry_after: r.retryAfter,
+      });
+  }
+
+  private async fetchFile(path: string, maxAgeMs: number) {
+    try {
+      return await getFile(
+        this.cfg,
+        this.token(),
+        this.deps.fetch,
+        path,
+        maxAgeMs,
+        this.deps.now(),
+      );
+    } catch (e) {
+      if (e instanceof GitHubError)
+        throw new ServiceError(e.code, 502, 'GitHub nie odpowiedział poprawnie.', {
+          status: e.status,
+        });
+      throw e;
+    }
+  }
+
+  async manifestText(
+    num: string,
+    maxAgeMs = this.cfg.manifestCacheMs,
+  ): Promise<{ body: string; etag: string | null }> {
+    const f = await this.fetchFile(`books/${num}/manifest.json`, maxAgeMs);
+    if (!f)
+      throw new ServiceError(
+        'manifest_not_found',
+        404,
+        'Brak manifestu tej książki na gałęzi wyników.',
+      );
+    return f;
+  }
+
+  async batchText(num: string, n: unknown): Promise<{ body: string; etag: string | null }> {
+    const nn = typeof n === 'string' ? Number(n) : n;
+    if (typeof nn !== 'number' || !Number.isInteger(nn) || nn < 1 || nn > 999) {
+      throw new ServiceError('bad_batch', 400, 'Niepoprawny numer batcha (1–999).');
+    }
+    const f = await this.fetchFile(
+      `books/${num}/batches/${String(nn).padStart(3, '0')}.json`,
+      this.cfg.batchCacheMs,
+    );
+    if (!f) throw new ServiceError('batch_not_found', 404, 'Ten batch nie jest jeszcze gotowy.');
+    return f;
+  }
+
+  /**
+   * POST /v1/books/<num>/progress {sentence_id}
+   * Oblicza okno 1…k+2, wybiera batche pending, rezerwuje je w Durable Object (blokada + limity dzienne)
+   * i uruchamia workflow tylko dla nich. Ponowne wywołanie z tym samym postępem niczego nie uruchamia.
+   */
+  async progress(num: string, sentenceId: unknown): Promise<ProgressResult> {
+    let sid = null;
+    if (sentenceId !== null && sentenceId !== undefined && sentenceId !== '') {
+      sid = parseSid(sentenceId);
+      if (!sid)
+        throw new ServiceError(
+          'bad_sentence_id',
+          400,
+          'Niepoprawny sentence_id (oczekiwano np. g45:c01:s0001).',
+        );
+      if (sid.book !== num)
+        throw new ServiceError('sentence_other_book', 400, 'sentence_id należy do innej książki.');
+    }
+    const token = this.token();
+    // świeży manifest (krótki cache), bo od niego zależy, co jest pending
+    const m = await this.manifestText(num);
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(m.body);
+    } catch {
+      throw new ServiceError(
+        'manifest_invalid',
+        502,
+        'Manifest na gałęzi wyników nie jest poprawnym JSON-em.',
+      );
+    }
+    const batches = readBatches(parsed);
+    if (!batches)
+      throw new ServiceError(
+        'manifest_no_batches',
+        409,
+        'Manifest nie ma listy batches (książka sprzed podziału na batche?).',
+      );
+    const k = sid ? batchOf(batches, sid) : 0;
+    if (sid && k === 0)
+      throw new ServiceError(
+        'unknown_sentence',
+        400,
+        'Tego zdania nie ma w żadnym batchu manifestu.',
+      );
+    const p = plan(batches, k, this.cfg.lookahead);
+    const now = this.deps.now();
+    const r = await this.coord().reserve(num, p.pending, {
+      now,
+      lockTtlMs: this.cfg.lockTtlMs,
+      maxPerCall: this.cfg.maxBatchesPerCall,
+      maxBatchesPerDay: this.cfg.maxBatchesPerDay,
+      maxDispatchesPerDay: this.cfg.maxDispatchesPerDay,
+      maxUsdPerDay: this.cfg.maxUsdPerDay,
+      estUsdPerBatch: this.cfg.estUsdPerBatch,
+    });
+    const runs: { range: string; run_id: string | null }[] = [];
+    const failed: { range: string; error: string }[] = [];
+    const settle = [];
+    for (const range of r.ranges) {
+      const d = await dispatchBatches(this.cfg, token, this.deps.fetch, num, range);
+      settle.push({ range, batches: expandRange(range), ok: d.ok, runId: d.runId });
+      if (d.ok) runs.push({ range, run_id: d.runId });
+      else failed.push({ range, error: d.error ?? 'dispatch_failed' });
+    }
+    if (settle.length) {
+      await this.coord().settle(num, settle, now);
+      invalidate(`books/${num}/manifest.json`);
+    }
+    const requested = runs.flatMap((x) => expandRange(x.range));
+    const result: ProgressResult = {
+      book_id: `gutenberg:${num}`,
+      k,
+      window: p.window,
+      requested,
+      in_progress: [...new Set([...p.processing, ...r.inFlight])].sort((a, b) => a - b),
+      deferred: r.deferred,
+      limited: r.limited,
+      runs,
+      failed,
+      usage: r.usage,
+    };
+    if (failed.length && !requested.length) {
+      throw new ServiceError(
+        'dispatch_failed',
+        502,
+        'Nie udało się uruchomić przetwarzania w GitHub Actions.',
+        result,
+      );
+    }
+    return result;
+  }
+
+  async snapshot(num: string) {
+    return this.coord().snapshot(num, this.deps.now(), this.cfg.estUsdPerBatch);
+  }
+}
+
+export interface ProgressResult {
+  book_id: string;
+  k: number;
+  window: number[];
+  requested: number[];
+  in_progress: number[];
+  deferred: number[];
+  limited: string | null;
+  runs: { range: string; run_id: string | null }[];
+  failed: { range: string; error: string }[];
+  usage: DailyUsage;
+}

@@ -1,0 +1,217 @@
+import { Service, ServiceError } from './service';
+
+/**
+ * Minimalny serwer MCP (Model Context Protocol) w transporcie „Streamable HTTP”, bez sesji:
+ * każde POST niesie jedną wiadomość JSON-RPC, odpowiedź to jeden obiekt application/json
+ * (dozwolone przez specyfikację: https://modelcontextprotocol.io/specification/2025-11-25/basic/transports).
+ * GET/DELETE -> 405 (brak strumienia SSE i sesji).
+ *
+ * Po co MCP: strona artefaktu claude.ai nie może wołać obcych hostów (CSP: „fetch, XMLHttpRequest and WebSocket
+ * to other hosts are blocked”). Może za to wołać konektory użytkownika przez capability `mcp`
+ * (`claude.use("mcp")`), a konektor łączy się z Workerem z infrastruktury Anthropic.
+ */
+
+export const SUPPORTED_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26'];
+export const SERVER_INFO = { name: 'eg-batches', version: '0.1.0' };
+
+const bookProp = {
+  type: 'string',
+  description: 'Numer książki Project Gutenberg, np. "45" (albo "gutenberg:45").',
+};
+
+export const TOOLS = [
+  {
+    name: 'book_progress',
+    title: 'Zgłoś postęp czytania',
+    description:
+      'Zgłasza najdalej przeczytane zdanie. Serwer liczy, których kolejnych batchy brakuje (reguła: batche 1…k+2), ' +
+      'i uruchamia ich przetwarzanie tylko dla statusu pending. Wywołanie powtórzone niczego nie uruchamia drugi raz.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        book: bookProp,
+        sentence_id: {
+          type: ['string', 'null'],
+          description:
+            'Identyfikator zdania, np. "g45:c03:s0120"; puste/null = przed rozpoczęciem czytania.',
+        },
+      },
+      required: ['book'],
+      additionalProperties: false,
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: true,
+    },
+  },
+  {
+    name: 'book_manifest',
+    title: 'Manifest książki',
+    description:
+      'Zwraca manifest książki (lista batchy ze statusami, postęp przetwarzania) z gałęzi wyników.',
+    inputSchema: {
+      type: 'object',
+      properties: { book: bookProp },
+      required: ['book'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, openWorldHint: true },
+  },
+  {
+    name: 'book_batch',
+    title: 'Pobierz batch',
+    description:
+      'Zwraca plik batcha NNN.json jako tekst, w kawałkach: pole chunk + next_offset (null = koniec). ' +
+      'Aplikacja skleja kawałki i parsuje JSON.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        book: bookProp,
+        n: { type: 'integer', minimum: 1, maximum: 999, description: 'Numer batcha (1…).' },
+        offset: {
+          type: 'integer',
+          minimum: 0,
+          description: 'Początek kawałka (znaki); domyślnie 0.',
+        },
+      },
+      required: ['book', 'n'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, openWorldHint: true },
+  },
+  {
+    name: 'book_status',
+    title: 'Stan uruchomień i limitów',
+    description:
+      'Diagnostyka: które batche Worker już uruchomił (i kiedy) oraz dzisiejsze zużycie limitów.',
+    inputSchema: {
+      type: 'object',
+      properties: { book: bookProp },
+      required: ['book'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true },
+  },
+] as const;
+
+type Id = string | number | null;
+
+function rpcResult(id: Id, result: unknown) {
+  return { jsonrpc: '2.0', id, result };
+}
+function rpcError(id: Id, code: number, message: string, data?: unknown) {
+  return {
+    jsonrpc: '2.0',
+    id,
+    error: data === undefined ? { code, message } : { code, message, data },
+  };
+}
+
+function toolOk(data: Record<string, unknown>) {
+  return {
+    content: [{ type: 'text', text: JSON.stringify(data) }],
+    structuredContent: data,
+    isError: false,
+  };
+}
+function toolErr(code: string, message: string, details?: unknown) {
+  const data = details === undefined ? { error: code, message } : { error: code, message, details };
+  return {
+    content: [{ type: 'text', text: JSON.stringify(data) }],
+    structuredContent: data,
+    isError: true,
+  };
+}
+
+export async function handleRpc(msg: unknown, svc: Service): Promise<object | null> {
+  if (!msg || typeof msg !== 'object' || Array.isArray(msg))
+    return rpcError(null, -32600, 'Invalid Request');
+  const m = msg as {
+    jsonrpc?: string;
+    id?: Id;
+    method?: unknown;
+    params?: Record<string, unknown>;
+  };
+  const isNotification = !('id' in m);
+  const id: Id = m.id ?? null;
+  if (m.jsonrpc !== '2.0' || typeof m.method !== 'string')
+    return isNotification ? null : rpcError(id, -32600, 'Invalid Request');
+  if (isNotification) return null; // notifications/initialized, notifications/cancelled… — nic do odpowiedzi
+
+  switch (m.method) {
+    case 'initialize': {
+      const asked =
+        typeof m.params?.protocolVersion === 'string' ? (m.params.protocolVersion as string) : '';
+      const protocolVersion = SUPPORTED_VERSIONS.includes(asked) ? asked : SUPPORTED_VERSIONS[0];
+      return rpcResult(id, {
+        protocolVersion,
+        capabilities: { tools: { listChanged: false } },
+        serverInfo: SERVER_INFO,
+        instructions:
+          'Serwer kolejkowania batchy książek Education game. Narzędzia: book_progress, book_manifest, book_batch, book_status.',
+      });
+    }
+    case 'ping':
+      return rpcResult(id, {});
+    case 'tools/list':
+      return rpcResult(id, { tools: TOOLS });
+    case 'tools/call': {
+      const name = m.params?.name;
+      const args = (m.params?.arguments ?? {}) as Record<string, unknown>;
+      if (typeof name !== 'string' || !TOOLS.some((t) => t.name === name)) {
+        return rpcError(id, -32602, `Unknown tool: ${String(name)}`);
+      }
+      try {
+        return rpcResult(id, await callTool(name, args, svc));
+      } catch (e) {
+        if (e instanceof ServiceError) return rpcResult(id, toolErr(e.code, e.message, e.details));
+        return rpcResult(id, toolErr('internal', 'Błąd wewnętrzny Workera.'));
+      }
+    }
+    default:
+      return rpcError(id, -32601, 'Method not found');
+  }
+}
+
+async function callTool(name: string, args: Record<string, unknown>, svc: Service) {
+  const num = svc.book(args.book);
+  switch (name) {
+    case 'book_progress': {
+      const r = await svc.progress(num, args.sentence_id);
+      return toolOk({ ...r });
+    }
+    case 'book_manifest': {
+      const m = await svc.manifestText(num);
+      let manifest: unknown;
+      try {
+        manifest = JSON.parse(m.body);
+      } catch {
+        throw new ServiceError('manifest_invalid', 502, 'Manifest nie jest poprawnym JSON-em.');
+      }
+      return toolOk({ book_id: `gutenberg:${num}`, etag: m.etag, manifest });
+    }
+    case 'book_batch': {
+      const b = await svc.batchText(num, args.n);
+      const off = args.offset === undefined ? 0 : args.offset;
+      if (typeof off !== 'number' || !Number.isInteger(off) || off < 0 || off > b.body.length) {
+        throw new ServiceError('bad_offset', 400, 'Niepoprawny offset.');
+      }
+      const end = Math.min(b.body.length, off + svc.cfg.mcpChunkChars);
+      return toolOk({
+        book_id: `gutenberg:${num}`,
+        batch: args.n as number,
+        etag: b.etag,
+        offset: off,
+        next_offset: end < b.body.length ? end : null,
+        total_chars: b.body.length,
+        chunk: b.body.slice(off, end),
+      });
+    }
+    case 'book_status': {
+      return toolOk({ book_id: `gutenberg:${num}`, ...(await svc.snapshot(num)) });
+    }
+  }
+  throw new ServiceError('unknown_tool', 400, 'Nieznane narzędzie.');
+}

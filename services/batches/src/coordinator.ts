@@ -1,0 +1,239 @@
+import { DurableObject } from 'cloudflare:workers';
+import { toRanges } from './plan';
+
+/**
+ * Jeden obiekt Durable Object („global”) = jedno miejsce prawdy dla:
+ *  - blokady przed podwójnym uruchomieniem tego samego batcha (tabela requests),
+ *  - dziennych limitów uruchomień i kosztu (tabela daily, doba UTC),
+ *  - limitów zapytań na minutę (tabela rate).
+ * Obiekt przetwarza wywołania po kolei, a każda metoda poniżej wykonuje SQL synchronicznie (bez await),
+ * więc dwa równoczesne POST /progress nie zarezerwują tego samego batcha dwa razy.
+ * Magazyn SQLite — jedyny dostępny w planie Workers Free
+ * (https://developers.cloudflare.com/durable-objects/platform/pricing/).
+ */
+
+export interface ReserveOptions {
+  now: number;
+  lockTtlMs: number;
+  maxPerCall: number;
+  maxBatchesPerDay: number;
+  maxDispatchesPerDay: number;
+  maxUsdPerDay: number;
+  estUsdPerBatch: number;
+}
+
+export interface ReserveResult {
+  /** batche zarezerwowane w tym wywołaniu (do uruchomienia) */
+  reserved: number[];
+  /** to samo jako zakresy — jeden zakres = jedno uruchomienie workflow */
+  ranges: string[];
+  /** batche już wysłane wcześniej (blokada jeszcze ważna) */
+  inFlight: number[];
+  /** batche pominięte przez limity */
+  deferred: number[];
+  limited: null | 'per_call' | 'daily_batches' | 'daily_usd' | 'daily_dispatches';
+  usage: DailyUsage;
+}
+
+export interface DailyUsage {
+  day: string;
+  batches: number;
+  dispatches: number;
+  est_usd: number;
+}
+
+export interface SettleItem {
+  range: string;
+  batches: number[];
+  ok: boolean;
+  runId?: string | null;
+}
+
+export interface RateKey {
+  key: string;
+  limit: number;
+}
+
+export function utcDay(ms: number): string {
+  return new Date(ms).toISOString().slice(0, 10);
+}
+
+export class Coordinator extends DurableObject {
+  private sql: SqlStorage;
+
+  constructor(ctx: DurableObjectState, env: unknown) {
+    super(ctx, env as never);
+    this.sql = ctx.storage.sql;
+    this.sql.exec(`
+      CREATE TABLE IF NOT EXISTS requests (
+        book TEXT NOT NULL, n INTEGER NOT NULL, status TEXT NOT NULL, at INTEGER NOT NULL,
+        run_id TEXT, range TEXT, PRIMARY KEY (book, n));
+      CREATE TABLE IF NOT EXISTS daily (
+        day TEXT PRIMARY KEY, batches INTEGER NOT NULL DEFAULT 0, dispatches INTEGER NOT NULL DEFAULT 0);
+      CREATE TABLE IF NOT EXISTS rate (
+        bucket TEXT PRIMARY KEY, count INTEGER NOT NULL, minute INTEGER NOT NULL);
+    `);
+  }
+
+  /** Limity zapytań: stałe okno minutowe. Zwraca ok=false, gdy którykolwiek klucz przekroczył limit. */
+  rateCheck(keys: RateKey[], now: number): { ok: boolean; retryAfter: number } {
+    const minute = Math.floor(now / 60000);
+    this.sql.exec('DELETE FROM rate WHERE minute < ?', minute - 1);
+    let ok = true;
+    for (const k of keys) {
+      if (k.limit <= 0) continue;
+      const bucket = `${k.key}:${minute}`;
+      const row = this.sql
+        .exec<{ count: number }>('SELECT count FROM rate WHERE bucket = ?', bucket)
+        .toArray()[0];
+      const count = (row?.count ?? 0) + 1;
+      if (count > k.limit) ok = false;
+      this.sql.exec(
+        'INSERT INTO rate (bucket, count, minute) VALUES (?, ?, ?) ON CONFLICT(bucket) DO UPDATE SET count = excluded.count',
+        bucket,
+        count,
+        minute,
+      );
+    }
+    return { ok, retryAfter: ok ? 0 : 60 - Math.floor((now % 60000) / 1000) };
+  }
+
+  private usage(day: string, est: number): DailyUsage {
+    const r = this.sql
+      .exec<{ batches: number; dispatches: number }>(
+        'SELECT batches, dispatches FROM daily WHERE day = ?',
+        day,
+      )
+      .toArray()[0];
+    const batches = r?.batches ?? 0;
+    return {
+      day,
+      batches,
+      dispatches: r?.dispatches ?? 0,
+      est_usd: Math.round(batches * est * 100) / 100,
+    };
+  }
+
+  /** Rezerwuje batche do uruchomienia (idempotentnie) i nalicza dzienne limity. */
+  reserve(book: string, candidates: number[], o: ReserveOptions): ReserveResult {
+    const day = utcDay(o.now);
+    this.sql.exec('DELETE FROM daily WHERE day < ?', utcDay(o.now - 7 * 86400000));
+    const cands = [...new Set(candidates)]
+      .filter((n) => Number.isInteger(n) && n > 0)
+      .sort((a, b) => a - b);
+    const inFlight: number[] = [];
+    const free: number[] = [];
+    for (const n of cands) {
+      const r = this.sql
+        .exec<{ status: string; at: number }>(
+          'SELECT status, at FROM requests WHERE book = ? AND n = ?',
+          book,
+          n,
+        )
+        .toArray()[0];
+      if (
+        r &&
+        (r.status === 'dispatching' || r.status === 'dispatched') &&
+        r.at > o.now - o.lockTtlMs
+      )
+        inFlight.push(n);
+      else free.push(n);
+    }
+    const u = this.usage(day, o.estUsdPerBatch);
+    let limited: ReserveResult['limited'] = null;
+    let allowed = free.length;
+    if (allowed > o.maxPerCall) {
+      allowed = o.maxPerCall;
+      limited = 'per_call';
+    }
+    const leftBatches = Math.max(0, o.maxBatchesPerDay - u.batches);
+    if (allowed > leftBatches) {
+      allowed = leftBatches;
+      limited = 'daily_batches';
+    }
+    if (o.estUsdPerBatch > 0) {
+      const leftUsd = Math.max(
+        0,
+        Math.floor((o.maxUsdPerDay + 1e-9) / o.estUsdPerBatch) - u.batches,
+      );
+      if (allowed > leftUsd) {
+        allowed = leftUsd;
+        limited = 'daily_usd';
+      }
+    }
+    let chosen = free.slice(0, allowed);
+    const leftDispatches = Math.max(0, o.maxDispatchesPerDay - u.dispatches);
+    while (chosen.length && toRanges(chosen).length > leftDispatches) {
+      chosen = chosen.slice(0, -1);
+      limited = 'daily_dispatches';
+    }
+    const ranges = toRanges(chosen);
+    const deferred = free.filter((n) => !chosen.includes(n));
+    if (chosen.length) {
+      for (const n of chosen) {
+        this.sql.exec(
+          `INSERT INTO requests (book, n, status, at, run_id, range) VALUES (?, ?, 'dispatching', ?, NULL, NULL)
+           ON CONFLICT(book, n) DO UPDATE SET status = 'dispatching', at = excluded.at, run_id = NULL, range = NULL`,
+          book,
+          n,
+          o.now,
+        );
+      }
+      this.sql.exec(
+        `INSERT INTO daily (day, batches, dispatches) VALUES (?, ?, ?)
+         ON CONFLICT(day) DO UPDATE SET batches = batches + excluded.batches, dispatches = dispatches + excluded.dispatches`,
+        day,
+        chosen.length,
+        ranges.length,
+      );
+    }
+    return {
+      reserved: chosen,
+      ranges,
+      inFlight,
+      deferred,
+      limited: deferred.length ? limited : null,
+      usage: this.usage(day, o.estUsdPerBatch),
+    };
+  }
+
+  /** Po wywołaniu GitHuba: udane -> „dispatched”, nieudane -> zwolnienie blokady i zwrot limitu dziennego. */
+  settle(book: string, items: SettleItem[], now: number): void {
+    const day = utcDay(now);
+    for (const it of items) {
+      if (it.ok) {
+        for (const n of it.batches) {
+          this.sql.exec(
+            "UPDATE requests SET status = 'dispatched', run_id = ?, range = ? WHERE book = ? AND n = ?",
+            it.runId ?? null,
+            it.range,
+            book,
+            n,
+          );
+        }
+      } else {
+        for (const n of it.batches)
+          this.sql.exec('DELETE FROM requests WHERE book = ? AND n = ?', book, n);
+        this.sql.exec(
+          'UPDATE daily SET batches = MAX(0, batches - ?), dispatches = MAX(0, dispatches - 1) WHERE day = ?',
+          it.batches.length,
+          day,
+        );
+      }
+    }
+  }
+
+  /** Podgląd stanu (diagnostyka). */
+  snapshot(book: string, now: number, est: number) {
+    const rows = this.sql
+      .exec<{ n: number; status: string; at: number; run_id: string | null; range: string | null }>(
+        'SELECT n, status, at, run_id, range FROM requests WHERE book = ? ORDER BY n',
+        book,
+      )
+      .toArray();
+    return {
+      requests: rows.map((r) => ({ ...r, at: new Date(r.at).toISOString() })),
+      usage: this.usage(utcDay(now), est),
+    };
+  }
+}
