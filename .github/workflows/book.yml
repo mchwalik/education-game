@@ -163,10 +163,11 @@ jobs:
       EG_LLM_MAX_TOKENS: ${{ vars.EG_LLM_MAX_TOKENS }}
       EG_GAMES_PER_CHAPTER: ${{ vars.EG_GAMES_PER_CHAPTER }}
       EG_TOKEN_BUDGET: ${{ vars.EG_TOKEN_BUDGET }}
-      EG_PRICE_INPUT_PER_MTOK: ${{ vars.EG_PRICE_INPUT_PER_MTOK }}
-      EG_PRICE_OUTPUT_PER_MTOK: ${{ vars.EG_PRICE_OUTPUT_PER_MTOK }}
-      EG_PRICE_CACHE_READ_PER_MTOK: ${{ vars.EG_PRICE_CACHE_READ_PER_MTOK }}
-      EG_PRICE_CACHE_WRITE_PER_MTOK: ${{ vars.EG_PRICE_CACHE_WRITE_PER_MTOK }}
+      # ceny z repo dotyczą modelu z EG_LLM_MODEL; przy innym modelu z formularza koszt = null (bez zgadywania)
+      EG_PRICE_INPUT_PER_MTOK: ${{ (inputs.model == '' || inputs.model == vars.EG_LLM_MODEL) && vars.EG_PRICE_INPUT_PER_MTOK || '' }}
+      EG_PRICE_OUTPUT_PER_MTOK: ${{ (inputs.model == '' || inputs.model == vars.EG_LLM_MODEL) && vars.EG_PRICE_OUTPUT_PER_MTOK || '' }}
+      EG_PRICE_CACHE_READ_PER_MTOK: ${{ (inputs.model == '' || inputs.model == vars.EG_LLM_MODEL) && vars.EG_PRICE_CACHE_READ_PER_MTOK || '' }}
+      EG_PRICE_CACHE_WRITE_PER_MTOK: ${{ (inputs.model == '' || inputs.model == vars.EG_LLM_MODEL) && vars.EG_PRICE_CACHE_WRITE_PER_MTOK || '' }}
       # config.py parsuje tę zmienną jako float (pusty tekst by go przewrócił), stąd wartość domyślna jak w config.py
       EG_BATCH_DISCOUNT: ${{ vars.EG_BATCH_DISCOUNT || '0.5' }}
       EG_BATCH_POLL_SECONDS: ${{ vars.EG_BATCH_POLL_SECONDS }}

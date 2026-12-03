@@ -77,3 +77,10 @@ def nlp():
     from eg_pipeline.annotate import load_spacy
 
     return load_spacy()
+
+
+@pytest.fixture(autouse=True)
+def _bez_cen_z_otoczenia(monkeypatch):
+    """Testy nie dziedziczą cen EG_PRICE_* ze zmiennych repozytorium ustawionych w workflow."""
+    for n in ("EG_PRICE_INPUT_PER_MTOK", "EG_PRICE_OUTPUT_PER_MTOK", "EG_PRICE_CACHE_READ_PER_MTOK", "EG_PRICE_CACHE_WRITE_PER_MTOK"):
+        monkeypatch.delenv(n, raising=False)
