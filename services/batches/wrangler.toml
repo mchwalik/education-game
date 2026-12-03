@@ -44,7 +44,7 @@ MAX_DISPATCHES_PER_DAY = "40"
 # Szacunek: zmierzone 03.12.2026 batche 3-5 = 0,36-0,54 USD (średnio 0,43) -> 0,45 USD za batch.
 # 10 USD / 0,45 = 22 batche -> wcześniej zadziała MAX_BATCHES_PER_DAY = 20.
 EST_USD_PER_BATCH = "0.45"
-MAX_USD_PER_DAY = "10"
+MAX_USD_PER_DAY = "15"
 # Blokada wysłanego batcha (s). Od 03.12.2026 Worker zna run_id (return_run_details) i sprawdza stan runu przy
 # book_progress/book_manifest: trwający run przedłuża blokadę, nieudany zwalnia ją od razu -> TTL to tylko zapas.
 LOCK_TTL_SECONDS = "300"
