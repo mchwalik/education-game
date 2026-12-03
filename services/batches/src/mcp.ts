@@ -25,7 +25,7 @@ export const TOOLS = [
     name: 'book_progress',
     title: 'Zgłoś postęp czytania',
     description:
-      'Zgłasza najdalej przeczytane zdanie. Serwer liczy, których kolejnych batchy brakuje (reguła: batche 1…k+2), ' +
+      'Zgłasza najdalej przeczytane zdanie. Serwer liczy, których kolejnych batchy brakuje (reguła: okno 1…k+1, k = batch tego zdania — po skończeniu batcha k rusza k+2), ' +
       'i uruchamia ich przetwarzanie tylko dla statusu pending. Wywołanie powtórzone niczego nie uruchamia drugi raz.',
     inputSchema: {
       type: 'object',
