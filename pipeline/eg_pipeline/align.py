@@ -3,9 +3,10 @@
 `ctx` słowa treściowego to polskie słowo/słowa z tłumaczenia zdania (`pl`), które odpowiadają tokenowi angielskiemu.
 Zamiast prosić o to LLM, liczymy je modelem wielojęzycznym metodą w stylu SimAlign (Jalili Sabet i in., 2020):
 osadzenia słów z warstwy pośredniej enkodera (średnia z pod-słów), macierz podobieństwa cosinusowego i ekstrakcja
-dopasowań (domyślnie: „softmax w obu kierunkach + próg” jak w awesome-align; także `argmax` i `itermax` z SimAlign).
-Domyślny model: `aneuraz/awesome-align-with-co` (mBERT dostrojony do dopasowań, BSD-3) — wybrany pomiarem, patrz
-raport ewaluacji w opisie gałęzi feat/align. Wagi ok. 0,7 GB pobierane z Hugging Face przy pierwszym użyciu
+dopasowań (domyślnie: „softmax w obu kierunkach + próg 1e-6” jak w awesome-align; także `argmax` i `itermax` z SimAlign).
+Domyślny model: `aneuraz/awesome-align-with-co` (mBERT dostrojony do dopasowań, BSD-3) — wybrany pomiarem na
+books/45 rozdz. 2 (684 zdania, 4650 słów, ctx z LLM jako wzorzec): 78% ctx identycznych, 10% częściowo zgodnych,
+4% błędnych, 8% None; mBERT 65%, XLM-R 71% identycznych. Wagi ok. 0,7 GB pobierane z Hugging Face przy pierwszym użyciu
 (w Actions cache `~/.cache/huggingface`).
 
 Interfejs (uzgodniony z etapem enrich):
@@ -14,7 +15,8 @@ Wynik: dla każdego tokenu angielskiego dosłowny fragment `pl` (jedno słowo al
 albo None (słowa nie-treściowe zawsze None; None także gdy brak wiarygodnego dopasowania).
 
 Zmienne środowiskowe: EG_ALIGN_MODEL (nazwa modelu HF), EG_ALIGN_LAYER (warstwa, domyślnie 8),
-EG_ALIGN_METHOD (softmax | argmax | itermax), EG_ALIGN_THRESHOLD (próg softmax, domyślnie 0.001).
+EG_ALIGN_METHOD (softmax | argmax | itermax), EG_ALIGN_THRESHOLD (próg softmax, domyślnie 1e-6),
+EG_ALIGN_FALLBACK (minimalny cosinus dla słów bez dopasowania; domyślnie wyłączony).
 """
 
 from __future__ import annotations
@@ -28,7 +30,7 @@ from typing import Callable, Sequence
 ALIGN_MODEL = "aneuraz/awesome-align-with-co"
 ALIGN_LAYER = 8
 ALIGN_METHOD = "softmax"
-ALIGN_THRESHOLD = 1e-3
+ALIGN_THRESHOLD = 1e-6
 
 # słowo = litery/cyfry, z łącznikiem lub apostrofem w środku („biało-czerwony”, „one's”)
 _WORD = re.compile(r"\w+(?:[-'’]\w+)*", re.UNICODE)
@@ -56,10 +58,19 @@ class HFEmbedder:
     def __init__(self, model: str, layer: int):
         import torch
         from transformers import AutoModel, AutoTokenizer
+        from transformers.utils import logging as hf_logging
 
         self.torch = torch
         self.tok = AutoTokenizer.from_pretrained(model)
-        self.model = AutoModel.from_pretrained(model, output_hidden_states=True).eval()
+        level = hf_logging.get_verbosity()
+        hf_logging.set_verbosity_error()  # raport o głowicach MLM/pooler nieużywanych przy osadzeniach — szum w logu
+        try:
+            self.model = AutoModel.from_pretrained(model, output_hidden_states=True).eval()
+        finally:
+            hf_logging.set_verbosity(level)
+        enc = getattr(self.model, "encoder", None)
+        if enc is not None and hasattr(enc, "layer") and len(enc.layer) > layer:
+            enc.layer = enc.layer[:layer]  # warstwy powyżej `layer` nie wpływają na jej wynik: ok. 1/3 mniej obliczeń
         self.layer = layer
 
     def __call__(self, words: Sequence[str]):
@@ -125,6 +136,8 @@ class Aligner:
     method: str = ALIGN_METHOD
     threshold: float = ALIGN_THRESHOLD
     clitics: bool = True
+    # słowo treściowe bez dopasowania: najbliższe (cosinus) polskie słowo spoza innych fragmentów, gdy podobieństwo >= progu
+    fallback: float | None = None
 
     def align(self, en_tokens: Sequence[str], pl: str, content_mask: Sequence[bool]) -> list[str | None]:
         import numpy as np
@@ -158,6 +171,17 @@ class Aligner:
             while hi + 1 in js:
                 hi += 1
             spans[i] = [lo, hi]
+        if self.fallback is not None:
+            covered = {k for lo, hi in spans.values() for k in range(lo, hi + 1)}
+            for a, i in enumerate(en_idx):
+                if not content_mask[i] or i in spans:
+                    continue
+                cand = [j for j in range(len(plw)) if j not in covered and plw[j][0].casefold() not in _CLITICS]
+                if cand:
+                    j = max(cand, key=lambda j: sim[a, j])
+                    if sim[a, j] >= self.fallback:
+                        spans[i] = [j, j]
+                        covered.add(j)
         if self.clitics:  # niedopasowane „się” dołączamy do sąsiedniego fragmentu: najpierw z lewej („cieszył się”), potem z prawej
             covered = {k for lo, hi in spans.values() for k in range(lo, hi + 1)}
             for k, (w, _, _) in enumerate(plw):
@@ -185,7 +209,8 @@ def get_aligner() -> Aligner:
             layer = int(os.environ.get("EG_ALIGN_LAYER", ALIGN_LAYER))
             method = os.environ.get("EG_ALIGN_METHOD", ALIGN_METHOD)
             thr = float(os.environ.get("EG_ALIGN_THRESHOLD", ALIGN_THRESHOLD))
-            _default = Aligner(HFEmbedder(model, layer), method=method, threshold=thr)
+            fb = os.environ.get("EG_ALIGN_FALLBACK", "")
+            _default = Aligner(HFEmbedder(model, layer), method=method, threshold=thr, fallback=float(fb) if fb else None)
         return _default
 
 
