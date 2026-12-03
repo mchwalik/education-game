@@ -78,6 +78,10 @@ nagłówki, ponowienia, zgłoszenie błędu; CLI).
 | `EG_PRICE_CACHE_READ_PER_MTOK`, `EG_PRICE_CACHE_WRITE_PER_MTOK` | ceny za milion tokenów promptu czytanych z / zapisywanych do cache promptów API; wymagane tylko, gdy przebieg miał takie tokeny | brak (przy niezerowych tokenach cache) → `estimated_cost: null` |
 | `EG_BATCH_DISCOUNT` | zniżka Batch API w szacunku kosztu | 0.5 (z dokumentacji, patrz niżej) |
 | `EG_BATCH_POLL_SECONDS`, `EG_BATCH_TIMEOUT_SECONDS` | odpytywanie partii | 30 s, 7200 s |
+| `EG_ENRICH_MODE` | `full` (prompt `enrich-v2`: pl + `gl`/`ctx` każdego słowa + frazy) albo `lite` („wariant A”, prompt `enrich-lite-v1`: model zwraca tylko pl + pary + frazy; `ctx` liczy `align.py`, `gl` etap „lexicon” raz na lemat+UPOS); w workflow także pole formularza `enrich_mode` | `full` |
+| `EG_LLM_THINKING` | myślenie modelu: `default` (bez pola `thinking`; modele 5.5 myślą adaptacyjnie, płatne tokeny wyjścia) albo `off` (najniższe ustawienie wg dokumentacji: Sonnet 5.5 `between_tools`, Haiku 5.5 / Sonnet 5 / Opus 5 `disabled`; Opus 5.5 — nie da się wyłączyć) | puste: `off` w trybie lite, `default` w full |
+| `EG_LEXICON_PER_REQUEST` | tryb lite: lematów na jedno zapytanie etapu „lexicon” | 120 |
+| `EG_LEXICON_PATH` | tryb lite: plik słownika glos (`lemat\|UPOS` → `gl`), wspólny dla rozdziałów; workflow pobiera go z gałęzi docelowej (`books/<num>/meta/lexicon.json`) i po rozdziale dopisuje nowe wpisy | `<out>/lexicon.json` |
 | `ANTHROPIC_API_KEY` | klucz API — czyta go pakiet `anthropic`; nigdy w kodzie ani logach | — |
 | `API_BASE_URL`, `PIPELINE_TOKEN` | adres Workera i token pipeline'u (upload) | — |
 | `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET` | service token Cloudflare Access (nagłówki `CF-Access-Client-Id` / `CF-Access-Client-Secret`); wymagane, gdy Worker stoi za Access; oba albo żaden; nie trafiają do logów ani `repr()` | — |

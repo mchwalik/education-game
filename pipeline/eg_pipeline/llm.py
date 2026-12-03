@@ -60,7 +60,7 @@ def _chunk_size(rq: "LLMRequest") -> int | None:
         return None
     if not isinstance(payload, dict):
         return None
-    for key in ("sentences", "candidates"):
+    for key in ("sentences", "candidates", "entries"):
         if isinstance(payload.get(key), list):
             return len(payload[key])
     return None
@@ -247,6 +247,7 @@ class Usage:
             "truncated_output_tokens": self.truncated_output_tokens,
             "truncated": self.truncated,
             "mode": mode,
+            "thinking": {"setting": cfg.thinking_effective, "param": None if is_mock else thinking_param(cfg.model, cfg.thinking_effective)},
             "estimated_cost": cost,
             "cost_note": note,
         }
@@ -274,6 +275,35 @@ def _check_budget(usage: Usage, cfg: LLMConfig, requests: list[LLMRequest], part
             used=usage.total, estimate=estimate, budget=budget, requests=len(requests),
             custom_id=requests[0].custom_id if requests else None, partial=partial,
         )
+
+
+# Wyłączenie myślenia — wartości z dokumentacji „Building with extended thinking” (platform.claude.com/docs/en/build-with-claude/
+# thinking.md, pobrane 03.12.2026 curl-em): Sonnet 5.5 odrzuca {"type": "disabled"} (400), jego najniższe ustawienie to
+# {"type": "between_tools"} (wyłącza myślenie z góry; bez narzędzi odpowiedź to sam tekst); Haiku 5.5, Sonnet 5, Opus 5 przyjmują
+# {"type": "disabled"} przy effort high lub niższym (domyślny effort Haiku 5.5 = medium); Opus 5.5 nie pozwala wyłączyć myślenia.
+THINKING_OFF = {
+    "claude-sonnet-5-5": {"type": "between_tools"},
+    "claude-haiku-5-5": {"type": "disabled"},
+    "claude-sonnet-5": {"type": "disabled"},
+    "claude-opus-5": {"type": "disabled"},
+    "claude-opus-5-5": None,  # odrzuca "disabled" i "between_tools" — myślenia nie da się wyłączyć
+}
+
+
+def thinking_param(model: str, setting: str) -> dict | None:
+    """Pole `thinking` żądania albo None (bez pola). `off` dla modelu spoza tabeli (np. Opus 5.5) -> None (nie da się wyłączyć)."""
+    if setting != "off":
+        return None
+    for prefix in sorted(THINKING_OFF, key=len, reverse=True):  # najdłuższy prefiks: claude-sonnet-5-5 przed claude-sonnet-5
+        if model == prefix or model.startswith(prefix + "-"):
+            v = THINKING_OFF[prefix]
+            return dict(v) if v else None
+    return None
+
+
+def _thinking_kwargs(cfg: LLMConfig) -> dict:
+    t = thinking_param(cfg.model, cfg.thinking_effective)
+    return {"thinking": t} if t else {}
 
 
 def _system_blocks(system: str) -> list[dict]:
@@ -332,6 +362,7 @@ class AnthropicSyncClient:
                 max_tokens=rq.max_tokens,
                 system=_system_blocks(rq.system),
                 messages=[{"role": "user", "content": rq.user}],
+                **_thinking_kwargs(self.cfg),
             )
             self.model_version = getattr(msg, "model", "") or self.model_version
             text = _text_of(msg)
@@ -398,6 +429,7 @@ class AnthropicSyncClient:
                     max_tokens=rq.max_tokens,
                     system=_system_blocks(rq.system),
                     messages=[{"role": "user", "content": rq.user}],
+                    **_thinking_kwargs(self.cfg),
                 )
                 self.model_version = getattr(msg, "model", "") or self.model_version
                 text = _text_of(msg)
@@ -511,6 +543,7 @@ class AnthropicBatchClient:
                             "max_tokens": rq.max_tokens,
                             "system": _system_blocks(rq.system),
                             "messages": [{"role": "user", "content": rq.user}],
+                            **_thinking_kwargs(self.cfg),
                         },
                     }
                     for rq in requests

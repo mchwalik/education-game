@@ -57,6 +57,27 @@ class LLMConfig:
     # podaje 50 procent; wartość można nadpisać.
     batch_discount: float = field(default_factory=lambda: float(os.environ.get("EG_BATCH_DISCOUNT", "0.5")))
     games_per_chapter: int = field(default_factory=lambda: _int("EG_GAMES_PER_CHAPTER", 8))
+    # Tryb wzbogacenia: full = jak dotąd (pl + gl/ctx każdego słowa + frazy w jednej odpowiedzi, prompt enrich-v2);
+    # lite = „wariant A” (model: pl + pary + frazy; ctx z darmowego align.py; gl raz na lemat w etapie „lexicon”).
+    enrich_mode: str = field(default_factory=lambda: (os.environ.get("EG_ENRICH_MODE") or "full").strip().lower())
+    # lite: ile lematów w jednym zapytaniu etapu „lexicon”
+    lexicon_per_request: int = field(default_factory=lambda: _int("EG_LEXICON_PER_REQUEST", 120))
+    # lite: plik słownika glos (lemat|UPOS -> gl) dzielony między rozdziałami/przebiegami; pusty = <out>/lexicon.json
+    lexicon_path: str | None = field(default_factory=lambda: os.environ.get("EG_LEXICON_PATH") or None)
+
+    # Myślenie modelu (thinking): "default" = bez pola `thinking` (modele 5.5 myślą wtedy adaptacyjnie — płatne tokeny wyjścia),
+    # "off" = najniższe ustawienie dopuszczalne dla modelu (llm.thinking_param). Puste: tryb lite -> off, tryb full -> default.
+    thinking: str = field(default_factory=lambda: (os.environ.get("EG_LLM_THINKING") or "").strip().lower())
+
+    def __post_init__(self) -> None:
+        if self.enrich_mode not in ("full", "lite"):
+            raise ValueError(f"EG_ENRICH_MODE musi być full albo lite, a jest {self.enrich_mode!r}")
+        if self.thinking not in ("", "default", "off"):
+            raise ValueError(f"EG_LLM_THINKING musi być default albo off, a jest {self.thinking!r}")
+
+    @property
+    def thinking_effective(self) -> str:
+        return self.thinking or ("off" if self.enrich_mode == "lite" else "default")
 
 
 @dataclass

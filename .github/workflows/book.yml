@@ -47,6 +47,11 @@ on:
         description: 'Zdań na zapytanie do modelu (puste = zmienna EG_SENTENCES_PER_REQUEST), np. 4 do porównań'
         required: false
         default: ''
+      enrich_mode:
+        description: 'Tryb wzbogacenia: full (pl + gl/ctx każdego słowa) albo lite (wariant A: pl + frazy; ctx z align, gl ze słownika lematów)'
+        type: choice
+        options: [full, lite]
+        default: full
       upload:
         description: 'Wyślij wynik do API (wymaga sekretów API_BASE_URL i PIPELINE_TOKEN; za Access także CF_ACCESS_*)'
         type: boolean
@@ -171,6 +176,14 @@ jobs:
       EG_SENTENCES_PER_REQUEST: ${{ inputs.sentences_per_request || vars.EG_SENTENCES_PER_REQUEST }}
       EG_LLM_MAX_TOKENS: ${{ vars.EG_LLM_MAX_TOKENS }}
       EG_GAMES_PER_CHAPTER: ${{ vars.EG_GAMES_PER_CHAPTER }}
+      # tryb wzbogacenia: pole formularza > zmienna repozytorium > full (repository_dispatch nie ma pól formularza)
+      EG_ENRICH_MODE: ${{ inputs.enrich_mode || vars.EG_ENRICH_MODE || 'full' }}
+      EG_LEXICON_PER_REQUEST: ${{ vars.EG_LEXICON_PER_REQUEST }}
+      # myślenie modelu: puste = off w trybie lite, default w full (pipeline/README.md)
+      EG_LLM_THINKING: ${{ vars.EG_LLM_THINKING }}
+      # słownik glos trybu lite (ścieżka względem katalogu pipeline); na gałęzi docelowej: books/<num>/meta/lexicon.json
+      EG_LEXICON_PATH: ${{ vars.EG_LEXICON_PATH || 'out/book/lexicon.json' }}
+      INPUT_FRESH: ${{ inputs.fresh }}
       EG_TOKEN_BUDGET: ${{ vars.EG_TOKEN_BUDGET }}
       # ceny z repo dotyczą modelu z EG_LLM_MODEL; przy innym modelu z formularza koszt = null (bez zgadywania)
       EG_PRICE_INPUT_PER_MTOK: ${{ (inputs.model == '' || inputs.model == vars.EG_LLM_MODEL) && vars.EG_PRICE_INPUT_PER_MTOK || '' }}
@@ -246,6 +259,23 @@ jobs:
           restore-keys: |
             llm-chcache-${{ needs.params.outputs.num }}-c${{ matrix.chapter }}-
             llm-cache-${{ needs.params.outputs.num }}-
+
+      # tryb lite: glosy lematów znane z wcześniejszych rozdziałów (gałąź docelowa) — płacimy tylko za nowe lematy.
+      # Przy fresh=true słownik NIE jest pobierany (pomiar pełnego kosztu, jak bez cache odpowiedzi).
+      - name: Pobierz słownik glos (tryb lite)
+        if: env.EG_ENRICH_MODE == 'lite' && needs.params.outputs.mock != 'true'
+        env:
+          NUM: ${{ needs.params.outputs.num }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          [ "${INPUT_FRESH:-false}" = "true" ] && { echo "fresh: bez słownika z gałęzi"; exit 0; }
+          mkdir -p "$(dirname "$EG_LEXICON_PATH")"
+          code=$(curl -sS -o "$EG_LEXICON_PATH.dl" -w '%{http_code}' -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github.raw" -H "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/repos/$REPO/contents/books/$NUM/meta/lexicon.json?ref=${TARGET_BRANCH}" || echo 000)
+          if [ "$code" = "200" ]; then mv "$EG_LEXICON_PATH.dl" "$EG_LEXICON_PATH"; echo "słownik: $(wc -c < "$EG_LEXICON_PATH") B";
+          else rm -f "$EG_LEXICON_PATH.dl"; echo "brak słownika na gałęzi $TARGET_BRANCH (HTTP $code) — start od zera"; fi
 
       - name: Pipeline
         id: pipeline
@@ -329,6 +359,36 @@ jobs:
                   print("ponawiam", path, st, str(res)[:200]); time.sleep(2 + attempt * 3)
               else:
                   print("::warning::Nie udało się zapisać %s na gałęzi %s" % (path, br))
+          # tryb lite: dopisz nowe glosy do wspólnego słownika książki (istniejące wpisy wygrywają; równoległe joby -> ponów)
+          lp = os.environ.get("EG_LEXICON_PATH") or "out/book/lexicon.json"
+          lp = lp if os.path.isabs(lp) else os.path.join("pipeline", lp)
+          if os.environ.get("EG_ENRICH_MODE") == "lite" and os.path.exists(lp):
+              mine = json.load(open(lp, encoding="utf-8")).get("entries", {})
+              path = "books/%s/meta/lexicon.json" % num
+              for attempt in range(10):
+                  st, cur = call("GET", api + "/contents/" + path + "?ref=" + br)
+                  entries = {}
+                  if st == 200 and cur.get("sha"):
+                      req = urllib.request.Request(api + "/contents/" + path + "?ref=" + br,
+                                                   headers={**hdr, "Accept": "application/vnd.github.raw"})
+                      with urllib.request.urlopen(req, timeout=60) as r:
+                          entries = json.loads(r.read() or b"{}").get("entries", {})
+                  added = [k for k in mine if k not in entries]
+                  if not added and st == 200:
+                      print("słownik: brak nowych glos"); break
+                  for k in added:
+                      entries[k] = mine[k]
+                  data = json.dumps({"version": 1, "entries": dict(sorted(entries.items()))}, ensure_ascii=False, indent=0).encode()
+                  body = {"message": "książka %s, rozdział %s: słownik glos (+%d)" % (num, ch, len(added)),
+                          "content": base64.b64encode(data).decode(), "branch": br}
+                  if st == 200 and cur.get("sha"):
+                      body["sha"] = cur["sha"]
+                  st, res = call("PUT", api + "/contents/" + path, body)
+                  if st in (200, 201):
+                      print("zapisano", path, "+%d" % len(added), "razem", len(entries)); break
+                  print("ponawiam słownik", st, str(res)[:200]); time.sleep(2 + attempt * 3)
+              else:
+                  print("::warning::Nie udało się zapisać słownika glos na gałęzi %s" % br)
           PY
 
       - name: Podsumowanie (czas, tokeny, koszt)
@@ -343,7 +403,7 @@ jobs:
               print("Błąd:", r["error"]); raise SystemExit
           print("- zdania:", r["counts"]["sentences"], "| rozdziały:", r["chapters_requested"][:1], "...", r["chapters_requested"][-1:])
           print("- czas całkowity:", r["timing"]["wall_total_s"], "s; etapy:", r["timing"]["totals_s"])
-          print("- model:", r["model"], "| prompt:", r["prompt_version"])
+          print("- model:", r["model"], "| prompt:", r["prompt_version"], "| tryb:", r.get("enrich_mode", "full"), "| słownik:", r.get("lexicon"))
           print("- LLM:", {k: r["llm"][k] for k in ("mode", "requests", "input_tokens", "output_tokens", "estimated_cost", "cost_note")})
           print("- walidacja schematem:", r["schema_validation"]["status"])
           PY

@@ -17,9 +17,15 @@ from .config import LLMConfig
 from .labels import LEMMA_POS
 from .cache import ResponseCache
 from .llm import LLMClient, LLMRequest, LLMResponse, StopWithPartial, parse_json_text
-from .prompts import SYSTEM_GAMES, SYSTEM_SENTENCES
+from .lexicon import Lexicon, lex_key
+from .prompts import PROMPT_VERSION_LITE, SYSTEM_GAMES, SYSTEM_LEXICON, SYSTEM_SENTENCES, SYSTEM_SENTENCES_LITE
 from .validators import REGISTRY, ValidationContext
 from .validators import apply as apply_validator
+
+try:  # prawdziwy moduł wyrównania (gałąź feat/align, W6a); do czasu scalenia — atrapa o tej samej sygnaturze
+    from .align import align_ctx
+except ImportError:  # pragma: no cover - zależy od stanu gałęzi
+    from ._align_stub import align_ctx
 
 CONTENT_UPOS = set(LEMMA_POS)
 
@@ -240,6 +246,9 @@ def _apply_sentence(s: ASentence, e: dict, state: BookState) -> None:
     s.pl = e["pl"].strip()
     for w in e.get("words", []):
         t = s.tokens[int(w["i"])]
+        if w.get("ctx") is None:  # tryb lite: align nie wskazał słów w `pl` — samo `gl`, `ctx` zostaje puste (bez zgadywania)
+            t.gl = (w.get("gl") or "").strip()
+            continue
         raw = w["ctx"].strip()
         ctx = clean_ctx(raw)
         if ctx != raw and raw:
@@ -317,10 +326,66 @@ def _names(chunk: list[ASentence]) -> list[str]:
     return sorted(out)
 
 
-def _sentence_request(cid: str, chunk: list[ASentence], max_tokens: int, before: list[str] | None = None) -> LLMRequest:
+def _sentence_payload_lite(s: ASentence) -> dict:
+    d = {"id": s.sentence_id, "text": s.text.replace("_", ""), "tokens": [[i, _plain(t.t)] for i, t in enumerate(s.tokens)]}
+    pairs = [[t.prt["a"], t.prt["b"], t.prt["key"]] for i, t in enumerate(s.tokens) if t.prt and t.prt["a"] == i]
+    if pairs:
+        d["pairs"] = pairs
+    return d
+
+
+def _sentence_request(cid: str, chunk: list[ASentence], max_tokens: int, before: list[str] | None = None,
+                      lite: bool = False) -> LLMRequest:
+    if lite:
+        payload = {"task": "sentences_lite", "context_before": list(before or []), "names": _names(chunk),
+                   "sentences": [_sentence_payload_lite(s) for s in chunk]}
+        return LLMRequest(cid, SYSTEM_SENTENCES_LITE, json.dumps(payload, ensure_ascii=False, separators=(",", ":")), max_tokens,
+                          "enrich_sentences")
     payload = {"task": "sentences", "context_before": list(before or []), "names": _names(chunk),
                "sentences": [_sentence_payload(s) for s in chunk]}
     return LLMRequest(cid, SYSTEM_SENTENCES, json.dumps(payload, ensure_ascii=False), max_tokens, "enrich_sentences")
+
+
+def _parse_sentences_lite(chunk: list[ASentence]):
+    """Parser odpowiedzi lite: {"s": [{"id", "pl", "pairs": [[a, b, gl]], "phrases": [[a, b, label, gl, ctx]]}]} ->
+    ten sam znormalizowany kształt co w trybie full (bez `words`: gl/ctx słów dokłada `apply_sentence_results_lite`)."""
+    by_id = {s.sentence_id: s for s in chunk}
+
+    def parse(rq: LLMRequest, data: dict) -> dict:
+        items = data.get("s", data.get("sentences"))
+        if not isinstance(items, list):
+            raise ValueError("brak listy \"s\"")
+        got = {}
+        for e in items:
+            sid = e["id"]
+            if sid not in by_id:
+                raise ValueError(f"nieznane id {sid}")
+            pl = e["pl"]
+            if not isinstance(pl, str) or not pl.strip():
+                raise ValueError(f"puste tłumaczenie {sid}")
+            n = len(by_id[sid].tokens)
+            pairs = []
+            for p in e.get("pairs", []) or []:
+                if isinstance(p, dict):
+                    p = [p.get("a"), p.get("b"), p.get("gl")]
+                if isinstance(p, list) and len(p) >= 3 and isinstance(p[2], str):
+                    pairs.append({"a": int(p[0]), "b": int(p[1]), "gl": p[2]})
+            phrases = []
+            for p in e.get("phrases", []) or []:
+                if isinstance(p, dict):
+                    p = [p.get("a"), p.get("b"), p.get("label"), p.get("gl"), p.get("ctx", p.get("gl"))]
+                if not (isinstance(p, list) and len(p) >= 4):
+                    continue  # zła fraza: pomijamy (jak w trybie full)
+                a, b = int(p[0]), int(p[1])
+                if 0 <= a <= b < n:
+                    phrases.append({"a": a, "b": b, "label": str(p[2]), "gl": str(p[3]), "ctx": str(p[4] if len(p) > 4 else p[3])})
+            got[sid] = {"id": sid, "pl": pl, "words": [], "pairs": pairs, "phrases": phrases}
+        missing = set(by_id) - set(got)
+        if missing:
+            raise ValueError(f"brak zdań w odpowiedzi: {sorted(missing)[:3]}")
+        return got
+
+    return parse
 
 
 def _before_map(sents: list[ASentence]) -> dict[str, list[str]]:
@@ -339,8 +404,9 @@ def build_sentence_requests(sents: list[ASentence], chapter: int, cfg: LLMConfig
     requests, parsers = [], {}
     for ci, chunk in enumerate(chunks):
         cid = f"s-c{chapter:02d}-{ci:04d}"
-        requests.append(_sentence_request(cid, chunk, cfg.max_tokens, bmap[chunk[0].sentence_id]))
-        parsers[cid] = _parse_sentences(chunk)
+        lite = cfg.enrich_mode == "lite"
+        requests.append(_sentence_request(cid, chunk, cfg.max_tokens, bmap[chunk[0].sentence_id], lite))
+        parsers[cid] = _parse_sentences_lite(chunk) if lite else _parse_sentences(chunk)
         if chunks_out is not None:
             chunks_out[cid] = chunk
     return requests, parsers
@@ -351,6 +417,7 @@ def make_splitter(chunks: dict, cfg: LLMConfig, befores: dict | None = None):
     pojedyncze zdanie albo żądanie gier -> raz to samo żądanie z dwa razy większym `max_tokens`; dalej -> None (błąd).
     Nowe identyfikatory dopisują przyrostek (-a/-b/-x2), więc zostają w alfabecie custom_id Batch API."""
     cap = 2 * cfg.max_tokens
+    lite = cfg.enrich_mode == "lite"
 
     def split(rq: LLMRequest):
         chunk = chunks.get(rq.custom_id)
@@ -361,7 +428,8 @@ def make_splitter(chunks: dict, cfg: LLMConfig, befores: dict | None = None):
                 cid = f"{rq.custom_id}-{suffix}"
                 chunks[cid] = part
                 before = (befores or {}).get(part[0].sentence_id)
-                out.append((_sentence_request(cid, part, rq.max_tokens, before), _parse_sentences(part)))
+                out.append((_sentence_request(cid, part, rq.max_tokens, before, lite),
+                            _parse_sentences_lite(part) if lite else _parse_sentences(part)))
             return out
         if rq.max_tokens < cap:
             cid = f"{rq.custom_id}-x2"
@@ -388,6 +456,104 @@ def enrich_sentences(sents: list[ASentence], chapter: int, llm: LLMClient, cfg: 
     results = run_json(llm, requests, lambda rq, data: parsers[rq.custom_id](rq, data), cache=cache,
                        split=make_splitter(chunks, cfg, befores))
     apply_sentence_results(sents, requests, results, state)
+
+
+# --- tryb lite: słownik glos (etap „lexicon”) i scalenie wyników ------------------------------------------------------
+LEXICON_MIN_COVERAGE = 0.9  # odpowiedź z mniejszym odsetkiem glos jest ponawiana (pojedyncze braki -> ostrzeżenie)
+
+
+def _lexicon_request(cid: str, items: list[tuple[str, str, str]], max_tokens: int) -> LLMRequest:
+    payload = {"task": "lexicon", "entries": [[n, lem, upos, ex] for n, (lem, upos, ex) in enumerate(items)]}
+    return LLMRequest(cid, SYSTEM_LEXICON, json.dumps(payload, ensure_ascii=False, separators=(",", ":")), max_tokens, "enrich_lexicon")
+
+
+def _parse_lexicon(items: list[tuple[str, str, str]]):
+    def parse(rq: LLMRequest, data: dict) -> dict:
+        if not isinstance(data, dict):
+            raise ValueError("oczekiwano obiektu {n: glosa}")
+        out = {}
+        for n, (lem, upos, _ex) in enumerate(items):
+            g = data.get(str(n))
+            if isinstance(g, str) and g.strip():
+                out[lex_key(lem, upos)] = g.strip()
+        if len(out) < LEXICON_MIN_COVERAGE * len(items):
+            raise ValueError(f"za mało glos: {len(out)}/{len(items)}")
+        return out
+
+    return parse
+
+
+def lexicon_items(sents: list[ASentence], lexicon: Lexicon) -> list[tuple[str, str, str]]:
+    """Nieznane jeszcze (lemat, UPOS) słów treściowych z przykładową (najczęstszą) formą, posortowane — deterministycznie,
+    więc te same rozdziały dają te same porcje (i trafienia w cache odpowiedzi)."""
+    forms: dict[tuple[str, str], dict[str, int]] = {}
+    for s in sents:
+        for t in s.tokens:
+            if is_content(t) and lex_key(t.lem, t.upos) not in lexicon:
+                f = forms.setdefault((t.lem, t.upos), {})
+                c = _core(t.t).lower() or t.lem
+                f[c] = f.get(c, 0) + 1
+    return [(lem, upos, sorted(fs.items(), key=lambda kv: (-kv[1], kv[0]))[0][0]) for (lem, upos), fs in sorted(forms.items())]
+
+
+def build_lexicon_requests(items: list[tuple[str, str, str]], tag: str, cfg: LLMConfig, lex_chunks: dict | None = None):
+    n = max(1, cfg.lexicon_per_request)
+    requests, parsers = [], {}
+    for ci in range(0, len(items), n):
+        part = items[ci : ci + n]
+        cid = f"x-{tag}-{ci // n:04d}"
+        requests.append(_lexicon_request(cid, part, cfg.max_tokens))
+        parsers[cid] = _parse_lexicon(part)
+        if lex_chunks is not None:
+            lex_chunks[cid] = part
+    return requests, parsers
+
+
+def make_lexicon_splitter(lex_chunks: dict, base_split):
+    """Ucięta odpowiedź słownika -> dwie połówki porcji lematów; inne żądania -> zwykły podział (`make_splitter`)."""
+
+    def split(rq: LLMRequest):
+        part = lex_chunks.get(rq.custom_id)
+        if part is None:
+            return base_split(rq)
+        if len(part) < 2:
+            return None
+        mid = len(part) // 2
+        out = []
+        for suffix, half in (("a", part[:mid]), ("b", part[mid:])):
+            cid = f"{rq.custom_id}-{suffix}"
+            lex_chunks[cid] = half
+            out.append((_lexicon_request(cid, half, rq.max_tokens), _parse_lexicon(half)))
+        return out
+
+    return split
+
+
+def apply_sentence_results_lite(sents: list[ASentence], requests: list[LLMRequest], results: dict, state: BookState,
+                                lexicon: Lexicon) -> None:
+    """Lite: `pl`/pary/frazy z modelu, `ctx` słów z `align_ctx` (darmowo), `gl` ze słownika (lemat|UPOS); dalej ten sam kod
+    co w trybie full (`_apply_sentence`: czyszczenie ctx, ostrzeżenia, rozłączne frazy)."""
+    by_id = {s.sentence_id: s for s in sents}
+    for rq in requests:
+        for sid, e in sorted(results[rq.custom_id].items()):
+            s = by_id[sid]
+            mask = [is_content(t) for t in s.tokens]
+            try:
+                ctxs = align_ctx([_core(t.t) for t in s.tokens], e["pl"], mask)
+            except Exception as ex:  # noqa: BLE001 - błąd wyrównania nie wywraca rozdziału: ctx puste + ostrzeżenie
+                state.warnings.append(f"{sid}: align_ctx: {type(ex).__name__}: {ex}"[:200])
+                ctxs = [None] * len(s.tokens)
+            if len(ctxs) != len(s.tokens):
+                state.warnings.append(f"{sid}: align_ctx zwrócił {len(ctxs)} pozycji zamiast {len(s.tokens)}")
+                ctxs = [None] * len(s.tokens)
+            words = []
+            for i, t in enumerate(s.tokens):
+                if not mask[i]:
+                    continue
+                c = ctxs[i]
+                c = c.strip() if isinstance(c, str) and c.strip() else None
+                words.append({"i": i, "gl": lexicon.gl(lex_key(t.lem, t.upos)), "ctx": c})
+            _apply_sentence(s, {**e, "words": words}, state)
 
 
 # --- gry -----------------------------------------------------------------------------------------
@@ -555,7 +721,10 @@ def apply_games(data: dict, cands: list[ASentence], chapter: int, state: BookSta
 
 
 def enrich_chapter(sents: list[ASentence], chapter: int, llm: LLMClient, cfg: LLMConfig, state: BookState, all_sentences: dict,
-                   cache: ResponseCache | None = None, nlp=None) -> None:
+                   cache: ResponseCache | None = None, nlp=None, lexicon: Lexicon | None = None) -> None:
+    if cfg.enrich_mode == "lite":
+        enrich_wave([ChapterJob(chapter, sents, state, all_sentences)], llm, cfg, cache, nlp, lexicon)
+        return
     enrich_sentences(sents, chapter, llm, cfg, state, cache)
     enrich_games(sents, chapter, llm, cfg, state, all_sentences, cache, nlp)
 
@@ -568,15 +737,27 @@ class ChapterJob:
     by_id: dict
 
 
-def enrich_wave(jobs: list[ChapterJob], llm: LLMClient, cfg: LLMConfig, cache: ResponseCache | None = None, nlp=None) -> None:
+def enrich_wave(jobs: list[ChapterJob], llm: LLMClient, cfg: LLMConfig, cache: ResponseCache | None = None, nlp=None,
+                lexicon: Lexicon | None = None) -> None:
     """Fala = kilka rozdziałów naraz: żądania zdań I gier wszystkich rozdziałów idą w JEDNYM wywołaniu (w trybie batch: jedna
     partia zamiast ≥2 kolejnych na rozdział). Żądanie gier nie zależy od odpowiedzi zdań, więc można je wysłać razem.
-    Wyniki są stosowane per rozdział: najpierw zdania (gl/ctx), potem gry — jak w `enrich_chapter`."""
+    Wyniki są stosowane per rozdział: najpierw zdania (gl/ctx), potem gry — jak w `enrich_chapter`.
+    Tryb lite: w tym samym wywołaniu idą też żądania słownika (glosy lematów nieznanych jeszcze w `lexicon` — z całej fali,
+    każdy lemat raz); po odpowiedzi słownik jest uzupełniany, a dopiero potem stosowane są zdania (gl ze słownika)."""
+    lite = cfg.enrich_mode == "lite"
+    if lite and lexicon is None:
+        lexicon = Lexicon()
     requests: list[LLMRequest] = []
     parsers: dict = {}
     chunks: dict = {}
     befores: dict = {}
+    lex_chunks: dict = {}
     plans = []
+    if lite:
+        items = lexicon_items([s for job in jobs for s in job.sents], lexicon)
+        lreqs, lparsers = build_lexicon_requests(items, f"c{jobs[0].chapter:02d}" if jobs else "c00", cfg, lex_chunks)
+        requests += lreqs
+        parsers.update(lparsers)
     for job in jobs:
         sreqs, sparsers = build_sentence_requests(job.sents, job.chapter, cfg, chunks, befores)
         built = build_games_request(job.sents, job.chapter, cfg)
@@ -587,10 +768,20 @@ def enrich_wave(jobs: list[ChapterJob], llm: LLMClient, cfg: LLMConfig, cache: R
             requests.append(grq)
             parsers[grq.custom_id] = gparse
         plans.append((job, sreqs, built))
-    results = run_json(llm, requests, lambda rq, data: parsers[rq.custom_id](rq, data), cache=cache,
-                       split=make_splitter(chunks, cfg, befores))
+    split = make_splitter(chunks, cfg, befores)
+    if lite:
+        split = make_lexicon_splitter(lex_chunks, split)
+    results = run_json(llm, requests, lambda rq, data: parsers[rq.custom_id](rq, data), cache=cache, split=split)
+    if lite:
+        model = getattr(llm, "model_version", "") or getattr(llm, "model_name", "")
+        for cid in lreqs:
+            for key, g in results[cid.custom_id].items():
+                lexicon.add(key, g, model, PROMPT_VERSION_LITE)
     for job, sreqs, built in plans:
-        apply_sentence_results(job.sents, sreqs, results, job.state)
+        if lite:
+            apply_sentence_results_lite(job.sents, sreqs, results, job.state, lexicon)
+        else:
+            apply_sentence_results(job.sents, sreqs, results, job.state)
         if built:
             grq, _p, cands = built
             apply_games(results[grq.custom_id], cands, job.chapter, job.state, job.by_id, nlp)

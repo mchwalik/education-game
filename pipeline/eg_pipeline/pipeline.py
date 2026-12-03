@@ -20,7 +20,8 @@ from .enrich import BookState, ChapterJob, enrich_wave
 from .fetch import Fetched, fetch_book
 from .llm import BudgetExceeded, LLMClient, ResumableStop, make_client
 from .package import build_chapter_package, build_manifest, chapter_filename, dumps, sha256_hex
-from .prompts import PROMPT_VERSION
+from .lexicon import Lexicon
+from .prompts import prompt_version
 from .segment import StanzaSegmenter, segment_chapter
 from .timing import StageTimer
 from .upload import ApiClient, uuid7
@@ -147,16 +148,27 @@ def run(
     error_event_id = uuid7()
     job_id = job_id_from_env()
     cache_path = Path(cache_dir) if cache_dir else out_dir / "llm-cache"
+    PROMPT_VERSION = prompt_version(cfg.enrich_mode)  # full: enrich-v2 (bez zmian), lite: enrich-lite-v1
+    lexicon: Lexicon | None = None
+    lexicon_path = Path(cfg.lexicon_path) if cfg.lexicon_path else out_dir / "lexicon.json"
+    if cfg.enrich_mode == "lite":
+        lexicon = Lexicon.load(lexicon_path)
+        log(f"[lexicon] {lexicon_path}: {len(lexicon)} znanych glos (lemat|UPOS)")
 
     def partial_report(extra: dict) -> dict:
         rep = {"book_id": book_id, "job_id": job_id, "mock": mock, "chapters_ready": sorted(ready), "chapters_processed": processed,
-               "chapters_skipped_ready": skipped_ready, "warnings": warnings, **extra}
+               "chapters_skipped_ready": skipped_ready, "enrich_mode": cfg.enrich_mode, "warnings": warnings, **extra}
+        if lexicon is not None:
+            rep["lexicon"] = lexicon_report()
         if client is not None and getattr(client, "usage", None) is not None:
             rep["llm"] = client.usage.report(cfg, client.mode, mock)
             rep["budget"] = {"limit_tokens": cfg.token_budget, "used_tokens": client.usage.total}
         if cache is not None:
             rep["cache"] = {"hits": cache.hits, "writes": cache.writes, "truncated_hits": cache.truncated_hits, "dir": str(cache.dir)}
         return rep
+
+    def lexicon_report() -> dict:
+        return {"path": str(lexicon_path), "known_before": lexicon.loaded, "added": lexicon.added, "total": len(lexicon)}
 
     try:
         client = llm or make_client(cfg, mock, state_dir=cache_path / "batches")
@@ -281,7 +293,9 @@ def run(
                     sents = annotate_sentences(recs, book_num, nlp)
                 jobs.append(ChapterJob(ch_no, sents, BookState(), {s.sentence_id: s for s in sents}))
             with timer.stage("enrich"):
-                enrich_wave(jobs, client, cfg, cache, nlp)
+                enrich_wave(jobs, client, cfg, cache, nlp, lexicon)
+            if lexicon is not None:
+                lexicon.save(lexicon_path)  # po każdej fali: kolejne rozdziały (i przebiegi) nie płacą drugi raz za te same glosy
             for job in jobs:
                 ch_no, sents, state = job.chapter, job.sents, job.state
                 chapter = clean.chapters[ch_no - 1]
@@ -331,8 +345,11 @@ def run(
             "budget": {"limit_tokens": cfg.token_budget, "used_tokens": client.usage.total},
             "model": {"name": client.model_name, "version": client.model_version},
             "prompt_version": PROMPT_VERSION,
+            "enrich_mode": cfg.enrich_mode,
             "warnings": warnings,
         }
+        if lexicon is not None:
+            report["lexicon"] = lexicon_report()
         if cache is not None:
             report["cache"] = {"hits": cache.hits, "writes": cache.writes, "truncated_hits": cache.truncated_hits, "dir": str(cache.dir)}
         (out_dir / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
