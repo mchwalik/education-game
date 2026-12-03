@@ -5,7 +5,9 @@ import {
   lookupRepo,
   MAP_URL,
   parseMetadata,
+  parseRdf,
   parseRepoList,
+  RDF_URLS,
   searchBooks,
 } from '../src/books';
 import { clearCache } from '../src/github';
@@ -237,5 +239,100 @@ describe('reguła wyprzedzenia LOOKAHEAD=1 (produkcja od 03.12.2026)', () => {
     t.gh.setManifest(t.book, ['ready', 'ready', 'ready', 'pending', 'pending']);
     const c = await t.call(progress(t.book, `g${t.book}:c03:s0001`));
     expect(await c.json()).toMatchObject({ k: 3, requested: [4] });
+  });
+});
+
+describe('bezpiecznik J8: k przycięte do frontu gotowych batchy', () => {
+  it('zdanie z niegotowego batcha 8 przy gotowych 1-2 -> tylko batch 3 (k=2, k_reported=8)', async () => {
+    const t = setup({ LOOKAHEAD: '1' });
+    t.gh.setManifest(t.book, ['ready', 'ready', ...Array<'pending'>(7).fill('pending')]);
+    const r = await t.call(progress(t.book, `g${t.book}:c08:s0001`));
+    expect(await r.json()).toMatchObject({
+      k: 2,
+      k_reported: 8,
+      window: [1, 2, 3],
+      requested: [3],
+      deferred: [],
+    });
+    expect(t.gh.dispatches()).toHaveLength(1);
+  });
+
+  it('dziura w gotowych (1 ready, 2 pending, 3 ready) -> front=1, zleca tylko 2', async () => {
+    const t = setup({ LOOKAHEAD: '1' });
+    t.gh.setManifest(t.book, ['ready', 'pending', 'ready', 'pending', 'pending']);
+    const r = await t.call(progress(t.book, `g${t.book}:c03:s0001`));
+    expect(await r.json()).toMatchObject({ k: 1, k_reported: 3, requested: [2] });
+  });
+});
+
+describe('book_manifest: progress_pct = gotowe batche / wszystkie', () => {
+  it('2 z 7 gotowych -> 28.6 (nadpisuje wartość z pipeline’u)', async () => {
+    const t = setup();
+    t.gh.setManifest(t.book, [
+      'ready',
+      'ready',
+      'pending',
+      'pending',
+      'processing',
+      'pending',
+      'pending',
+    ]);
+    const m = JSON.parse(t.gh.files.get(`books/${t.book}/manifest.json`)!);
+    m.progress_pct = 4.6;
+    t.gh.files.set(`books/${t.book}/manifest.json`, JSON.stringify(m));
+    const r = await tool(t, 'book_manifest', { book: t.book });
+    expect(r.structuredContent).toMatchObject({
+      manifest: { batches_total: 7, batches_ready: 2, progress_pct: 28.6 },
+    });
+  });
+});
+
+describe('walidacja z katalogu RDF (PGLAF)', () => {
+  const rdf = (lang: string, bytes: number, type = 'Text') =>
+    `<rdf:RDF><pgterms:ebook><dcterms:title>Pride and\n Prejudice</dcterms:title>` +
+    `<dcterms:creator><pgterms:agent><pgterms:name>Austen, Jane</pgterms:name></pgterms:agent></dcterms:creator>` +
+    `<dcterms:type><rdf:Description><rdf:value>${type}</rdf:value></rdf:Description></dcterms:type>` +
+    `<dcterms:language><rdf:Description><rdf:value rdf:datatype="x">${lang}</rdf:value></rdf:Description></dcterms:language>` +
+    `<dcterms:hasFormat><pgterms:file rdf:about="https://www.gutenberg.org/ebooks/1342.epub.images"><dcterms:extent rdf:datatype="i">24864507</dcterms:extent></pgterms:file></dcterms:hasFormat>` +
+    `<dcterms:hasFormat><pgterms:file rdf:about="https://www.gutenberg.org/ebooks/1342.txt.utf-8"><dcterms:extent rdf:datatype="i">${bytes}</dcterms:extent></pgterms:file></dcterms:hasFormat>` +
+    `</pgterms:ebook></rdf:RDF>`;
+  const url = (n: string) => RDF_URLS[0]!.replace(/\{id\}/g, n);
+
+  it('parseRdf: tytuł, autor, język, rozmiar .txt.utf-8', () => {
+    expect(parseRdf(rdf('en', 772386))).toEqual({
+      type: 'Text',
+      languages: ['en'],
+      title: 'Pride and Prejudice',
+      author: 'Austen, Jane',
+      bytes: 772386,
+    });
+  });
+
+  it('book_add: książka spoza GITenberg przechodzi z RDF; nieangielska / za duża / nie istnieje odrzucone', async () => {
+    const t = setup({ OPEN_BOOKS: 'true', ALLOWED_BOOKS: '45' });
+    t.gh.ext.set(url(t.book), [200, rdf('en', 772386)]);
+    const ok = await tool(t, 'book_add', { book: t.book });
+    expect(ok.structuredContent).toMatchObject({
+      bootstrap: true,
+      requested: [1, 2],
+      info: { title: 'Pride and Prejudice', author: 'Austen, Jane', language: 'en', bytes: 772386 },
+    });
+    t.gh.ext.set(url('2000'), [200, rdf('es', 2_000_000)]);
+    expect((await tool(t, 'book_add', { book: '2000' })).structuredContent).toMatchObject({
+      error: 'book_not_english',
+    });
+    t.gh.ext.set(url('2001'), [200, rdf('en', 9_000_000)]);
+    expect((await tool(t, 'book_add', { book: '2001' })).structuredContent).toMatchObject({
+      error: 'book_too_large',
+    });
+    t.gh.ext.set(url('2002'), [404, 'nope']);
+    expect((await tool(t, 'book_add', { book: '2002' })).structuredContent).toMatchObject({
+      error: 'book_not_found',
+    });
+    t.gh.ext.set(url('2003'), [200, rdf('en', 50_000, 'Sound')]);
+    expect((await tool(t, 'book_add', { book: '2003' })).structuredContent).toMatchObject({
+      error: 'book_no_text',
+    });
+    expect(t.gh.dispatches()).toHaveLength(1);
   });
 });

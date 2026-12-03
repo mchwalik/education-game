@@ -1,4 +1,5 @@
 import { Service, ServiceError } from './service';
+import { progressPct, readBatches } from './plan';
 
 /**
  * Minimalny serwer MCP (Model Context Protocol) w transporcie „Streamable HTTP”, bez sesji:
@@ -102,7 +103,7 @@ export const TOOLS = [
     name: 'book_add',
     title: 'Dodaj książkę',
     description:
-      'Dodaje książkę do przygotowania: sprawdza ją (lustro GITenberg, angielski, rozmiar) i zleca batche startowe 1–2 ' +
+      'Dodaje książkę do przygotowania: sprawdza ją (katalog Project Gutenberg, angielski tekst, rozmiar) i zleca batche startowe 1–2 ' +
       '(płatne przetwarzanie, w ramach dziennych limitów). Powtórzenie niczego nie uruchamia drugi raz.',
     inputSchema: {
       type: 'object',
@@ -227,6 +228,14 @@ async function callTool(name: string, args: Record<string, unknown>, svc: Servic
         manifest = JSON.parse(m.body);
       } catch {
         throw new ServiceError('manifest_invalid', 502, 'Manifest nie jest poprawnym JSON-em.');
+      }
+      // progress_pct = gotowe batche / wszystkie × 100 (decyzja Marcina 03.12.2026; pipeline liczy wagą zdań)
+      const bs = readBatches(manifest);
+      if (bs && manifest && typeof manifest === 'object') {
+        const mm = manifest as Record<string, unknown>;
+        mm.batches_total = bs.length;
+        mm.batches_ready = bs.filter((b) => b.status === 'ready').length;
+        mm.progress_pct = progressPct(bs);
       }
       return toolOk({ book_id: `gutenberg:${num}`, etag: m.etag, manifest });
     }

@@ -1,7 +1,7 @@
 import { config, type AppEnv, type Config } from './env';
 import type { Coordinator, DailyUsage } from './coordinator';
 import { dispatchBatches, getFile, GitHubError, invalidate, type Fetcher } from './github';
-import { batchOf, expandRange, parseSid, plan, readBatches } from './plan';
+import { batchOf, expandRange, parseSid, plan, readBatches, readyFront } from './plan';
 import { checkBook, searchBooks, type BookCheck } from './books';
 
 /** Logika wspólna dla trasy REST (/v1/...) i narzędzi MCP. */
@@ -72,10 +72,11 @@ export class Service {
       throw new ServiceError(
         'source_unavailable',
         502,
-        'Katalog książek (GITenberg) nie odpowiada — spróbuj za chwilę.',
+        'Katalog książek (Project Gutenberg / GITenberg) nie odpowiada — spróbuj za chwilę.',
       );
     const msg: Record<string, string> = {
       not_in_gitenberg: 'Tej książki nie ma w lustrze GITenberg (pipeline nie pobierze tekstu).',
+      not_found: 'Nie ma książki o tym numerze w Project Gutenberg.',
       not_english: 'To nie jest książka po angielsku.',
       too_small: 'Tekst jest za krótki.',
       too_large: 'Tekst jest za długi (limit MAX_BOOK_BYTES).',
@@ -230,15 +231,21 @@ export class Service {
         409,
         'Manifest nie ma listy batches (książka sprzed podziału na batche?).',
       );
-    const k = sid ? batchOf(batches, sid) : 0;
-    if (sid && k === 0)
+    const kSid = sid ? batchOf(batches, sid) : 0;
+    if (sid && kSid === 0)
       throw new ServiceError(
         'unknown_sentence',
         400,
         'Tego zdania nie ma w żadnym batchu manifestu.',
       );
+    // Bezpiecznik kosztów (J8, 03.12.2026): k nie może wyjść poza front gotowych batchy (najwyższe m, dla którego
+    // batche 1..m są ready). Zdanie z batcha niegotowego (np. stary postęp z pełnych rozdziałów) = czytelnik na
+    // froncie -> najwyżej batche front+1…front+1+LOOKAHEAD, nigdy kaskada w głąb książki.
+    const front = readyFront(batches);
+    const k = Math.min(kSid, front);
     const p = plan(batches, k, this.cfg.lookahead);
-    return this.dispatchPending(num, k, p, token, false);
+    const r = await this.dispatchPending(num, k, p, token, false);
+    return k < kSid ? { ...r, k_reported: kSid } : r;
   }
 
   /** Rezerwuje w Durable Object (blokada + limity) batche `p.pending` i uruchamia dla nich workflow. */
@@ -315,4 +322,6 @@ export interface ProgressResult {
   usage: DailyUsage;
   /** true = manifestu nie było; zlecono batche startowe (pipeline założy manifest) */
   bootstrap?: boolean;
+  /** batch zgłoszonego zdania, gdy k przycięto do frontu gotowych batchy (J8) */
+  k_reported?: number;
 }

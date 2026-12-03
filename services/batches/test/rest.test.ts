@@ -51,23 +51,22 @@ describe('POST /v1/books/<num>/progress', () => {
 
   it('postęp do batcha 2 -> uruchamia 3-4 jednym przebiegiem', async () => {
     const t = setup();
-    t.gh.setManifest(t.book, ['ready', 'pending', 'pending', 'pending', 'pending']);
+    t.gh.setManifest(t.book, ['ready', 'ready', 'pending', 'pending', 'pending']);
     await t.call(progress(t.book, null));
     const res = await t.call(progress(t.book, `g${t.book}:c02:s0100`));
     expect(await res.json()).toMatchObject({
       k: 2,
       window: [1, 2, 3, 4],
       requested: [3, 4],
-      in_progress: [2],
     });
     expect(
       t.gh.dispatches().map((c) => (c.body as { inputs: { batches: string } }).inputs.batches),
-    ).toEqual(['2', '3-4']);
+    ).toEqual(['3-4']);
   });
 
   it('równoległe zgłoszenia: każdy batch uruchomiony dokładnie raz', async () => {
     const t = setup();
-    t.gh.setManifest(t.book, ['ready', 'pending', 'pending', 'pending']);
+    t.gh.setManifest(t.book, ['ready', 'ready', 'pending', 'pending']);
     const rs = await Promise.all(
       Array.from({ length: 8 }, () => t.call(progress(t.book, `g${t.book}:c02:s0005`))),
     );
@@ -75,14 +74,14 @@ describe('POST /v1/books/<num>/progress', () => {
     const all = t.gh
       .dispatches()
       .flatMap((c) => (c.body as { inputs: { batches: string } }).inputs.batches);
-    expect(all).toEqual(['2-4']);
+    expect(all).toEqual(['3-4']);
   });
 
   it('nie uruchamia batchy ready ani processing (status z manifestu)', async () => {
     const t = setup();
-    t.gh.setManifest(t.book, ['ready', 'processing', 'ready', 'pending']);
+    t.gh.setManifest(t.book, ['ready', 'ready', 'processing', 'pending', 'ready']);
     const res = await t.call(progress(t.book, `g${t.book}:c02:s0001`));
-    expect(await res.json()).toMatchObject({ requested: [4], in_progress: [2] });
+    expect(await res.json()).toMatchObject({ requested: [4], in_progress: [3] });
   });
 
   it('błąd GitHuba -> 502 i zwolnienie blokady; ponowienie działa', async () => {
@@ -118,9 +117,9 @@ describe('POST /v1/books/<num>/progress', () => {
   });
 
   it('limit na wywołanie: najwyżej 3 batche, najwcześniejsze najpierw', async () => {
-    const t = setup();
+    const t = setup({ LOOKAHEAD: '6' });
     t.gh.setManifest(t.book, ['pending', 'pending', 'pending', 'pending', 'pending', 'pending']);
-    const res = await t.call(progress(t.book, `g${t.book}:c04:s0001`));
+    const res = await t.call(progress(t.book, null));
     expect(await res.json()).toMatchObject({
       requested: [1, 2, 3],
       deferred: [4, 5, 6],
@@ -129,9 +128,9 @@ describe('POST /v1/books/<num>/progress', () => {
   });
 
   it('dzienny limit batchy (6) i kosztu', async () => {
-    const t = setup({ MAX_BATCHES_PER_CALL: '10' });
+    const t = setup({ MAX_BATCHES_PER_CALL: '10', LOOKAHEAD: '9' });
     t.gh.setManifest(t.book, Array(9).fill('pending'));
-    const res = await t.call(progress(t.book, `g${t.book}:c07:s0001`));
+    const res = await t.call(progress(t.book, null));
     expect(await res.json()).toMatchObject({
       requested: [1, 2, 3, 4, 5, 6],
       deferred: [7, 8, 9],
@@ -142,9 +141,10 @@ describe('POST /v1/books/<num>/progress', () => {
       MAX_BATCHES_PER_DAY: '100',
       MAX_USD_PER_DAY: '1',
       EST_USD_PER_BATCH: '0.41',
+      LOOKAHEAD: '3',
     });
     t2.gh.setManifest(t2.book, Array(5).fill('pending'));
-    const r2 = await t2.call(progress(t2.book, `g${t2.book}:c03:s0001`));
+    const r2 = await t2.call(progress(t2.book, null));
     expect(await r2.json()).toMatchObject({
       requested: [1, 2],
       limited: 'daily_usd',
@@ -165,9 +165,9 @@ describe('POST /v1/books/<num>/progress', () => {
   });
 
   it('dzienny limit uruchomień workflow (zakresy)', async () => {
-    const t = setup({ MAX_DISPATCHES_PER_DAY: '1', MAX_BATCHES_PER_CALL: '10' });
+    const t = setup({ MAX_DISPATCHES_PER_DAY: '1', MAX_BATCHES_PER_CALL: '10', LOOKAHEAD: '4' });
     t.gh.setManifest(t.book, ['pending', 'ready', 'pending', 'pending']);
-    const res = await t.call(progress(t.book, `g${t.book}:c02:s0001`));
+    const res = await t.call(progress(t.book, null));
     expect(await res.json()).toMatchObject({
       requested: [1],
       deferred: [3, 4],

@@ -32,6 +32,7 @@ export interface BookCheck {
   ok: boolean;
   reason?:
     | 'not_in_gitenberg'
+    | 'not_found'
     | 'not_english'
     | 'too_small'
     | 'too_large'
@@ -135,7 +136,12 @@ export async function checkBook(
   if (c && now - c.at < CHECK_TTL_MS) return c.res;
   let res: BookCheck;
   try {
-    res = await checkBookUncached(num, fetcher, now, limits);
+    // 1) katalog RDF Project Gutenberga z lustra PGLAF (~18 kB, <1 s) — szybko i także dla książek spoza GITenberga
+    //    (pipeline pobiera je z gutenberg.org/PGLAF/XMission, fetch.py od f4e0edf);
+    // 2) gdy lustra RDF nie odpowiadają — dawna ścieżka GITenberg (mapa 4 MB + metadata.yaml + HEAD tekstu).
+    res =
+      (await checkBookRdf(num, fetcher, limits)) ??
+      (await checkBookUncached(num, fetcher, now, limits));
   } catch {
     // awaria źródła nie jest zapamiętywana (kolejna próba zapyta ponownie)
     return { ok: false, reason: 'source_unavailable' };
@@ -143,6 +149,100 @@ export async function checkBook(
   checks.set(num, { at: now, res });
   if (checks.size > 500) checks.delete(checks.keys().next().value!);
   return res;
+}
+
+export const RDF_URLS = [
+  'https://gutenberg.pglaf.org/cache/epub/{id}/pg{id}.rdf',
+  'https://aleph.pglaf.org/cache/epub/{id}/pg{id}.rdf',
+];
+
+const xmlText = (s: string) =>
+  s
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/\s+/g, ' ')
+    .trim();
+
+/** Pola z RDF katalogu Gutenberga: typ, języki, tytuł, pierwszy autor, rozmiar pliku tekstu. */
+export function parseRdf(xml: string): {
+  type: string;
+  languages: string[];
+  title: string;
+  author: string;
+  bytes: number | null;
+} {
+  const type = /<dcterms:type>[\s\S]*?<rdf:value>([^<]*)<\/rdf:value>/.exec(xml)?.[1] ?? '';
+  const languages: string[] = [];
+  for (const m of xml.matchAll(/<dcterms:language>[\s\S]*?<rdf:value[^>]*>([^<]*)<\/rdf:value>/g))
+    languages.push(m[1]!.trim().toLowerCase());
+  const title = xmlText(/<dcterms:title>([\s\S]*?)<\/dcterms:title>/.exec(xml)?.[1] ?? '');
+  const author = xmlText(/<pgterms:name>([\s\S]*?)<\/pgterms:name>/.exec(xml)?.[1] ?? '');
+  // plik tekstu: preferowany .txt.utf-8 (ten pobiera pipeline jako pg<ID>.txt), potem <ID>-0.txt / <ID>.txt
+  let bytes: number | null = null;
+  let best = 99;
+  for (const m of xml.matchAll(
+    /<pgterms:file rdf:about="([^"]+)">[\s\S]*?<dcterms:extent[^>]*>(\d+)<\/dcterms:extent>/g,
+  )) {
+    const url = m[1]!;
+    const rank = /\.txt\.utf-8$/.test(url)
+      ? 0
+      : /\/\d+-0\.txt$/.test(url)
+        ? 1
+        : /\/\d+\.txt$/.test(url)
+          ? 2
+          : 99;
+    if (rank < best) {
+      best = rank;
+      bytes = Number(m[2]);
+    }
+  }
+  return { type, languages, title, author, bytes };
+}
+
+/** Walidacja z RDF; null = lustra RDF nie odpowiadają (wtedy ścieżka GITenberg). */
+async function checkBookRdf(
+  num: string,
+  fetcher: Fetcher,
+  limits: Limits,
+): Promise<BookCheck | null> {
+  for (const tpl of RDF_URLS) {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), 4000);
+    let r: Response;
+    try {
+      r = await fetcher(tpl.replace(/\{id\}/g, num), {
+        headers: UA,
+        signal: ctl.signal,
+        ...cacheOpts(86_400),
+      });
+      if (r.status === 404) return { ok: false, reason: 'not_found' };
+      if (!r.ok) continue;
+      const x = parseRdf(await r.text());
+      if (!x.type && !x.languages.length && !x.title) continue; // strona błędu zamiast RDF
+      const info: BookInfo = {
+        num,
+        repo: '',
+        title: x.title,
+        author: x.author,
+        language: x.languages.join(','),
+        bytes: x.bytes,
+      };
+      if (x.type && x.type !== 'Text') return { ok: false, reason: 'no_text', info };
+      if (!x.languages.includes('en')) return { ok: false, reason: 'not_english', info };
+      if (x.bytes === null) return { ok: false, reason: 'no_text', info };
+      if (x.bytes < limits.minBytes) return { ok: false, reason: 'too_small', info };
+      if (x.bytes > limits.maxBytes) return { ok: false, reason: 'too_large', info };
+      return { ok: true, info };
+    } catch {
+      continue;
+    } finally {
+      clearTimeout(t);
+    }
+  }
+  return null;
 }
 
 async function checkBookUncached(
@@ -249,7 +349,6 @@ async function gutendex(q: string, fetcher: Fetcher, timeoutMs: number, max: num
  *    gutenberg.org bywał w przerwie (503), więc
  * 2) zapas: tytuły z mapy GITenberg (indexOf po surowym tekście) + metadata.yaml najlepszych trafień
  *    (autor, język; nieangielskie odrzucone). Autor jest szukany tylko w Gutendex (mapa ma same tytuły).
- * Mapa GITenberg jest pobierana równolegle — z niej pole `available` (czy pipeline pobierze tekst).
  */
 export async function searchBooks(
   query: string,
@@ -259,10 +358,7 @@ export async function searchBooks(
   max = 20,
 ): Promise<SearchResult> {
   const q = query.trim().slice(0, 120);
-  const [gx, idx] = await Promise.all([
-    gutendex(q, fetcher, timeoutMs, max),
-    repoIndex(fetcher, now).catch(() => null),
-  ]);
+  const gx = await gutendex(q, fetcher, timeoutMs, max);
   if (gx) {
     return {
       source: 'gutendex',
@@ -272,11 +368,12 @@ export async function searchBooks(
         author: (b.authors ?? []).map((a) => a.name).join('; '),
         language: 'en',
         downloads: typeof b.download_count === 'number' ? b.download_count : null,
-        // mapa niedostępna = nie wiemy; book_add i tak sprawdzi
-        available: idx ? lookupRepo(idx.text, String(b.id)) !== null : true,
+        // od f4e0edf pipeline pobiera też spoza GITenberga (gutenberg.org/PGLAF/XMission)
+        available: true,
       })),
     };
   }
+  const idx = await repoIndex(fetcher, now).catch(() => null);
   if (!idx) throw new Error('no_source');
   const ws = words(q);
   if (!ws.length) return { source: 'gitenberg', hits: [] };

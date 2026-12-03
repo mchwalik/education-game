@@ -117,3 +117,18 @@ export function expandRange(r: string): number[] {
   for (let i = a; i <= b; i++) out.push(i);
   return out;
 }
+
+/** Front gotowych batchy: najwyższe m, dla którego batche 1..m mają status ready (0 = batch 1 niegotowy). */
+export function readyFront(batches: ManifestBatch[]): number {
+  const ready = new Set(batches.filter((b) => b.status === 'ready').map((b) => b.n));
+  let m = 0;
+  while (ready.has(m + 1)) m++;
+  return m;
+}
+
+/** Postęp przetwarzania (decyzja Marcina 03.12.2026): gotowe batche / wszystkie batche × 100, 1 miejsce po przecinku. */
+export function progressPct(batches: ManifestBatch[]): number {
+  if (!batches.length) return 0;
+  const ready = batches.filter((b) => b.status === 'ready').length;
+  return Math.round((ready / batches.length) * 1000) / 10;
+}
