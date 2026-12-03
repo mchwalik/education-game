@@ -660,12 +660,15 @@ def apply_games(data: dict, cands: list[ASentence], chapter: int, state: BookSta
             return None, None
         return s, i
 
-    def dist(item, answer_lemma, n=3):
-        out = []
+    def dist(item, answer_lemma, n=3, answer_form=""):
+        # bez lematu i bez FORMY odpowiedzi, bez powtórek (wielkość liter bez znaczenia — tak liczy kontrakt `gap_options`);
+        # Haiku potrafi podać jako dystraktor samą odpowiedź (rozdz. 2, 03.12.2026: paczka odrzucona przez kontrakt)
+        out, seen = [], {answer_lemma.lower(), answer_form.lower()} - {""}
         for w in item.get("distractors", []):
             w = str(w).strip()
-            if w and w.lower() != answer_lemma and w not in out:
+            if w and w.lower() not in seen:
                 out.append(w)
+                seen.add(w.lower())
         return out[:n] if len(out) >= n else None
 
     for it in data.get("definition", []):
@@ -698,7 +701,7 @@ def apply_games(data: dict, cands: list[ASentence], chapter: int, state: BookSta
         )
     for it in data.get("gap", []):
         s, i = tok_of(it)
-        d = dist(it, s.tokens[i].lem) if s else None
+        d = dist(it, s.tokens[i].lem, answer_form=_core(s.tokens[i].t)) if s else None
         if s is None or d is None:
             state.warnings.append(f"c{chapter}: odrzucony element gap")
             continue
