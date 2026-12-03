@@ -1,4 +1,7 @@
+import { isBlockedSubjects } from './content';
 import type { Fetcher } from './github';
+
+export { BLOCKED_SUBJECT, isBlockedSubjects } from './content';
 
 /**
  * Nowe książki (od 03.12.2026, faza 2): walidacja i wyszukiwanie zamiast sztywnej listy ALLOWED_BOOKS.
@@ -10,6 +13,14 @@ import type { Fetcher } from './github';
  *  - rozmiar: nagłówek content-length pliku tekstu (drabinka <ID>.txt -> <ID>-0.txt -> <ID>-8.txt).
  * gutenberg.org nie ma CORS i bywa w przerwie technicznej (503), dlatego nie jest używany do walidacji.
  * Wyszukiwanie: Gutendex (tytuł + autor, JSON) z krótkim limitem czasu; gdy nie odpowiada — tytuły z mapy GITenberg.
+ *
+ * Filtr treści (content.ts) działa na KAŻDEJ ścieżce walidacji, fail-closed dla nowych tytułów:
+ *  - ścieżka RDF: tematy + półki + tytuł z RDF katalogu PG;
+ *  - ścieżka GITenberg (lustra RDF nie odpowiadają): tematy/półki z Gutendex /books/<id> (aktualny katalog PG) +
+ *    tematy/półki z metadata.yaml GITenberga. metadata.yaml jest z 2015 r. — w danych z 03.12.2026 nie wykrył
+ *    58 z 91 zablokowanych tytułów obecnych w GITenbergu, dlatego sam nie wystarcza: gdy Gutendex nie odpowiada,
+ *    książka jest odrzucana (source_unavailable, bez zapamiętania — kolejna próba zapyta ponownie);
+ *  - książka bez żadnych tematów i półek w katalogu = nie da się jej ocenić -> unclassified (odmowa).
  */
 
 export const MAP_URL =
@@ -38,6 +49,7 @@ export interface BookCheck {
     | 'too_large'
     | 'not_allowed'
     | 'no_text'
+    | 'unclassified'
     | 'source_unavailable';
   info?: BookInfo;
 }
@@ -110,8 +122,40 @@ export async function repoOf(num: string, fetcher: Fetcher, now: number): Promis
   return lookupRepo((await repoIndex(fetcher, now)).text, num);
 }
 
-/** Proste pola z metadata.yaml GITenberga (bez parsera YAML: title, language, pierwszy agent_name twórcy). */
-export function parseMetadata(yaml: string): { title: string; language: string; author: string } {
+/** Elementy listy YAML najwyższego poziomu `key:` ("- wartość" w kolejnych wierszach). */
+function yamlList(yaml: string, key: string): string[] {
+  const out: string[] = [];
+  const lines = yaml.split('\n');
+  let i = lines.findIndex((l) => l.startsWith(`${key}:`));
+  if (i < 0) return out;
+  for (i += 1; i < lines.length; i++) {
+    const m = /^\s*-\s+(.*)$/.exec(lines[i]!);
+    if (!m) break;
+    out.push(m[1]!);
+  }
+  return out;
+}
+
+/** Temat z metadata.yaml: "'!lcsh: Love stories'" / "!lcsh 'Sex'" -> "Love stories" / "Sex"; klasy LCC i znacznik GITenberg pomijane. */
+function yamlSubject(raw: string): string | null {
+  const unq = (x: string) =>
+    x
+      .trim()
+      .replace(/^['"]|['"]$/g, '')
+      .trim();
+  let v = unq(raw);
+  if (/^!lcc\b/i.test(v) || v === 'GITenberg') return null;
+  v = unq(v.replace(/^!lcsh:?\s*/i, ''));
+  return v || null;
+}
+
+/** Proste pola z metadata.yaml GITenberga (bez parsera YAML: title, language, pierwszy agent_name twórcy, tematy + półki). */
+export function parseMetadata(yaml: string): {
+  title: string;
+  language: string;
+  author: string;
+  subjects: string[];
+} {
   const field = (re: RegExp) => (re.exec(yaml)?.[1] ?? '').trim().replace(/^['"]|['"]$/g, '');
   let language = field(/^language:[ \t]*(\S.*)$/m);
   if (!language) {
@@ -120,7 +164,15 @@ export function parseMetadata(yaml: string): { title: string; language: string; 
     language = m ? m[1]! : '';
   }
   const author = field(/^[ \t]*agent_name:[ \t]*(\S.*)$/m);
-  return { title: field(/^title:[ \t]*(\S.*)$/m), language: language.toLowerCase(), author };
+  const subjects = [...yamlList(yaml, 'subjects'), ...yamlList(yaml, 'gutenberg_bookshelf')]
+    .map(yamlSubject)
+    .filter((x): x is string => x !== null);
+  return {
+    title: field(/^title:[ \t]*(\S.*)$/m),
+    language: language.toLowerCase(),
+    author,
+    subjects,
+  };
 }
 
 const checks = new Map<string, { at: number; res: BookCheck }>();
@@ -150,12 +202,6 @@ export async function checkBook(
   checks.set(num, { at: now, res });
   if (checks.size > 500) checks.delete(checks.keys().next().value!);
   return res;
-}
-
-/** Tematy/półki wskazujące na treści erotyczne (dopasowanie bez rozróżniania wielkości liter). */
-const BLOCKED_SUBJECT = /erotic|pornograph|sexually explicit|obscen/i;
-export function isBlockedSubjects(subjects: string[]): boolean {
-  return subjects.some((s) => BLOCKED_SUBJECT.test(s));
 }
 
 export const RDF_URLS = [
@@ -244,9 +290,12 @@ async function checkBookRdf(
         language: x.languages.join(','),
         bytes: x.bytes,
       };
-      if (isBlockedSubjects(x.subjects)) return { ok: false, reason: 'not_allowed', info };
+      if (isBlockedSubjects([...x.subjects, x.title]))
+        return { ok: false, reason: 'not_allowed', info };
       if (x.type && x.type !== 'Text') return { ok: false, reason: 'no_text', info };
       if (!x.languages.includes('en')) return { ok: false, reason: 'not_english', info };
+      // bez tematów i półek nie da się ocenić treści (nowe pozycje przed katalogowaniem) — fail-closed
+      if (!x.subjects.length) return { ok: false, reason: 'unclassified', info };
       if (x.bytes === null) return { ok: false, reason: 'no_text', info };
       if (x.bytes < limits.minBytes) return { ok: false, reason: 'too_small', info };
       if (x.bytes > limits.maxBytes) return { ok: false, reason: 'too_large', info };
@@ -260,28 +309,97 @@ async function checkBookRdf(
   return null;
 }
 
+export const gutendexBookUrl = (num: string) => `${GUTENDEX_URL}${num}/`;
+
+interface GutendexBook {
+  title: string;
+  author: string;
+  languages: string[];
+  mediaType: string;
+  subjects: string[];
+}
+
+/** Metadane pojedynczej książki z Gutendex (aktualny katalog PG); 'not_found' = 404, null = brak odpowiedzi. */
+async function gutendexBook(
+  num: string,
+  fetcher: Fetcher,
+  timeoutMs = 6000,
+): Promise<GutendexBook | 'not_found' | null> {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), timeoutMs);
+  try {
+    const r = await fetcher(gutendexBookUrl(num), {
+      headers: { ...UA, accept: 'application/json' },
+      signal: ctl.signal,
+      ...cacheOpts(86_400),
+    });
+    if (r.status === 404) return 'not_found';
+    if (!r.ok) return null;
+    const j = (await r.json()) as {
+      id?: number;
+      title?: string;
+      authors?: { name: string }[];
+      languages?: string[];
+      media_type?: string;
+      subjects?: unknown;
+      bookshelves?: unknown;
+    };
+    if (String(j.id) !== num || !Array.isArray(j.subjects) || !Array.isArray(j.bookshelves))
+      return null; // nie ta odpowiedź / brak pól do oceny treści — traktujemy jak brak źródła
+    return {
+      title: String(j.title ?? ''),
+      author: (j.authors ?? []).map((a) => a.name).join('; '),
+      languages: (j.languages ?? []).map((l) => String(l).toLowerCase()),
+      mediaType: String(j.media_type ?? 'Text'),
+      subjects: [...j.subjects, ...j.bookshelves].map((x) => String(x)),
+    };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+/**
+ * Ścieżka zapasowa (lustra RDF nie odpowiadają): dostępność i rozmiar z GITenberga, ocena treści z Gutendex
+ * (+ metadata.yaml GITenberga). Brak metadanych do oceny treści = wyjątek -> source_unavailable (fail-closed).
+ */
 async function checkBookUncached(
   num: string,
   fetcher: Fetcher,
   now: number,
   limits: Limits,
 ): Promise<BookCheck> {
+  const gx = await gutendexBook(num, fetcher);
+  if (gx === 'not_found') return { ok: false, reason: 'not_found' };
+  if (gx === null) throw new Error('content_metadata_unavailable');
   const repo = await repoOf(num, fetcher, now);
-  if (!repo) return { ok: false, reason: 'not_in_gitenberg' };
+  const info: BookInfo = {
+    num,
+    repo: repo ?? '',
+    title: gx.title,
+    author: gx.author,
+    language: gx.languages.join(','),
+    bytes: null,
+  };
+  if (isBlockedSubjects([...gx.subjects, gx.title]))
+    return { ok: false, reason: 'not_allowed', info };
+  if (!repo) return { ok: false, reason: 'not_in_gitenberg', info };
   const meta = await fetcher(RAW_URL.replace('{repo}', repo).replace('{file}', 'metadata.yaml'), {
     headers: UA,
   });
   if (!meta.ok && meta.status !== 404) throw new Error(`meta_http_${meta.status}`);
-  const md = meta.ok ? parseMetadata(await meta.text()) : { title: '', language: '', author: '' };
-  const info: BookInfo = {
-    num,
-    repo,
-    title: md.title || repo.replace(/_\d+$/, '').replace(/-/g, ' '),
-    author: md.author,
-    language: md.language,
-    bytes: null,
-  };
-  if (md.language && md.language !== 'en') return { ok: false, reason: 'not_english', info };
+  const md = meta.ok
+    ? parseMetadata(await meta.text())
+    : { title: '', language: '', author: '', subjects: [] as string[] };
+  if (isBlockedSubjects(md.subjects)) return { ok: false, reason: 'not_allowed', info };
+  info.title ||= md.title || repo.replace(/_\d+$/, '').replace(/-/g, ' ');
+  info.author ||= md.author;
+  if (gx.mediaType !== 'Text') return { ok: false, reason: 'no_text', info };
+  if (!gx.languages.includes('en') || (md.language && md.language !== 'en'))
+    return { ok: false, reason: 'not_english', info };
+  if (!gx.subjects.length && !md.subjects.length)
+    return { ok: false, reason: 'unclassified', info };
   for (const f of FILE_LADDER) {
     const url = RAW_URL.replace('{repo}', repo).replace('{file}', f.replace('{id}', num));
     const h = await fetcher(url, { method: 'HEAD', headers: UA });
@@ -345,12 +463,27 @@ async function gutendex(q: string, fetcher: Fetcher, timeoutMs: number, max: num
         languages?: string[];
         download_count?: number;
         media_type?: string;
+        subjects?: string[];
+        bookshelves?: string[];
       }[];
     };
     if (!Array.isArray(j.results)) return null;
-    return j.results
-      .filter((b) => (b.media_type ?? 'Text') === 'Text' && (b.languages ?? ['en']).includes('en'))
-      .slice(0, max);
+    return (
+      j.results
+        .filter(
+          (b) => (b.media_type ?? 'Text') === 'Text' && (b.languages ?? ['en']).includes('en'),
+        )
+        // filtr treści także w wynikach wyszukiwania (book_add i tak odrzuci, ale nie pokazujemy takich tytułów)
+        .filter(
+          (b) =>
+            !isBlockedSubjects([
+              ...(b.subjects ?? []),
+              ...(b.bookshelves ?? []),
+              String(b.title ?? ''),
+            ]),
+        )
+        .slice(0, max)
+    );
   } catch {
     return null;
   } finally {
@@ -436,6 +569,7 @@ export async function searchBooks(
   top.forEach((f, i) => {
     const m = metas[i];
     if (m?.language && m.language !== 'en') return;
+    if (m && isBlockedSubjects([...m.subjects, m.title])) return;
     hits.push({
       num: f.num,
       title: m?.title || repoTitle(f.repo),

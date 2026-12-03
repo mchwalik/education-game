@@ -67,6 +67,14 @@ export class Service {
           ? String(raw)
           : '';
     if (!BOOK_RE.test(s)) throw new ServiceError('bad_book', 400, 'Niepoprawny numer książki.');
+    // blokada (DEFAULT_BLOCKED_BOOKS + PUBLIC_BLOCKED_BOOKS) obejmuje też odczyty: zablokowany tytuł znika z
+    // aplikacji (manifest, batche, postęp) bez kasowania danych na gałęzi wyników
+    if (this.cfg.blockedBooks.has(s))
+      throw new ServiceError(
+        'book_not_allowed',
+        403,
+        'Ta książka jest zablokowana (filtr treści) i nie jest dostępna w aplikacji.',
+      );
     // od 03.12.2026: OPEN_BOOKS="true" — książki spoza listy przechodzą walidację (GITenberg) przy pierwszym
     // zleceniu przetwarzania (bootstrap / book_add); odczyty manifestu i batchy są bezpieczne (404, gdy brak)
     if (!this.cfg.allowedBooks.has(s) && !this.cfg.openBooks)
@@ -94,7 +102,7 @@ export class Service {
       throw new ServiceError(
         'source_unavailable',
         502,
-        'Katalog książek (Project Gutenberg / GITenberg) nie odpowiada — spróbuj za chwilę.',
+        'Katalog książek (Project Gutenberg / Gutendex / GITenberg) nie odpowiada, więc nie da się zweryfikować treści książki — spróbuj za chwilę.',
       );
     const msg: Record<string, string> = {
       not_in_gitenberg: 'Tej książki nie ma w lustrze GITenberg (pipeline nie pobierze tekstu).',
@@ -105,6 +113,8 @@ export class Service {
       not_allowed:
         'Ta książka nie może zostać dodana — jej tematy w katalogu wskazują na treści nieodpowiednie dla aplikacji.',
       no_text: 'Brak pliku tekstowego tej książki.',
+      unclassified:
+        'Ta książka nie ma jeszcze tematów w katalogu Project Gutenberg — nie da się ocenić jej treści, więc nie może zostać dodana.',
     };
     throw new ServiceError(
       `book_${c.reason}`,
@@ -125,7 +135,8 @@ export class Service {
     if (typeof query !== 'string' || query.trim().length < 2)
       throw new ServiceError('bad_query', 400, 'Podaj co najmniej 2 znaki tytułu albo autora.');
     try {
-      return await searchBooks(query, this.deps.fetch, this.deps.now());
+      const r = await searchBooks(query, this.deps.fetch, this.deps.now());
+      return { ...r, hits: r.hits.filter((h) => !this.cfg.blockedBooks.has(h.num)) };
     } catch {
       throw new ServiceError(
         'source_unavailable',
@@ -418,7 +429,7 @@ export class Service {
     } catch {
       /* brak konfiguracji GitHuba — zostają książki znane Workerowi */
     }
-    let keep = [...cand].filter((b) => /^[1-9]\d{0,6}$/.test(b));
+    let keep = [...cand].filter((b) => /^[1-9]\d{0,6}$/.test(b) && !this.cfg.blockedBooks.has(b));
     if (!this.cfg.openBooks) keep = keep.filter((b) => this.cfg.allowedBooks.has(b));
     keep = keep.sort((a, b) => Number(a) - Number(b)).slice(0, CATALOG_MAX_BOOKS);
     const rows = new Map<string, CatalogRow>((await coord.catalogRows()).map((r) => [r.book, r]));

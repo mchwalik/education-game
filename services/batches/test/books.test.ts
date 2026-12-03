@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import {
   clearBookCaches,
   GUTENDEX_URL,
+  gutendexBookUrl,
+  isBlockedSubjects,
   lookupRepo,
   MAP_URL,
   parseMetadata,
@@ -11,7 +13,8 @@ import {
   searchBooks,
 } from '../src/books';
 import { clearCache } from '../src/github';
-import { progress, rpc, setup } from './helpers';
+import { DEFAULT_BLOCKED_BOOKS } from '../src/content';
+import { makeManifest, progress, REST, rpc, setup } from './helpers';
 
 /** Faza 2 (03.12.2026): nowe książki — walidacja GITenberg zamiast sztywnej listy, book_search i book_add. */
 function tsv(extra: [string, string][]) {
@@ -22,6 +25,20 @@ function tsv(extra: [string, string][]) {
 }
 const raw = (repo: string, f: string) =>
   `https://raw.githubusercontent.com/GITenberg/${repo}/master/${f}`;
+/** Odpowiedź Gutendex /books/<id>/ (tematy + półki do filtra treści na ścieżce GITenberg). */
+const gxBook = (
+  id: string,
+  o: { lang?: string; subjects?: string[]; bookshelves?: string[]; title?: string } = {},
+) =>
+  JSON.stringify({
+    id: Number(id),
+    title: o.title ?? 'Some Novel',
+    authors: [{ name: 'Doe, Jane' }],
+    languages: [o.lang ?? 'en'],
+    media_type: 'Text',
+    subjects: o.subjects ?? ['Love stories'],
+    bookshelves: o.bookshelves ?? [],
+  });
 
 function openSetup() {
   const t = setup({ OPEN_BOOKS: 'true', ALLOWED_BOOKS: '45' });
@@ -39,6 +56,9 @@ function openSetup() {
   ]);
   t.gh.ext.set(raw(repo, `${t.book}.txt`), [200, '', { 'content-length': '500000' }]);
   t.gh.ext.set(raw('Le-Roman_2000001', 'metadata.yaml'), [200, 'title: Le Roman\nlanguage: fr\n']);
+  t.gh.ext.set(gutendexBookUrl(t.book), [200, gxBook(t.book)]);
+  t.gh.ext.set(gutendexBookUrl('2000001'), [200, gxBook('2000001', { lang: 'fr' })]);
+  t.gh.ext.set(gutendexBookUrl('3000003'), [200, gxBook('3000003')]);
   return { ...t, repo };
 }
 async function tool(t: ReturnType<typeof setup>, name: string, args: Record<string, unknown>) {
@@ -64,6 +84,7 @@ describe('nowe książki', () => {
       title: 'Emma',
       language: 'en',
       author: 'Austen, Jane',
+      subjects: [],
     });
     const text = '45\tAnne-of-Green-Gables_45\n145\tMiddlemarch_145\n4500\tX_4500';
     expect(lookupRepo(text, '45')).toBe('Anne-of-Green-Gables_45');
@@ -288,10 +309,16 @@ describe('book_manifest: progress_pct = gotowe batche / wszystkie', () => {
 });
 
 describe('walidacja z katalogu RDF (PGLAF)', () => {
-  const rdf = (lang: string, bytes: number, type = 'Text') =>
+  const rdf = (lang: string, bytes: number, type = 'Text', subjects = ['Love stories']) =>
     `<rdf:RDF><pgterms:ebook><dcterms:title>Pride and\n Prejudice</dcterms:title>` +
     `<dcterms:creator><pgterms:agent><pgterms:name>Austen, Jane</pgterms:name></pgterms:agent></dcterms:creator>` +
     `<dcterms:type><rdf:Description><rdf:value>${type}</rdf:value></rdf:Description></dcterms:type>` +
+    subjects
+      .map(
+        (s) =>
+          `<dcterms:subject><rdf:Description><rdf:value>${s}</rdf:value></rdf:Description></dcterms:subject>`,
+      )
+      .join('') +
     `<dcterms:language><rdf:Description><rdf:value rdf:datatype="x">${lang}</rdf:value></rdf:Description></dcterms:language>` +
     `<dcterms:hasFormat><pgterms:file rdf:about="https://www.gutenberg.org/ebooks/1342.epub.images"><dcterms:extent rdf:datatype="i">24864507</dcterms:extent></pgterms:file></dcterms:hasFormat>` +
     `<dcterms:hasFormat><pgterms:file rdf:about="https://www.gutenberg.org/ebooks/1342.txt.utf-8"><dcterms:extent rdf:datatype="i">${bytes}</dcterms:extent></pgterms:file></dcterms:hasFormat>` +
@@ -305,17 +332,13 @@ describe('walidacja z katalogu RDF (PGLAF)', () => {
       title: 'Pride and Prejudice',
       author: 'Austen, Jane',
       bytes: 772386,
-      subjects: [],
+      subjects: ['Love stories'],
     });
   });
 
   it('tematy/półki erotyczne -> book_not_allowed (po polsku); PUBLIC_BLOCKED_BOOKS blokuje numer', async () => {
     const t = setup({ OPEN_BOOKS: 'true', ALLOWED_BOOKS: '45' });
-    const withSubj = (subj: string) =>
-      rdf('en', 772386).replace(
-        '</pgterms:ebook>',
-        `<dcterms:subject><rdf:Description><rdf:value>${subj}</rdf:value></rdf:Description></dcterms:subject></pgterms:ebook>`,
-      );
+    const withSubj = (subj: string) => rdf('en', 772386, 'Text', [subj]);
     expect(parseRdf(withSubj('Love stories')).subjects).toEqual(['Love stories']);
     t.gh.ext.set(url('3000'), [200, withSubj('Erotic literature')]);
     const r = await tool(t, 'book_add', { book: '3000' });
@@ -357,5 +380,255 @@ describe('walidacja z katalogu RDF (PGLAF)', () => {
       error: 'book_no_text',
     });
     expect(t.gh.dispatches()).toHaveLength(1);
+  });
+});
+
+/**
+ * Uszczelnienie filtra treści (PEGI/IARC): nazwy tematów i półek wzięte z katalogu PG (pg_catalog.csv, RDF PGLAF,
+ * 03.12.2026), nie zgadywane. Patrz src/content.ts.
+ */
+describe('filtr treści', () => {
+  const t0Blocked = '5611'; // Satyricon (DEFAULT_BLOCKED_BOOKS), tu dodatkowo przez PUBLIC_BLOCKED_BOOKS
+  const rdfUrl = (n: string) => RDF_URLS[0]!.replace(/\{id\}/g, n);
+  const rdfDoc = (o: { title?: string; subjects?: string[]; shelves?: string[] }) =>
+    `<rdf:RDF><pgterms:ebook><dcterms:title>${o.title ?? 'A Novel'}</dcterms:title>` +
+    `<dcterms:type><rdf:Description><rdf:value>Text</rdf:value></rdf:Description></dcterms:type>` +
+    `<dcterms:language><rdf:Description><rdf:value rdf:datatype="x">en</rdf:value></rdf:Description></dcterms:language>` +
+    (o.subjects ?? [])
+      .map(
+        (s) =>
+          `<dcterms:subject><rdf:Description><rdf:value>${s}</rdf:value></rdf:Description></dcterms:subject>`,
+      )
+      .join('') +
+    (o.shelves ?? [])
+      .map(
+        (s) =>
+          `<pgterms:bookshelf><rdf:Description><rdf:value>${s}</rdf:value></rdf:Description></pgterms:bookshelf>`,
+      )
+      .join('') +
+    `<dcterms:hasFormat><pgterms:file rdf:about="https://www.gutenberg.org/ebooks/9.txt.utf-8"><dcterms:extent rdf:datatype="i">500000</dcterms:extent></pgterms:file></dcterms:hasFormat>` +
+    `</pgterms:ebook></rdf:RDF>`;
+
+  /** RDF niedostępne (oba lustra 503) -> ścieżka GITenberg; książka jest w mapie i ma tekst. */
+  function fallbackSetup() {
+    const t = setup({ OPEN_BOOKS: 'true', ALLOWED_BOOKS: '45' });
+    const repo = `Some-Novel_${t.book}`;
+    for (const tpl of RDF_URLS) t.gh.ext.set(tpl.replace(/\{id\}/g, t.book), [503, 'maintenance']);
+    t.gh.ext.set(MAP_URL, [200, tsv([[t.book, repo]])]);
+    t.gh.ext.set(raw(repo, 'metadata.yaml'), [200, 'title: Some Novel\nlanguage: en\n']);
+    t.gh.ext.set(raw(repo, `${t.book}.txt`), [200, '', { 'content-length': '500000' }]);
+    return { ...t, repo };
+  }
+
+  it('kryteria: realne nazwy półek i tematów PG blokowane; klasyka z dojrzałymi motywami nie', () => {
+    for (const s of [
+      'Category: Sexuality & Erotica',
+      'Erotic Fiction',
+      'Erotic fiction',
+      'Erotic literature -- Early works to 1800',
+      'Erotic poetry, Latin',
+      'Pornography',
+      'Bawdy poetry',
+      'Sadomasochism -- Fiction',
+      'Sadism -- Fiction',
+      'Masochism -- Fiction',
+      'Sexual dominance and submission -- Fiction',
+      'Sexual intercourse',
+      'Sex instruction for men',
+      'Obscenity (Law) -- United States',
+    ])
+      expect(isBlockedSubjects([s]), s).toBe(true);
+    for (const s of [
+      'Love stories',
+      'Category: Gender & Sexuality Studies',
+      'Rape -- Fiction',
+      'Prostitution -- Fiction',
+      'Seduction -- Fiction',
+      'Courtesans -- Fiction',
+      'Wessex (England) -- Fiction',
+      'Venus (Planet) -- Fiction',
+      'Sussex (England) -- Fiction',
+      'Best Books Ever Listings',
+      "Banned Books from Anne Haight's list",
+    ])
+      expect(isBlockedSubjects([s]), s).toBe(false);
+  });
+
+  it('parseMetadata: tematy i półki GITenberga w obu formatach zapisu', () => {
+    const y =
+      `title: X\nlanguage: en\ngutenberg_bookshelf:\n- Best Books Ever Listings\n- Erotic Fiction\n` +
+      `identifiers:\n  gutenberg: '9'\nsubjects:\n- '!lcsh: Love stories'\n- '!lcc: PR'\n- !lcsh 'Erotic fiction'\n- GITenberg\ntitle2: y\n`;
+    expect(parseMetadata(y).subjects).toEqual([
+      'Love stories',
+      'Erotic fiction',
+      'Best Books Ever Listings',
+      'Erotic Fiction',
+    ]);
+  });
+
+  it('RDF: półka „Category: Sexuality & Erotica” (encja &amp;) i erotyczny tytuł -> not_allowed; brak tematów -> unclassified', async () => {
+    const t = setup({ OPEN_BOOKS: 'true', ALLOWED_BOOKS: '45' });
+    t.gh.ext.set(rdfUrl('4001'), [
+      200,
+      rdfDoc({
+        subjects: ['Love stories'],
+        shelves: ['Category: Novels', 'Category: Sexuality &amp; Erotica'],
+      }),
+    ]);
+    expect((await tool(t, 'book_add', { book: '4001' })).structuredContent).toMatchObject({
+      error: 'book_not_allowed',
+    });
+    t.gh.ext.set(rdfUrl('4002'), [
+      200,
+      rdfDoc({
+        title: 'The Power of Mesmerism: A Highly Erotic Narrative',
+        subjects: ['Mesmerism'],
+      }),
+    ]);
+    expect((await tool(t, 'book_add', { book: '4002' })).structuredContent).toMatchObject({
+      error: 'book_not_allowed',
+    });
+    t.gh.ext.set(rdfUrl('4003'), [200, rdfDoc({})]);
+    const u = await tool(t, 'book_add', { book: '4003' });
+    expect(u.structuredContent).toMatchObject({ error: 'book_unclassified' });
+    expect(String(u.structuredContent.message)).toContain('nie da się ocenić');
+    // sama półka wystarcza do klasyfikacji
+    t.gh.ext.set(rdfUrl('4004'), [200, rdfDoc({ shelves: ['Category: Novels'] })]);
+    expect((await tool(t, 'book_add', { book: '4004' })).structuredContent).toMatchObject({
+      bootstrap: true,
+    });
+    expect(t.gh.dispatches()).toHaveLength(1);
+  });
+
+  it('ścieżka GITenberg: półka erotyczna z Gutendex -> not_allowed (wcześniej przechodziła bez filtra)', async () => {
+    const t = fallbackSetup();
+    t.gh.ext.set(gutendexBookUrl(t.book), [
+      200,
+      gxBook(t.book, {
+        subjects: ['Love stories'],
+        bookshelves: ['Category: Sexuality & Erotica'],
+      }),
+    ]);
+    const r = await tool(t, 'book_add', { book: t.book });
+    expect(r.structuredContent).toMatchObject({ error: 'book_not_allowed' });
+    expect(t.gh.dispatches()).toHaveLength(0);
+  });
+
+  it('ścieżka GITenberg: temat erotyczny w metadata.yaml -> not_allowed; czysta książka przechodzi', async () => {
+    const t = fallbackSetup();
+    t.gh.ext.set(gutendexBookUrl(t.book), [200, gxBook(t.book)]);
+    t.gh.ext.set(raw(t.repo, 'metadata.yaml'), [
+      200,
+      "title: Some Novel\nlanguage: en\nsubjects:\n- !lcsh 'Erotic fiction'\n- GITenberg\n",
+    ]);
+    expect((await tool(t, 'book_add', { book: t.book })).structuredContent).toMatchObject({
+      error: 'book_not_allowed',
+    });
+    clearBookCaches();
+    t.gh.ext.set(raw(t.repo, 'metadata.yaml'), [200, 'title: Some Novel\nlanguage: en\n']);
+    expect((await tool(t, 'book_add', { book: t.book })).structuredContent).toMatchObject({
+      bootstrap: true,
+      info: { title: 'Some Novel', bytes: 500000 },
+    });
+  });
+
+  it('ścieżka GITenberg fail-closed: Gutendex nie odpowiada -> source_unavailable (bez zapamiętania); 404 -> not_found', async () => {
+    const t = fallbackSetup();
+    t.gh.ext.set(gutendexBookUrl(t.book), [503, 'down']);
+    const r = await tool(t, 'book_add', { book: t.book });
+    expect(r.structuredContent).toMatchObject({ error: 'source_unavailable' });
+    expect(String(r.structuredContent.message)).toContain('zweryfikować treści');
+    // odpowiedź bez pól subjects/bookshelves też nie wystarcza do oceny
+    t.gh.ext.set(gutendexBookUrl(t.book), [
+      200,
+      JSON.stringify({ id: Number(t.book), title: 'X' }),
+    ]);
+    expect((await tool(t, 'book_add', { book: t.book })).structuredContent).toMatchObject({
+      error: 'source_unavailable',
+    });
+    expect(t.gh.dispatches()).toHaveLength(0);
+    // wynik awarii nie jest zapamiętany: Gutendex wraca -> książka przechodzi
+    t.gh.ext.set(gutendexBookUrl(t.book), [200, gxBook(t.book)]);
+    expect((await tool(t, 'book_add', { book: t.book })).structuredContent).toMatchObject({
+      bootstrap: true,
+    });
+    const t2 = fallbackSetup();
+    t2.gh.ext.set(gutendexBookUrl(t2.book), [404, '{"detail":"Not found."}']);
+    expect((await tool(t2, 'book_add', { book: t2.book })).structuredContent).toMatchObject({
+      error: 'book_not_found',
+    });
+  });
+
+  it('ścieżka GITenberg: książka bez tematów i półek w obu źródłach -> unclassified', async () => {
+    const t = fallbackSetup();
+    t.gh.ext.set(gutendexBookUrl(t.book), [200, gxBook(t.book, { subjects: [], bookshelves: [] })]);
+    expect((await tool(t, 'book_add', { book: t.book })).structuredContent).toMatchObject({
+      error: 'book_unclassified',
+    });
+  });
+
+  it('domyślna lista blokad (inne tomy dzieł oznaczonych jako erotyka) + PUBLIC_BLOCKED_BOOKS; bez zapytań do źródeł', async () => {
+    expect(DEFAULT_BLOCKED_BOOKS).toEqual(
+      expect.arrayContaining(['2951', '5611', '23700', '3435']),
+    );
+    expect(new Set(DEFAULT_BLOCKED_BOOKS).size).toBe(DEFAULT_BLOCKED_BOOKS.length);
+    // klasyka z obecnego katalogu nie jest na liście
+    for (const n of ['11', '16', '45', '1342']) expect(DEFAULT_BLOCKED_BOOKS).not.toContain(n);
+    const t = setup({ OPEN_BOOKS: 'true', ALLOWED_BOOKS: '45,2951', PUBLIC_BLOCKED_BOOKS: '777' });
+    const before = t.gh.calls.length;
+    for (const b of ['2951', '777']) {
+      const r = await tool(t, 'book_add', { book: b });
+      expect(r.structuredContent).toMatchObject({ error: 'book_not_allowed' });
+    }
+    expect(t.gh.calls.length).toBe(before); // blokada przed jakimkolwiek zapytaniem (nawet gdy numer w ALLOWED_BOOKS)
+  });
+
+  it('zablokowany tytuł znika z odczytów (manifest, batch) i z katalogu, nawet gdy dane są na gałęzi books', async () => {
+    const t = setup({ OPEN_BOOKS: 'true', PUBLIC_BLOCKED_BOOKS: t0Blocked });
+    t.gh.files.set(
+      `books/${t0Blocked}/manifest.json`,
+      JSON.stringify(makeManifest(t0Blocked, ['ready'])),
+    );
+    t.gh.files.set(`books/${t0Blocked}/batches/001.json`, '{}');
+    const m = await tool(t, 'book_manifest', { book: t0Blocked });
+    expect(m.structuredContent).toMatchObject({ error: 'book_not_allowed' });
+    const pub = (p: string) =>
+      t.call(new Request(`${REST}/p/v1${p}`, { headers: { 'cf-connecting-ip': '203.0.113.9' } }));
+    expect((await pub(`/books/${t0Blocked}/manifest`)).status).toBe(403);
+    expect((await pub(`/books/${t0Blocked}/batches/1`)).status).toBe(403);
+    const cat = (await (await pub('/catalog')).json()) as { books: { num: string }[] };
+    expect(cat.books.map((b) => b.num)).not.toContain(t0Blocked);
+  });
+
+  it('wyszukiwanie ukrywa tytuły z półek/tematów erotycznych (Gutendex) i z listy blokad', async () => {
+    const t = setup({ OPEN_BOOKS: 'true' });
+    const hit = (
+      id: number,
+      title: string,
+      bookshelves: string[] = [],
+      subjects: string[] = [],
+    ) => ({
+      id,
+      title,
+      authors: [],
+      languages: ['en'],
+      download_count: 1,
+      media_type: 'Text',
+      subjects,
+      bookshelves,
+    });
+    t.gh.ext.set(`${GUTENDEX_URL}?languages=en&search=memoirs`, [
+      200,
+      JSON.stringify({
+        results: [
+          hit(9001, 'Clean Memoirs', ['Category: Biographies'], ['Love stories']),
+          hit(9002, 'Shelved Memoirs', ['Category: Sexuality & Erotica']),
+          hit(9003, 'Tagged Memoirs', [], ['Erotic fiction']),
+          hit(2951, 'The Memoirs of Jacques Casanova de Seingalt, Volume 01'),
+        ],
+      }),
+    ]);
+    const r = await tool(t, 'book_search', { query: 'memoirs' });
+    expect((r.structuredContent.hits as { num: string }[]).map((h) => h.num)).toEqual(['9001']);
   });
 });

@@ -1,3 +1,5 @@
+import { DEFAULT_BLOCKED_BOOKS } from './content';
+
 /**
  * Wiązania i zmienne Workera eg-batches.
  * Sekrety (wrangler secret put): GITHUB_TOKEN, MCP_PATH_SECRET, opcjonalnie MCP_BEARER, REST_TOKEN.
@@ -48,7 +50,9 @@ export interface AppEnv {
   PUBLIC_NEW_TITLES_PER_IP_PER_DAY?: string; // /p/v1: nowe tytuły na IP na dobę
   PUBLIC_MAX_NEW_TITLES_PER_DAY?: string; // /p/v1: nowe tytuły globalnie na dobę
   PUBLIC_RATE_PER_IP_PER_MIN?: string; // /p/v1: zapytania na minutę z jednego IP
-  PUBLIC_BLOCKED_BOOKS?: string; // /p/v1: numery książek zablokowane dla nowych tytułów (po przecinku)
+  /** numery książek zablokowane (po przecinku) — dopisywane do DEFAULT_BLOCKED_BOOKS (content.ts); blokada obejmuje
+   *  nowe tytuły, odczyty manifestu/batchy (REST, MCP, /p/v1) i katalog publiczny */
+  PUBLIC_BLOCKED_BOOKS?: string;
   /** Sól do skrótu SHA-256 identyfikatora urządzenia i IP w /p/v1 (opcjonalny sekret; brak = stała wbudowana). */
   PUBLIC_HASH_SALT?: string;
   /** Workers Static Assets (PWA z apps/play/dist); w testach brak. */
@@ -77,7 +81,7 @@ export interface Config {
   booksRef: string;
   dispatchMock: boolean;
   allowedBooks: Set<string>;
-  /** numery zablokowane dla nowych tytułów (PUBLIC_BLOCKED_BOOKS) */
+  /** numery zablokowane: DEFAULT_BLOCKED_BOOKS + PUBLIC_BLOCKED_BOOKS (nowe tytuły, odczyty, katalog) */
   blockedBooks: Set<string>;
   /** true = książki spoza ALLOWED_BOOKS dozwolone po walidacji (GITenberg, angielski, rozmiar) */
   openBooks: boolean;
@@ -116,7 +120,7 @@ export function config(env: AppEnv): Config {
     // fail safe: tylko dokładnie "false" włącza prawdziwe (płatne) przebiegi
     dispatchMock: (env.DISPATCH_MOCK ?? 'true').trim().toLowerCase() !== 'false',
     allowedBooks: new Set(list(env.ALLOWED_BOOKS)),
-    blockedBooks: new Set(list(env.PUBLIC_BLOCKED_BOOKS)),
+    blockedBooks: new Set([...DEFAULT_BLOCKED_BOOKS, ...list(env.PUBLIC_BLOCKED_BOOKS)]),
     openBooks: (env.OPEN_BOOKS ?? 'false').trim().toLowerCase() === 'true',
     minBookBytes: num(env.MIN_BOOK_BYTES, 20_000),
     maxBookBytes: num(env.MAX_BOOK_BYTES, 2_500_000),
