@@ -46,14 +46,14 @@ nic nie trafia na gałąź `books`). Prawdziwe, płatne przetwarzanie dopiero po
 
 ## Narzędzia MCP (`POST /mcp/<MCP_PATH_SECRET>`)
 
-| narzędzie       | wejście                                      | wynik (`result.payload` w artefakcie)                                                                               |
-| --------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `book_progress` | `{book: "45", sentence_id: "g45:c03:s0120"}` | `{k, window, requested, in_progress, deferred, limited, runs, failed, usage}` — jak REST `progress`                 |
-| `book_manifest` | `{book}`                                     | `{book_id, etag, manifest}`                                                                                         |
-| `book_batch`    | `{book, n, offset?}`                         | `{book_id, batch, etag, offset, next_offset, total_chars, chunk}` — kawałki po 256 Ki znaków; skleić i `JSON.parse` |
-| `book_search`   | `{query}` (tytuł/autor, 2–120 znaków)          | `{query, source: "gutendex"\|"gitenberg", hits:[{num, title, author, language, downloads, available}]}`             |
+| narzędzie       | wejście                                      | wynik (`result.payload` w artefakcie)                                                                                |
+| --------------- | -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `book_progress` | `{book: "45", sentence_id: "g45:c03:s0120"}` | `{k, window, requested, in_progress, deferred, limited, runs, failed, usage}` — jak REST `progress`                  |
+| `book_manifest` | `{book}`                                     | `{book_id, etag, manifest}`                                                                                          |
+| `book_batch`    | `{book, n, offset?}`                         | `{book_id, batch, etag, offset, next_offset, total_chars, chunk}` — kawałki po 256 Ki znaków; skleić i `JSON.parse`  |
+| `book_search`   | `{query}` (tytuł/autor, 2–120 znaków)        | `{query, source: "gutendex"\|"gitenberg", hits:[{num, title, author, language, downloads, available}]}`              |
 | `book_add`      | `{book}`                                     | walidacja (GITenberg, angielski, rozmiar) + batche startowe 1–2 (płatne); jak `book_progress` + `info`; idempotentne |
-| `book_status`   | `{book}`                                     | diagnostyka: wysłane batche (`dispatching`/`dispatched`, czas, run_id) i dzisiejsze zużycie limitów                 |
+| `book_status`   | `{book}`                                     | diagnostyka: wysłane batche (`dispatching`/`dispatched`, czas, run_id) i dzisiejsze zużycie limitów                  |
 
 Transport: Streamable HTTP bez sesji, odpowiedź JSON (wersje 2025-11-25, 2025-06-18, 2025-03-26). Błąd narzędzia = `isError: true`
 (w artefakcie odrzucenie `tool_error`, szczegóły w `error.result.structuredContent`).
