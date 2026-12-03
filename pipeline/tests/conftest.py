@@ -84,3 +84,10 @@ def _bez_cen_z_otoczenia(monkeypatch):
     """Testy nie dziedziczą cen EG_PRICE_* ze zmiennych repozytorium ustawionych w workflow."""
     for n in ("EG_PRICE_INPUT_PER_MTOK", "EG_PRICE_OUTPUT_PER_MTOK", "EG_PRICE_CACHE_READ_PER_MTOK", "EG_PRICE_CACHE_WRITE_PER_MTOK"):
         monkeypatch.delenv(n, raising=False)
+
+
+@pytest.fixture(autouse=True)
+def _tryb_wzbogacenia_z_testu(monkeypatch):
+    """Workflow ustawia EG_ENRICH_MODE / EG_LLM_THINKING / EG_LEXICON_* z formularza (np. lite) — testy wybierają tryb same."""
+    for n in ("EG_ENRICH_MODE", "EG_LLM_THINKING", "EG_LEXICON_PATH", "EG_LEXICON_PER_REQUEST"):
+        monkeypatch.delenv(n, raising=False)
