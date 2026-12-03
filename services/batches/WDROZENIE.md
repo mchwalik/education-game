@@ -85,13 +85,41 @@ claude.ai ani kliknąć zgody w aplikacji.
 5. **Generate token** i skopiuj go (zaczyna się od `github_pat_`). GitHub pokazuje go tylko raz. Nie wklejaj go do czatu —
    wkleisz go tylko w Terminalu w kroku 3.5.
 
-## Krok 3. Wdrożenie (Terminal na Macu)
+## Krok 3 (wariant zalecany). Wdrożenie przez Cloudflare Workers Builds z repozytorium GitHub
+
+Cloudflare sam buduje i wdraża Workera po każdym pushu do `main` — bez Terminala. Ustawienia (Workers & Pages → Create →
+Import a repository → `mchwalik/education-game`):
+
+| pole                                   | wartość                                                                                   |
+| -------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Project / Worker name                  | `eg-batches` (musi być równe `name` w `wrangler.toml`)                                    |
+| Production branch                      | `main`                                                                                    |
+| Root directory (Advanced → Path)       | `services/batches`                                                                        |
+| Build command                          | `npm ci -w @eg/batches`                                                                   |
+| Deploy command                         | `npx wrangler deploy`                                                                     |
+| Non-production branch deploy command   | puste / wyłączone (wdrażamy tylko z `main`)                                               |
+| Build watch paths (jeśli jest to pole) | `services/batches/*` — inaczej każdy push do `main` (np. zmiana pipeline'u) wdraża Worker |
+
+Dlaczego tak: `services/batches` jest pakietem monorepo (npm workspaces). `npm ci -w @eg/batches` uruchomione w tym katalogu
+instaluje dokładne wersje z `package-lock.json` w katalogu głównym repo (sprawdzone 03.12.2026 na czystym klonie: potem
+`npx wrangler deploy --dry-run` buduje Worker 34,6 KiB z Durable Object `COORD`). Sam katalog skopiowany poza repo (bez
+lockfile'a) nie instaluje się zwykłym `npm install` (konflikt peer dependencies vitest — tylko narzędzia testowe).
+
+Ważne przy Workers Builds:
+
+- Zmienne z `[vars]` w `wrangler.toml` nadpisują przy każdym wdrożeniu wartości wpisane w panelu. **Włączenie płatnego
+  przetwarzania = zmiana `DISPATCH_MOCK = "false"` w `wrangler.toml` na `main`** (commit), nie w panelu.
+- Sekrety (`GITHUB_TOKEN`, `MCP_PATH_SECRET`, `REST_TOKEN`) ustawia się raz w panelu Workera (Settings → Variables and
+  Secrets → typ _Secret_) albo `npx wrangler secret put` — wdrożenia ich nie kasują.
+- Migracja Durable Object (`[[migrations]] tag = "v1"`) wykona się przy pierwszym wdrożeniu.
+
+## Krok 3 (wariant ręczny). Wdrożenie (Terminal na Macu)
 
 Potrzebny jest Node.js 22 lub nowszy (`node -v`). W katalogu z repozytorium `education-game`:
 
 ```bash
 # 3.1 pobranie gałęzi z Workerem (do czasu scalenia z main)
-git fetch origin feat/worker-batches && git checkout feat/worker-batches
+git checkout main && git pull
 
 # 3.2 instalacja narzędzi (raz)
 npm install
