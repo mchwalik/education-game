@@ -58,6 +58,35 @@ export interface RateKey {
   limit: number;
 }
 
+export interface TitleLimits {
+  perDevice: number;
+  perIp: number;
+  global: number;
+}
+
+export type TitleReserve =
+  | { ok: true; charged: boolean }
+  | {
+      ok: false;
+      code: 'limit_device_new_titles' | 'limit_ip_new_titles' | 'limit_global_new_titles';
+    };
+
+export interface TitleUsage {
+  device: number;
+  ip: number;
+  global: number;
+}
+
+export type CatalogRow = {
+  book: string;
+  title: string;
+  author: string;
+  ready: number;
+  total: number;
+  pct: number;
+  checked: number;
+};
+
 export function utcDay(ms: number): string {
   return new Date(ms).toISOString().slice(0, 10);
 }
@@ -76,6 +105,14 @@ export class Coordinator extends DurableObject {
         day TEXT PRIMARY KEY, batches INTEGER NOT NULL DEFAULT 0, dispatches INTEGER NOT NULL DEFAULT 0);
       CREATE TABLE IF NOT EXISTS rate (
         bucket TEXT PRIMARY KEY, count INTEGER NOT NULL, minute INTEGER NOT NULL);
+      -- publiczne API /p/v1 (04.12.2026): zlecone NOWE tytuły (doba UTC) i podręczny katalog lektur
+      CREATE TABLE IF NOT EXISTS titles (
+        day TEXT NOT NULL, book TEXT NOT NULL, device TEXT NOT NULL, ip TEXT NOT NULL,
+        PRIMARY KEY (day, book, device));
+      CREATE INDEX IF NOT EXISTS titles_ip ON titles (day, ip);
+      CREATE TABLE IF NOT EXISTS catalog (
+        book TEXT PRIMARY KEY, title TEXT NOT NULL, author TEXT NOT NULL, ready INTEGER NOT NULL,
+        total INTEGER NOT NULL, pct REAL NOT NULL, checked INTEGER NOT NULL);
     `);
     // migracja 03.12.2026: liczba prób (auto-ponowienie nieudanego przebiegu) i czas ostatniego sprawdzenia runu
     for (const col of [
@@ -319,6 +356,135 @@ export class Coordinator extends DurableObject {
         );
       }
     }
+  }
+
+  // ---------- publiczne API /p/v1 ----------
+
+  /** Czy ktokolwiek już zlecił batche tej książki (wiersz w requests) — wtedy koszt startu jest wspólny. */
+  bookStarted(book: string): boolean {
+    return (
+      this.sql.exec('SELECT 1 FROM requests WHERE book = ? LIMIT 1', book).toArray().length > 0
+    );
+  }
+
+  /** Numery książek, które Worker kiedykolwiek zlecał (do katalogu). */
+  knownBooks(): string[] {
+    return this.sql
+      .exec<{ book: string }>('SELECT DISTINCT book FROM requests ORDER BY book')
+      .toArray()
+      .map((r) => r.book);
+  }
+
+  /**
+   * Rezerwuje limit NOWEGO tytułu (doba UTC): na urządzenie, na IP i globalnie (liczone w tytułach, nie w
+   * żądaniach). Powtórzenie tego samego (urządzenie, tytuł) tego samego dnia jest darmowe (idempotentne);
+   * tytuł zlecony już dziś przez kogoś innego nie zwiększa licznika globalnego ani licznika tego IP, jeśli IP
+   * go już ma. Wywołanie jest synchroniczne, więc równoległe żądania nie przekroczą limitów.
+   */
+  reserveTitle(
+    book: string,
+    device: string,
+    ip: string,
+    now: number,
+    lim: TitleLimits,
+  ): TitleReserve {
+    const day = utcDay(now);
+    this.sql.exec('DELETE FROM titles WHERE day < ?', utcDay(now - 7 * 86400000));
+    const own = this.sql
+      .exec('SELECT 1 FROM titles WHERE day = ? AND book = ? AND device = ?', day, book, device)
+      .toArray();
+    if (own.length) return { ok: true, charged: false };
+    const dev = this.sql
+      .exec<{ c: number }>(
+        'SELECT COUNT(*) AS c FROM titles WHERE day = ? AND device = ?',
+        day,
+        device,
+      )
+      .one().c;
+    if (dev >= lim.perDevice) return { ok: false, code: 'limit_device_new_titles' };
+    const ipHas =
+      this.sql
+        .exec('SELECT 1 FROM titles WHERE day = ? AND book = ? AND ip = ? LIMIT 1', day, book, ip)
+        .toArray().length > 0;
+    if (!ipHas) {
+      const n = this.sql
+        .exec<{ c: number }>(
+          'SELECT COUNT(DISTINCT book) AS c FROM titles WHERE day = ? AND ip = ?',
+          day,
+          ip,
+        )
+        .one().c;
+      if (n >= lim.perIp) return { ok: false, code: 'limit_ip_new_titles' };
+    }
+    const globalHas =
+      this.sql.exec('SELECT 1 FROM titles WHERE day = ? AND book = ? LIMIT 1', day, book).toArray()
+        .length > 0;
+    if (!globalHas) {
+      const g = this.sql
+        .exec<{ c: number }>('SELECT COUNT(DISTINCT book) AS c FROM titles WHERE day = ?', day)
+        .one().c;
+      if (g >= lim.global) return { ok: false, code: 'limit_global_new_titles' };
+    }
+    this.sql.exec(
+      'INSERT INTO titles (day, book, device, ip) VALUES (?, ?, ?, ?)',
+      day,
+      book,
+      device,
+      ip,
+    );
+    return { ok: true, charged: true };
+  }
+
+  /** Zwrot limitu, gdy zlecenie nowego tytułu się nie powiodło (nic nie uruchomiono). */
+  releaseTitle(book: string, device: string, now: number): void {
+    this.sql.exec(
+      'DELETE FROM titles WHERE day = ? AND book = ? AND device = ?',
+      utcDay(now),
+      book,
+      device,
+    );
+  }
+
+  /** Dzisiejsze zużycie limitów nowych tytułów (urządzenie, IP, globalnie). */
+  titleUsage(device: string | null, ip: string, now: number): TitleUsage {
+    const day = utcDay(now);
+    const c = (sql: string, ...a: string[]) => this.sql.exec<{ c: number }>(sql, ...a).one().c;
+    return {
+      device: device
+        ? c('SELECT COUNT(*) AS c FROM titles WHERE day = ? AND device = ?', day, device)
+        : 0,
+      ip: c('SELECT COUNT(DISTINCT book) AS c FROM titles WHERE day = ? AND ip = ?', day, ip),
+      global: c('SELECT COUNT(DISTINCT book) AS c FROM titles WHERE day = ?', day),
+    };
+  }
+
+  /** Dzisiejsze zużycie dziennych limitów kosztu (bez książki). */
+  dailyUsage(now: number, est: number): DailyUsage {
+    return this.usage(utcDay(now), est);
+  }
+
+  catalogRows(): CatalogRow[] {
+    return this.sql.exec<CatalogRow>('SELECT * FROM catalog ORDER BY book').toArray();
+  }
+
+  /** Zapisuje odświeżone wpisy katalogu i usuwa książki spoza `keep`. */
+  catalogPut(rows: CatalogRow[], keep: string[]): void {
+    for (const r of rows)
+      this.sql.exec(
+        `INSERT INTO catalog (book, title, author, ready, total, pct, checked) VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(book) DO UPDATE SET title = excluded.title, author = excluded.author, ready = excluded.ready,
+         total = excluded.total, pct = excluded.pct, checked = excluded.checked`,
+        r.book,
+        r.title,
+        r.author,
+        r.ready,
+        r.total,
+        r.pct,
+        r.checked,
+      );
+    const k = new Set(keep);
+    for (const r of this.sql.exec<{ book: string }>('SELECT book FROM catalog').toArray())
+      if (!k.has(r.book)) this.sql.exec('DELETE FROM catalog WHERE book = ?', r.book);
   }
 
   /** Podgląd stanu (diagnostyka). */

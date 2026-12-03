@@ -4,7 +4,7 @@ Mały Cloudflare Worker (`eg-batches`) dla aplikacji-artefaktu Education game. A
 a Worker sam uruchamia w GitHub Actions przetwarzanie brakujących batchy (reguła: okno `1…k+LOOKAHEAD`, produkcyjnie LOOKAHEAD=1 — po skończeniu batcha k rusza k+2).
 Klucz GitHub jest tylko w sekrecie Workera, nigdy w aplikacji. Instrukcja wdrożenia dla właściciela: [WDROZENIE.md](WDROZENIE.md).
 
-Stan: kod i testy gotowe (44 testy, atrapa GitHuba). Na konto Cloudflare nic nie jest wdrożone.
+Stan: kod i testy gotowe (84 testy, atrapa GitHuba). Na konto Cloudflare nic nie jest wdrożone.
 
 ## Dlaczego MCP, a nie zwykłe `fetch`
 
@@ -68,6 +68,57 @@ Transport: Streamable HTTP bez sesji, odpowiedź JSON (wersje 2025-11-25, 2025-0
 | `GET /v1/books/<num>/batches/<n>` | treść `batches/NNN.json`, `ETag`, `304`; `404` gdy batch jeszcze nie istnieje |
 
 Autoryzacja REST: `Authorization: Bearer <REST_TOKEN>` (brak sekretu = `503`). CORS tylko dla `ALLOWED_ORIGINS` (domyślnie pusto).
+
+## Publiczne API aplikacji `/p/v1` (wersja Google Play / PWA)
+
+Kontrakt: [docs/PLAY.md](../../docs/PLAY.md). Ten sam Worker serwuje też PWA (`apps/play/dist`) jako Workers Static Assets —
+ten sam origin, więc bez CORS. Bez tokenu; ochrona to limity. Kod: `src/public.ts`; liczniki: Durable Object `Coordinator`
+(tabele `titles` i `catalog`, tworzone przy starcie obiektu `CREATE TABLE IF NOT EXISTS` — **nie trzeba nowej migracji DO**,
+tag `v1` zostaje).
+
+| metoda i ścieżka                                                | wynik                                                                                                                                                       | `Cache-Control`                                   |
+| --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| `GET /p/v1/health`                                              | `{ok, service, time}`                                                                                                                                       | `no-store`                                        |
+| `GET /p/v1/catalog`                                             | `{books:[{num,title,author,batches_ready,batches_total,progress_pct,lang:"en"}], generated_at}` — tylko książki z >= 1 gotowym batchem, sortowane po tytule | `public, max-age=300`                             |
+| `GET /p/v1/books/<num>/manifest`                                | treść manifestu + `ETag`, `304`                                                                                                                             | `public, max-age=15` (= `MANIFEST_CACHE_SECONDS`) |
+| `GET /p/v1/books/<num>/batches/<n>`                             | treść batcha, tylko gdy `status: ready` w manifeście (inaczej `404 batch_not_found`, `no-store`) + `ETag`, `304`                                            | `public, max-age=31536000, immutable`             |
+| `POST /p/v1/books/<num>/progress` `{sentence_id: string\|null}` | `202`, jak `/v1/.../progress`; wymaga `X-EG-Device`                                                                                                         | `no-store`                                        |
+| `GET /p/v1/search?q=`                                           | jak narzędzie `book_search` (Gutendex, zapas GITenberg); `q` min. 2 znaki                                                                                   | `public, max-age=3600`                            |
+| `GET /p/v1/limits`                                              | `{device:{new_titles_today,new_titles_max}, global:{usd_today,usd_max,new_titles_today,new_titles_max}, ip:{...}}`                                          | `no-store`                                        |
+
+Błędy: `{error, message, details?}` jak w `/v1`, zawsze `no-store`.
+
+**Urządzenie.** Nagłówek `X-EG-Device: <uuid v4>` (losowany raz w telefonie). Wymagany dla POST (`400 device_required`), opcjonalny
+dla GET; zły format = `400 bad_device`. Wielkie litery są normalizowane. To nie jest uwierzytelnienie (każdy może wylosować nowy
+uuid), tylko jeden z trzech niezależnych limitów — dlatego są też limity na IP i globalne.
+
+**Limity nowych tytułów** (doba UTC; `0` w zmiennej = zablokowane, nie „bez limitu”):
+
+| zmienna                                | domyślnie      | kod błędu (`429`)                                                       |
+| -------------------------------------- | -------------- | ----------------------------------------------------------------------- |
+| `PUBLIC_NEW_TITLES_PER_DEVICE_PER_DAY` | 1              | `limit_device_new_titles`                                               |
+| `PUBLIC_NEW_TITLES_PER_IP_PER_DAY`     | 3              | `limit_ip_new_titles`                                                   |
+| `PUBLIC_MAX_NEW_TITLES_PER_DAY`        | 10 (globalnie) | `limit_global_new_titles`                                               |
+| `PUBLIC_RATE_PER_IP_PER_MIN`           | 60             | `rate_limited` (+ `Retry-After`); dotyczy wszystkich tras poza `health` |
+
+Odpowiedzi limitowe niosą `Retry-After` (sekundy do północy UTC) i `details.device`. Model liczników: tabela `titles(day, book, device, ip)`;
+limity liczą **różne tytuły**, nie żądania. Tytuł jest „nowy”, gdy książka nie ma manifestu **i** nikt nie zlecił jej batchy
+(brak wierszy w `requests`). Kontynuacja (książka z manifestem albo już zlecona przez kogokolwiek) limitu nie zużywa — koszt
+jest wspólny. Powtórzenie tego samego (urządzenie, tytuł) jest darmowe; tytuł już zamówiony dziś przez ten sam IP / przez kogoś innego
+nie podbija odpowiednio licznika IP / globalnego. Kolejność: walidacja książki (bez kosztu: lista, GITenberg, angielski, rozmiar) →
+limity → zlecenie. Gdy zlecenie się nie powiedzie (błąd GitHuba) albo nic nie ruszyło (dzienny limit kosztu), limit wraca. Istniejące limity
+dzienne (`MAX_USD_PER_DAY`, `MAX_BATCHES_PER_DAY`, `MAX_DISPATCHES_PER_DAY`) obowiązują łącznie dla wszystkich dróg (`limited` w odpowiedzi `202`).
+
+**Źródło katalogu.** Kandydaci = suma: `ALLOWED_BOOKS`, książki, które Worker kiedykolwiek zlecał (Durable Object, tabela `requests`)
+i podkatalogi `books/<num>` gałęzi wyników (`GET contents/books`). Przy `OPEN_BOOKS="false"` tylko `ALLOWED_BOOKS`. Tytuł, autor i liczniki
+batchy pochodzą z `manifest.json` (`book.title`, `book.author`, `batches_ready/total`, `progress_pct`). Wpisy są trzymane w DO i odświeżane
+leniwie: najwyżej 20 manifestów na wywołanie, nie częściej niż co 5 min na książkę (limit 50 podzapytań na żądanie w planie Free);
+katalog ma do 200 książek, więc pełne odświeżenie dużego zbioru zajmuje kilka wywołań. Awaria listingu GitHuba katalogu nie psuje.
+
+**PWA jako Static Assets.** `wrangler.toml`: `[assets] directory = "../../apps/play/dist"`, `binding = "ASSETS"`,
+`run_worker_first = ["/p/*", "/v1/*", "/mcp", "/mcp/*"]` (składnia z https://developers.cloudflare.com/workers/static-assets/binding/).
+Reszta ścieżek = plik statyczny; gdy pliku brak, żądanie trafia do Workera (JSON `404`). **`wrangler deploy` (i `build:dry`) wymaga
+zbudowanego `apps/play/dist`** — bez niego kończy się błędem „assets.directory does not exist”.
 
 ## Zabezpieczenia i limity
 

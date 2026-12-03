@@ -1,0 +1,1843 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Utrwalanie</title>
+<style>
+:root{
+  --bg:#f6f4ef; --card:#fffdf8; --ink:#1d1b16; --ink2:#5d574a; --ink3:#8a8275;
+  --line:#e2ddd1; --accent:#2f5d50; --accent-s:#e8f0ec;
+  --ok:#2f7a4f; --ok-s:#e6f3ea; --bad:#a23b2a; --bad-s:#f8ebe7; --warn:#8a6a1f; --warn-s:#f6efdc;
+  --r:14px;
+  --ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
+  --read: "Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 var(--ui);-webkit-text-size-adjust:100%}
+.wrap{max-width:720px;margin:0 auto;padding:0 14px 40px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px}
+.btn{min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:600 15px/1 var(--ui);cursor:pointer}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.quiet{background:transparent;color:var(--ink2)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+h1{font:600 20px/1.25 var(--ui);margin:18px 0 10px}
+
+/* ---- górny pasek nawigacji (wspólny) ---- */
+.appnav{position:sticky;top:0;z-index:30;display:flex;gap:4px;max-width:720px;margin:0 auto;padding:8px 14px;background:var(--bg);border-bottom:1px solid var(--line)}
+.appnav a{flex:1 1 0;text-align:center;font:600 14px/1 var(--ui);padding:15px 4px;border-radius:999px;color:var(--ink2);text-decoration:none}
+.appnav a[aria-current="page"]{background:var(--accent);color:#fff}
+
+/* ---- nagłówek ekranu ---- */
+.head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}
+
+/* ---- zakładki gier ---- */
+.tabs{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin:0 0 12px}
+.tab{min-height:48px;display:flex;align-items:center;justify-content:center;gap:7px;padding:6px 6px;
+  border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink2);
+  font:600 14px/1.15 var(--ui);cursor:pointer;text-align:center}
+.tab .tn{flex:0 0 22px;height:22px;border-radius:50%;background:var(--accent-s);color:var(--accent);
+  display:inline-flex;align-items:center;justify-content:center;font-size:12.5px;font-weight:700}
+.tab[aria-selected="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
+.tab[aria-selected="true"] .tn{background:rgba(255,255,255,.22);color:#fff}
+.tab:focus-visible,.btn:focus-visible{outline:3px solid #9cc0b3;outline-offset:2px}
+@media(max-width:600px){.tabs{grid-template-columns:repeat(3,1fr)}}
+
+/* ---- karta gry ---- */
+.game h2{font:600 18px/1.25 var(--ui);margin:0 0 2px}
+.lead{color:var(--ink2);font-size:14.5px;margin:0 0 14px}
+.label{font:600 12px/1.3 var(--ui);letter-spacing:.06em;text-transform:uppercase;color:var(--ink3);margin:0 0 7px}
+.en{font-family:var(--read);font-size:18px;line-height:1.6;color:var(--ink)}
+.box{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:14px}
+.box.def{border-left:4px solid var(--accent)}
+.hint{color:var(--ink2);font-size:14.5px}
+.hint b{color:var(--ink)}
+.small{color:var(--ink3);font-size:13px;margin:6px 0 0}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px}
+.note{border-radius:12px;padding:10px 12px;font-size:14.5px;margin:0 0 12px;border:1px solid}
+.note.err{background:var(--bad-s);border-color:#e7c4bb;color:var(--bad)}
+.note.warn{background:var(--warn-s);border-color:#eadbb1;color:var(--warn)}
+.note.info{background:var(--accent-s);border-color:#cfe0d8;color:var(--accent)}
+.pop{animation:pop .3s ease-out}
+
+/* ---- wynik / licznik (wspólne dla wszystkich gier) ---- */
+.verdict{display:flex;align-items:center;gap:12px;border-radius:12px;padding:12px 14px;margin:0 0 12px;border:1px solid}
+.verdict.ok{background:var(--ok-s);border-color:#bfdcc9;color:var(--ok)}
+.verdict.warn{background:var(--warn-s);border-color:#eadbb1;color:var(--warn)}
+.verdict.bad{background:var(--bad-s);border-color:#e7c4bb;color:var(--bad)}
+.verdict .vt{flex:1;min-width:0}
+.verdict .vt b{display:block;font-size:19px;line-height:1.25}
+.verdict .vt span{display:block;font-size:14px;color:var(--ink2);margin-top:2px}
+.verdict.solved{animation:pop .45s ease-out}
+.verdict .mark{width:38px;height:38px;flex:0 0 38px;border-radius:50%;background:var(--ok);color:#fff;
+  display:flex;align-items:center;justify-content:center;font-size:21px;font-weight:800;animation:ring 1.1s ease-out}
+.verdict .cdbig{font:800 28px/1 var(--ui);color:var(--ok);min-width:34px;text-align:center}
+@keyframes pop{0%{transform:scale(.95);opacity:0}60%{transform:scale(1.02)}100%{transform:scale(1);opacity:1}}
+@keyframes ring{0%{box-shadow:0 0 0 0 rgba(47,122,79,.45)}100%{box-shadow:0 0 0 16px rgba(47,122,79,0)}}
+.cdtxt{color:var(--ink2);font-size:14px;margin:-2px 0 10px}
+.after{color:var(--ink2);font-size:14.5px;margin:0 0 10px}
+.vsep{border:0;border-top:1px solid var(--line);margin:4px 0 14px}
+
+/* ---- opcje (gra 1 i 3) ---- */
+.opts{display:grid;gap:8px;margin:0 0 12px}
+.opts.two{grid-template-columns:1fr 1fr}
+@media(max-width:340px){.opts.two{grid-template-columns:1fr}}
+.opt{min-height:50px;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:12px;
+  padding:10px 14px;font-family:var(--read);font-size:18px;color:var(--ink);cursor:pointer}
+.opts.two .opt{text-align:center}
+.opt:active{transform:scale(.985)}
+.opt:disabled{cursor:default}
+.opt.ok{background:var(--ok-s);border-color:var(--ok);color:var(--ok);font-weight:600}
+.opt.bad{background:var(--bad-s);border-color:var(--bad);color:var(--bad)}
+.gap{display:inline-block;min-width:92px;border-bottom:2px solid var(--accent);text-align:center;color:var(--accent);font-weight:700;padding:0 6px}
+.gap.filled{color:var(--ok);border-color:var(--ok)}
+.tr{background:var(--bg);border-left:4px solid var(--line);border-radius:0 12px 12px 0;padding:10px 12px;margin:0 0 12px;color:var(--ink2);font-size:15px}
+.tr b{color:var(--ink)}
+
+/* ---- rozsypanka (gra 2) ---- */
+.zone{border:1.5px dashed var(--line);border-radius:12px;padding:8px;min-height:62px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 12px;background:var(--bg)}
+.zone.empty::before{content:attr(data-ph);color:var(--ink3);font-size:14px;font-style:italic;padding:0 6px}
+.tile{min-height:44px;display:inline-flex;align-items:center;padding:6px 12px;background:var(--card);border:1px solid #d6d0c2;border-radius:10px;
+  font-family:var(--read);font-size:18px;color:var(--ink);cursor:pointer;user-select:none;gap:6px}
+.tile:active{transform:scale(.97)}
+.tile.func{color:var(--ink2);border-style:dashed}
+.tr .miss{text-decoration:underline wavy var(--bad);text-underline-offset:3px}
+.tile.used{opacity:.55;border-style:dashed}
+.tile .where{font:700 11.5px/1 var(--ui);color:var(--accent);background:var(--accent-s);border-radius:999px;padding:3px 6px}
+.caret{position:relative;align-self:stretch;width:14px;flex:0 0 14px;min-height:44px;margin:0 -4px;border:0;padding:0;background:transparent;cursor:pointer}
+.caret::after{content:"";position:absolute;left:5px;top:8px;bottom:8px;width:4px;border-radius:2px;background:transparent}
+.caret[aria-pressed="true"]::after{background:var(--accent);animation:bl 1.1s steps(2,start) infinite}
+@keyframes bl{50%{opacity:.25}}
+
+/* ---- podstawienie (gra 4) ---- */
+.sent{font-family:var(--read);font-size:18px;line-height:2.3;margin:0 0 12px}
+.tok{min-height:40px;padding:3px 9px;margin:2px 1px;background:var(--card);border:1px solid #d6d0c2;border-radius:9px;font:inherit;color:var(--ink);cursor:pointer;line-height:1.4}
+.tok:disabled{cursor:default}
+.tok.ok{background:var(--ok-s);border-color:var(--ok);color:var(--ok);font-weight:600}
+.tok.bad{background:var(--bad-s);border-color:var(--bad);color:var(--bad)}
+.punct{color:var(--ink3)}
+
+/* ---- krzyżówka (gra 5) ---- */
+.cwgrid{display:grid;gap:3px;justify-content:center;margin:2px auto 14px;--cs:min(44px,calc((100vw - 82px) / var(--cols)))}
+.cwgrid .bl{width:var(--cs);height:var(--cs)}
+.cwgrid .cl{width:var(--cs);height:var(--cs);position:relative;padding:0;margin:0;background:#fff;border:1.5px solid #cfc8b8;border-radius:7px;
+  color:var(--ink);font:700 calc(var(--cs) * .46)/1 var(--ui);text-transform:uppercase;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.cwgrid .cl .num{position:absolute;top:2px;left:3px;font:700 10px/1 var(--ui);color:var(--ink3);text-transform:none}
+.cwgrid .cl.on{background:var(--accent-s);border-color:var(--accent)}
+.cwgrid .cl.on .num{color:var(--accent)}
+.cwgrid .cl.wrong{border-color:var(--bad);background:var(--bad-s)}
+.cwgrid .cl.done{background:var(--ok-s);border-color:#9fcbb0;color:var(--ok)}
+.cwgrid.solved .cl{animation:cellpop .5s ease-out both}
+@keyframes cellpop{0%{transform:scale(.86)}60%{transform:scale(1.08)}100%{transform:scale(1)}}
+.selclue{background:var(--accent-s);border:1px solid #cfe0d8;border-left:4px solid var(--accent);border-radius:0 12px 12px 0;padding:10px 12px;margin:0 0 12px}
+.selclue .k{font:600 12.5px/1.3 var(--ui);color:var(--accent);letter-spacing:.03em}
+.selclue .v{font-size:17px;font-weight:600}
+.selclue .v .fw{font-family:var(--read);font-weight:400;color:var(--ink2)}
+.cluecols{display:grid;grid-template-columns:1fr;gap:0 12px;margin-top:4px}
+@media(min-width:560px){.cluecols{grid-template-columns:1fr 1fr}}
+.clue{display:flex;gap:8px;align-items:center;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:12px;
+  padding:8px 12px;font:15px/1.3 var(--ui);color:var(--ink);cursor:pointer;min-height:46px;margin:0 0 6px}
+.clue[aria-pressed="true"]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);background:var(--accent-s)}
+.clue .n{color:var(--accent);font-weight:700;min-width:18px}
+.clue .fw{font-family:var(--read);font-size:16px;color:var(--ink2);margin-left:auto;white-space:nowrap}
+.clue .len{color:var(--ink3);font-size:12.5px;margin-left:auto;white-space:nowrap}
+.clue .fw + .len{margin-left:8px}
+
+/* ---- pary (gra 6) ---- */
+.pairs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 12px}
+.pcolh{font:600 12px/1.3 var(--ui);letter-spacing:.06em;text-transform:uppercase;color:var(--ink3);text-align:center}
+.pt{position:relative;min-height:56px;background:var(--card);border:1px solid #d6d0c2;border-radius:12px;padding:8px;font:16px/1.25 var(--ui);color:var(--ink);
+  cursor:pointer;display:flex;align-items:center;justify-content:center;text-align:center;user-select:none;word-break:break-word}
+.pt.enw{font-family:var(--read);font-size:18px}
+.pt:active{transform:scale(.97)}
+.pt.sel{border-color:var(--accent);box-shadow:inset 0 0 0 2px var(--accent);background:var(--accent-s)}
+.pt.done{background:var(--ok-s);border-color:#9fcbb0;color:var(--ok);cursor:default;animation:pop .35s ease-out}
+.pt.done .pb{position:absolute;top:4px;right:7px;font:800 11px/1 var(--ui);color:var(--ok)}
+.pt.bad{border-color:var(--bad);background:var(--bad-s);color:var(--bad);animation:shake .45s}
+@keyframes shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-5px)}40%{transform:translateX(5px)}60%{transform:translateX(-3px)}80%{transform:translateX(3px)}}
+
+/* ---- kontekst po werdykcie ---- */
+.ctxi{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:0 0 8px;background:var(--card)}
+.ctxi .hd{font-size:15px;margin:0 0 3px;color:var(--ink2)}
+.ctxi .hd b{color:var(--ok)}
+.ctxi .en{font-size:16.5px;line-height:1.55;color:var(--ink2)}
+mark{background:#f3e7c4;color:var(--ink);border-radius:3px;padding:0 2px}
+
+/* ---- słowa do zapisania (wspólny wygląd z DESIGN.md) ---- */
+.sw{color:var(--ink);cursor:pointer;text-decoration:underline dotted var(--accent);text-decoration-thickness:2px;text-underline-offset:4px;
+  border-radius:4px;transition:background .12s;-webkit-user-select:none;user-select:none}
+.sw:active,.sw.open{background:var(--accent-s)}
+.sw.sv{text-decoration-style:solid;text-decoration-color:var(--accent);background:var(--accent-s)}
+.sw:focus-visible{outline:2px solid #9cc0b3;outline-offset:1px}
+.wf{color:var(--ink3)}                 /* słowo funkcyjne — nie trafia do kolekcji */
+.wn{color:var(--ink)}                  /* nazwa własna — nie trafia do kolekcji */
+.addtip{color:var(--ink3);font-size:13px;margin:-4px 0 12px}
+
+/* ---- dymek słowa ---- */
+#wbub{position:absolute;z-index:60;width:300px;max-width:calc(100vw - 20px);background:var(--card);border:1px solid var(--line);
+  border-radius:var(--r);box-shadow:0 8px 24px rgba(29,27,22,.12);padding:14px 14px 12px;display:none}
+#wbub.on{display:block}
+#wbub .w{font:600 21px/1.25 var(--read);padding-right:40px}
+#wbub .tag{font-size:13px;color:var(--ink3);margin-top:2px}
+#wbub .gl{font-size:16px;margin:8px 0 0;line-height:1.45}
+#wbub .acts{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+#wbub .save{min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--accent);background:var(--accent);color:#fff;font:600 15px/1 var(--ui);cursor:pointer}
+#wbub .save.undo{background:var(--card);color:var(--accent)}
+#wbub .okbadge{display:inline-flex;align-items:center;gap:5px;font-size:14px;font-weight:600;color:var(--ok)}
+#wbub .dot{color:var(--ink3)}
+#wbub .x{position:absolute;top:4px;right:4px;width:44px;height:44px;border:0;background:none;color:var(--ink3);font-size:22px;cursor:pointer;line-height:1;border-radius:12px}
+
+/* ---- podstawienie: tłumaczenia słów po werdykcie ---- */
+.g4w{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;border:1px solid var(--line);border-radius:12px;padding:9px 12px;margin:0 0 8px;background:var(--card);font-size:15px;color:var(--ink2)}
+.g4w .k{flex:0 0 100%;font:600 12px/1.3 var(--ui);letter-spacing:.06em;text-transform:uppercase;color:var(--ink3)}
+.g4w .en{font-size:18px;line-height:1.4}
+.g4w .pl{color:var(--ink)}
+.g4w.sub{border-left:4px solid var(--bad)}
+.g4w.org{border-left:4px solid var(--ok)}
+.g4w.you{border-left:4px solid var(--warn)}
+.g4w .why{flex:0 0 100%;font-size:13.5px;color:var(--ink3)}
+.g4w .lem{color:var(--ink3);font-size:14px}
+
+/* ---- karta słowa: zapis do kolekcji ---- */
+.cadd{flex:0 0 100%;display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:6px}
+.cadd .btn{min-height:44px;font-size:14.5px;padding:0 14px}
+.cadd .btn.add{border-color:var(--accent);color:var(--accent)}
+.cadd .okbadge{display:inline-flex;align-items:center;gap:5px;font-size:14px;font-weight:600;color:var(--ok)}
+.cadd .dot{color:var(--ink3)}
+.cadd .fn{font-size:13.5px;color:var(--ink3)}
+.ctxi .bk{color:var(--ink3);font-size:13px;font-style:italic;font-family:var(--read)}
+.srcnote{color:var(--ink3);font-size:13.5px;margin:-8px 0 12px}
+
+/* ---- stan pusty (gra 6) ---- */
+.empty6{text-align:center;padding:18px 8px 6px}
+.empty6 .big{font-size:34px;line-height:1;margin:0 0 10px;color:var(--accent)}
+.empty6 p{margin:0 0 10px;color:var(--ink2);font-size:15.5px}
+.empty6 .cnt{font-weight:600;color:var(--ink)}
+.empty6 a.btn{display:inline-flex;align-items:center;text-decoration:none;margin-top:6px}
+
+/* ---- krzyżówka: polska podpowiedź na żądanie ---- */
+.selclue .v .plbtn{min-height:44px;margin-top:6px}
+.clue .pl{color:var(--ink)}
+.clue .hid{color:var(--ink3);font-size:13.5px}
+
+@media(max-width:400px){
+  .card{padding:14px 12px}
+  .tab{font-size:13.5px;gap:5px;padding:6px 4px}
+  .tab .tn{flex-basis:20px;height:20px;font-size:12px}
+}
+/* odsłuch (jak w Kolekcji) */
+.audio{min-height:44px;min-width:44px;padding:0 12px;border:1px solid var(--line);background:var(--card);color:var(--accent);border-radius:999px;font:600 14px/1 var(--ui);cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;vertical-align:middle}
+.audio .ic{font-size:16px}
+.audio.playing{background:var(--accent);border-color:var(--accent);color:#fff}
+.audio:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.g4w .audio{min-height:36px;min-width:36px;padding:0 8px;margin:0 2px}
+.sayrow{flex-wrap:wrap}
+/* U020: 🔊 po prawej stronie angielskiego zdania */
+.sayline{display:flex;align-items:flex-start;gap:8px}
+.sayline>.sl-t{flex:1 1 auto;min-width:0}
+.sayline>.audio{flex:0 0 auto;margin-top:-4px}
+.ctxi .sayline>.audio{margin-top:-8px}
+</style>
+</head>
+<body>
+<nav class="appnav" aria-label="Nawigacja">
+  <a href="biblioteka.html">Biblioteka</a>
+  <a href="czytanie.html">Czytanie</a>
+  <a href="utrwalanie.html" aria-current="page">Utrwalanie</a>
+  <a href="kolekcja.html">Kolekcja</a>
+</nav>
+<div class="wrap">
+  <div class="head">
+    <h1>Utrwalanie</h1>
+  </div>
+
+  <div class="tabs" role="tablist" aria-label="Gry">
+    <button class="tab" role="tab" id="tab-1" data-g="1" aria-selected="true" aria-controls="stage" tabindex="0"><span class="tn">1</span>Luka</button>
+    <button class="tab" role="tab" id="tab-2" data-g="2" aria-selected="false" aria-controls="stage" tabindex="-1"><span class="tn">2</span>Rozsypanka</button>
+    <button class="tab" role="tab" id="tab-3" data-g="3" aria-selected="false" aria-controls="stage" tabindex="-1"><span class="tn">3</span>Definicja</button>
+    <button class="tab" role="tab" id="tab-4" data-g="4" aria-selected="false" aria-controls="stage" tabindex="-1"><span class="tn">4</span>Podstawienie</button>
+    <button class="tab" role="tab" id="tab-5" data-g="5" aria-selected="false" aria-controls="stage" tabindex="-1"><span class="tn">5</span>Krzyżówka</button>
+    <button class="tab" role="tab" id="tab-6" data-g="6" aria-selected="false" aria-controls="stage" tabindex="-1"><span class="tn">6</span>Pary</button>
+  </div>
+
+  <div id="stage" role="tabpanel" aria-labelledby="tab-1" aria-live="polite"></div>
+</div>
+
+<div id="wbub" role="dialog" aria-label="Słowo">
+  <button class="x" id="wbX" type="button" aria-label="Zamknij">×</button>
+  <div class="w" id="wbW" lang="en"></div>
+  <div class="tag" id="wbT"></div>
+  <div class="gl" id="wbG"></div>
+  <div class="acts" id="wbA"></div>
+</div>
+
+<script>
+/* ===================== POŁĄCZENIE Z APLIKACJĄ (window.EG) =====================
+   W ramce aplikacji ekran korzysta z window.parent.EG (baza artefaktu: postęp wspólny dla telefonu i komputera).
+   Otwarty samodzielnie (bez ramki) — mały zamiennik na localStorage i fetch (kontrakt CONTRACT.md). */
+const EG = (function(){
+  try{ if(window.parent && window.parent !== window && window.parent.EG) return window.parent.EG; }catch(e){}
+  const mem = {};
+  let LS = null; try{ const t = 'eg__probe'; localStorage.setItem(t, '1'); localStorage.removeItem(t); LS = localStorage; }catch(e){}
+  const storage = {
+    getItem(k){ k = String(k); if(LS){ try{ const v = LS.getItem(k); if(v !== null) return v; }catch(e){} } return Object.prototype.hasOwnProperty.call(mem, k) ? mem[k] : null; },
+    setItem(k, v){ k = String(k); v = String(v); mem[k] = v; if(LS){ try{ LS.setItem(k, v); }catch(e){} } },
+    removeItem(k){ k = String(k); delete mem[k]; if(LS){ try{ LS.removeItem(k); }catch(e){} } },
+    keys(){ const a = new Set(Object.keys(mem)); if(LS){ try{ for(let i = 0; i < LS.length; i++) a.add(LS.key(i)); }catch(e){} } return [...a]; }
+  };
+  const cache = {};
+  const getJSON = p => (cache[p] = cache[p] || fetch(p, {cache:'no-cache'}).then(r => { if(!r.ok) throw new Error('HTTP ' + r.status + ' ' + p); return r.json(); }));
+  const pad2 = n => String(parseInt(n, 10)).padStart(2, '0');
+  return {
+    ready: Promise.resolve(),
+    storage,
+    onStorage(){ return function(){}; },
+    speak(){ return Promise.reject(new Error('tts-unavailable')); },
+    stop(){ return Promise.resolve(); },
+    ttsState(){ return function(){}; },
+    books: {
+      list: () => getJSON('../data/books/index.json').then(j => (j && j.books) ? j.books : (Array.isArray(j) ? j : [])),
+      manifest: num => getJSON('../data/books/' + parseInt(num, 10) + '/manifest.json'),
+      chapter: (num, n) => getJSON('../data/books/' + parseInt(num, 10) + '/chapters/' + pad2(n) + '.json')
+    },
+    nav(screen, params){ const qs = params ? new URLSearchParams(params).toString() : ''; location.href = String(screen).replace(/\.html$/, '') + '.html' + (qs ? '?' + qs : ''); },
+    currentBook(){ const v = parseInt(storage.getItem('eg_current_book_v1'), 10); return isFinite(v) && v > 0 ? v : 45; },
+    setCurrentBook(num){ storage.setItem('eg_current_book_v1', String(parseInt(num, 10))); },
+    __fallback: true
+  };
+})();
+const STORE = EG.storage;
+
+/* linki nawigacji: w ramce przełącza ekran ramka (EG.nav), samodzielnie — zwykłe przejście */
+document.addEventListener('click', e => {
+  const a = e.target.closest && e.target.closest('a[href*=".html"]');
+  if(!a || EG.__fallback) return;
+  const name = a.getAttribute('href').split(/[?#]/)[0].replace(/\.html$/, '');
+  if(!['biblioteka', 'czytanie', 'utrwalanie', 'kolekcja'].includes(name)) return;
+  e.preventDefault();
+  try{ EG.nav(name); }catch(err){ location.href = a.getAttribute('href'); }
+});
+
+/* ===================== DANE =====================
+   Gry 1–4: materiały games.gap / scramble / definition / substitution z paczek GOTOWYCH rozdziałów bieżącej
+   lektury (EG.currentBook()). Gry 5 (krzyżówka) i 6 (pary): WYŁĄCZNIE z kolekcji eg_saved_v1 (wszystkie
+   lektury), glosy z aktualnego słownika lektury (lexicon paczek). Wszystko wczytuje loadAll() przed startem. */
+let BOOK = '';                 /* tytuł bieżącej lektury (pole book w magazynie) */
+let BOOKNUM = null;
+let LOADED = false;
+let LOADERR = null;            /* komunikat, gdy nie da się wczytać lektury */
+let READYCH = 0;               /* liczba gotowych rozdziałów bieżącej lektury */
+const POOLS = {1: [], 2: [], 3: [], 4: [], 5: [], 6: []};
+const LEXF = {};               /* forma/lemat (małe litery) → {lemma, gl} — słownik bieżącej lektury */
+const LEX = {};                /* forma → {lemma, gl, kind} — słownik roboczy do dotykalnych słów */
+const LEXR = {};               /* tytuł lektury → {lemat/forma/fraza → glosa} — aktualny słownik (gry 5–6) */
+const PHRONLY = {};            /* tytuł lektury → Set lematów bez samodzielnego znaczenia (phrase_only) */
+const TOKI = {};               /* tytuł lektury → {forma: {upos, dep, ctx, lem}} — dane tokenów (część mowy, znaczenie w zdaniu) */
+const PKS = {};                /* tytuł lektury → wczytane paczki gotowych rozdziałów */
+let NAMES = new Set();         /* nazwy własne (z tokenów pn) */
+const NUM2TITLE = {};          /* numer lektury → tytuł (rekordy kolekcji mogą mieć sam bookNum) */
+let SUBALL = 0;                /* liczba zadań Podstawienia w gotowych rozdziałach (przed filtrem „spotkane”) */
+/* porządek zdań: „g45:c02:s0042” → liczba rosnąca wraz z tekstem; brak = -1 */
+function sidOrd(id){ const m = /:c(\d+):s(\d+)$/.exec(String(id || '')); return m ? (+m[1]) * 100000 + (+m[2]) : -1; }
+/* Rozsypanka: zdania 5–8 wyrazów. Pipeline (games.scramble) zawiera też zdania dłuższe/krótsze — te
+   się pomija. Pula jest zawsze uzupełniana prawdziwymi zdaniami 5–8 wyrazów z tych samych gotowych
+   rozdziałów (z polskim tłumaczeniem z paczki) — decyzja 02.12.2026. */
+
+function dict(form){ const k = String(form || '').toLowerCase().replace(/’/g, "'"); return LEXF[k] || null; }
+function lexAdd(form, lemma, gl, kind){ const k = String(form || '').toLowerCase(); if(!k || !lemma) return; if(!LEX[k] || (!LEX[k].gl && gl)) LEX[k] = {lemma: String(lemma).toLowerCase(), gl: gl || '', kind: kind || 'word'}; }
+function romanCh(n){ return 'rozdz. ' + n; }
+
+/* informacja o tokenie paczki: lemat i znaczenie (fraza / czasownik frazowy jak w Czytaniu) */
+function tokInfo(t, pkg){
+  if(!t) return null;
+  const base = {func: !!t.func, pn: !!t.pn, ctx: t.ctx || t.pl || '', blk: t.blk || ''};
+  if(t.ph != null && pkg.phrases && pkg.phrases[t.ph]){
+    const ph = pkg.phrases[t.ph];
+    return Object.assign(base, {lemma: String(ph.key).toLowerCase(), gl: ph.gl || '', kind: 'phrase', ctx: ph.ctx || base.ctx, func: false});
+  }
+  if(t.prt && t.prt.key){
+    return Object.assign(base, {lemma: String(t.prt.key).toLowerCase(), gl: t.prt.gl || t.gl || '', kind: 'pair', func: false});
+  }
+  return Object.assign(base, {lemma: String(t.lem || t.k || '').replace(/\.$/, '').toLowerCase(), gl: t.gl || '', kind: 'word'});
+}
+/* słownik lokalny zdania: forma (k) → informacja o tokenie (pierwsze wystąpienie) */
+function sentLocal(s){
+  const o = {};
+  (s.tokens || []).forEach(t => { const k = String(t.k || '').toLowerCase(); if(k && !o[k]) o[k] = tokInfo(t, s._pkg); });
+  return o;
+}
+function sentById(pkg, id){ return pkg._S[id] || null; }
+
+function buildLexicon(pkgs, title){
+  const R = LEXR[title] = LEXR[title] || {}, P = PHRONLY[title] = PHRONLY[title] || new Set();
+  const T = TOKI[title] = TOKI[title] || {};
+  PKS[title] = (PKS[title] || []).concat(pkgs.filter(p => !(PKS[title] || []).includes(p)));
+  pkgs.forEach(pkg => (pkg.sentences || []).forEach(s => (s.tokens || []).forEach(t => {
+    const k = String(t.k || '').toLowerCase(); if(!k || t.func || t.pn || T[k]) return;
+    T[k] = {upos: t.upos || '', dep: t.dep || '', ctx: t.ctx || t.pl || '', lem: String(t.lem || '').replace(/\.$/, '').toLowerCase()};
+  })));
+  pkgs.forEach(pkg => {
+    Object.entries(pkg.lexicon || {}).forEach(([lem, v]) => {
+      const k = lem.toLowerCase();
+      if(v.phrase_only) P.add(k);
+      if(v.gl){ if(!R[k]) R[k] = v.gl; (v.forms || []).forEach(f => { const fk = String(f).toLowerCase(); if(!R[fk]) R[fk] = v.gl; }); }
+    });
+    (pkg.phrases || []).forEach(ph => { const k = String(ph.key || '').toLowerCase(); if(k && ph.gl && !R[k]) R[k] = ph.gl; });
+  });
+}
+
+async function loadBookPkgs(book){
+  /* tylko rozdziały przeczytane (do rozdziału najdalej przeczytanego zdania), minimum 2 — przy całej książce
+     ładowanie wszystkich paczek (kilkadziesiąt MB) zabiłoby telefon; słowa z kolekcji i tak pochodzą z przeczytanego tekstu */
+  const pos = STORE.getItem('eg_read_max_' + book.num) || STORE.getItem('eg_read_pos_' + book.num);
+  const m = /:c(\d+):s\d+$/.exec(String(pos || ''));
+  const upTo = Math.max(m ? +m[1] : 1, 2);
+  const ready = (book.chapters || []).filter(c => c.ready && +c.n <= upTo);
+  const pkgs = await Promise.all(ready.map(c => EG.books.chapter(book.num, c.n).catch(() => null)));
+  return pkgs.filter(Boolean).map(pkg => {
+    if(!pkg._S){
+      Object.defineProperty(pkg, '_S', {value: {}, enumerable: false});
+      (pkg.sentences || []).forEach(s => { pkg._S[s.sentence_id] = s; Object.defineProperty(s, '_pkg', {value: pkg, enumerable: false}); });
+    }
+    return pkg;
+  });
+}
+
+/* definicje z paczki (bez wycieku, z dystraktorami) jako zadania gry 3 */
+function defItems(pkg, title){
+  const out = [];
+  (pkg.games && pkg.games.definition || []).forEach(x => {
+    if(x.validated === false || x.leak) return;                        /* tylko definicje bez wycieku */
+    const s = sentById(pkg, x.sentence_id); if(!s || !x.lemma || !x.def || !Array.isArray(x.dist) || !x.dist.length) return;
+    const lem = String(x.lemma).toLowerCase();
+    const tok = (s.tokens || []).find(t => String(t.lem || '').toLowerCase() === lem) || null;
+    out.push({id: 'def|' + x.sentence_id + '|' + lem, ch: pkg.chapter.n, lemma: x.lemma, pos: x.pos, def: x.def,
+      dist: x.dist.map(d => ({w: d.w, src: d.src})), gloss: x.gloss || '', ctx: s.text, pl: s.pl || '',
+      form: tok ? String(tok.k) : formIn(s.text, x.lemma), s, book: title});
+  });
+  return out;
+}
+
+async function loadAll(){
+  await EG.ready;
+  BOOKNUM = EG.currentBook();
+  const list = await EG.books.list();
+  const book = list.find(b => +b.num === +BOOKNUM) || null;
+  if(!book){ LOADERR = 'Nie znalazłem bieżącej lektury w bibliotece.'; return; }
+  BOOK = book.title || '';
+  list.forEach(b => { if(b && +b.num > 0 && b.title) NUM2TITLE[+b.num] = b.title; });
+  const pkgs = await loadBookPkgs(book);
+  READYCH = pkgs.length;
+  buildLexicon(pkgs, BOOK);
+
+  /* słownik bieżącej lektury: lematy i formy z lexicon, potem formy z tokenów */
+  const nameCnt = {};
+  pkgs.forEach(pkg => {
+    Object.entries(pkg.lexicon || {}).forEach(([lem, v]) => {
+      const L = {lemma: lem.toLowerCase(), gl: v.gl || ''};
+      if(!LEXF[L.lemma]) LEXF[L.lemma] = L;
+      (v.forms || []).forEach(f => { const fk = String(f).toLowerCase(); if(!LEXF[fk]) LEXF[fk] = L; });
+    });
+    (pkg.sentences || []).forEach(s => (s.tokens || []).forEach(t => {
+      const k = String(t.k || '').toLowerCase(); if(!k) return;
+      const base = k.replace(/'s$/, '');
+      nameCnt[base] = nameCnt[base] || [0, 0]; nameCnt[base][t.pn ? 0 : 1]++;
+      if(t.func || t.pn) return;
+      const I = tokInfo(t, pkg);
+      if(I.kind === 'word'){ if(!LEXF[k] && I.gl) LEXF[k] = {lemma: I.lemma, gl: I.gl}; lexAdd(k, I.lemma, I.gl, 'word'); }
+    }));
+  });
+  Object.keys(LEXF).forEach(k => lexAdd(k, LEXF[k].lemma, LEXF[k].gl));
+  NAMES = new Set(Object.keys(nameCnt).filter(k => nameCnt[k][0] > 0 && nameCnt[k][0] >= nameCnt[k][1]));
+
+  /* gra 1 — Luka: games.gap (pre/answer/post/opts/gloss) + zdanie i tłumaczenie z sentences */
+  pkgs.forEach(pkg => (pkg.games && pkg.games.gap || []).forEach(x => {
+    if(x.validated === false) return;
+    const s = sentById(pkg, x.sentence_id); if(!s || !x.answer || !Array.isArray(x.opts)) return;
+    if(!x.opts.some(o => o.w === x.answer)) return;
+    const tok = s.tokens && s.tokens[x.token_index];
+    const I = tokInfo(tok, pkg) || {lemma: String(x.lemma || x.answer).toLowerCase(), gl: '', kind: 'word'};
+    POOLS[1].push({id: 'gap|' + x.sentence_id + '|' + x.token_index, ch: pkg.chapter.n, en: s.text, pl: s.pl || '',
+      answer: x.answer, gloss: x.gloss || I.gl || '', pre: x.pre, post: x.post,
+      opts: x.opts.map(o => ({w: o.w, s: o.src})), D: {lemma: I.lemma, gl: I.gl || x.gloss || '', kind: I.kind}, s});
+  }));
+
+  /* gra 2 — Rozsypanka: games.scramble (tylko sentence_id) → wyrazy z tokenów zdania; 5–8 wyrazów */
+  /* U022/U024/U025: kafelki = dokładnie wyrazy zdania, bez interpunkcji, cudzysłowów i „--” (scrWords) */
+  const scrItem = (pkg, s, src) => { const W = scrWords(s); return {id: 'scr|' + s.sentence_id, ch: pkg.chapter.n, en: s.text, pl: s.pl || '', src, s,
+    toks: W.map(w => [w.w, w.func ? 1 : 0]), alts: scrAlts(W)}; };
+  const scrOk = s => { if(!s || !s.pl || !Array.isArray(s.tokens)) return false; const n = scrWords(s).length; return n >= 5 && n <= 8; };
+  const used = new Set();
+  pkgs.forEach(pkg => (pkg.games && pkg.games.scramble || []).forEach(x => {
+    if(x.validated === false) return;
+    const s = sentById(pkg, x.sentence_id); if(!scrOk(s) || used.has(s.sentence_id)) return;
+    used.add(s.sentence_id); POOLS[2].push(scrItem(pkg, s, 'pipeline'));
+  }));
+  pkgs.forEach(pkg => (pkg.sentences || []).forEach(s => {
+    if(!scrOk(s) || used.has(s.sentence_id)) return;
+    if(!/^["“']?[A-Z]/.test(s.text) || !/[.!?]["”']?$/.test(s.text)) return;          /* pełne zdanie */
+    if(s.tokens.filter(t => !t.func && !t.pn).length < 2) return;                      /* min. 2 słowa treściowe */
+    used.add(s.sentence_id); POOLS[2].push(scrItem(pkg, s, 'sentences'));
+  }));
+
+  /* gra 3 — Definicja: games.definition (lemma/def/dist/gloss/leak) + zdanie z lektury.
+     U006: słowa z kolekcji mają pierwszeństwo — dobór i oznaczenie robi collectionTasks() po wczytaniu wszystkich lektur */
+  pkgs.forEach(pkg => defItems(pkg, BOOK).forEach(d => POOLS[3].push(d)));
+
+  /* gra 4 — Podstawienie: games.substitution (orig/sub/token_index/why/gloss) — tylko z jedną dobrą odpowiedzią
+     i tylko dla słów, które użytkownik już spotkał w przeczytanym tekście (do najdalej przeczytanego zdania) */
+  const readTo = sidOrd(STORE.getItem('eg_read_max_' + BOOKNUM)) >= 0 ? sidOrd(STORE.getItem('eg_read_max_' + BOOKNUM)) : sidOrd(STORE.getItem('eg_read_pos_' + BOOKNUM));
+  const MET = new Set();
+  pkgs.forEach(pkg => (pkg.sentences || []).forEach(s => {
+    if(readTo < 0 || sidOrd(s.sentence_id) > readTo) return;
+    (s.tokens || []).forEach(t => { if(t.lem) MET.add(String(t.lem).toLowerCase()); if(t.k) MET.add(String(t.k).toLowerCase()); });
+  }));
+  SUBALL = 0;
+  pkgs.forEach(pkg => (pkg.games && pkg.games.substitution || []).forEach(x => {
+    if(x.validated === false || x.bad) return;
+    SUBALL++;
+    if(!MET.has(String(x.lemma || '').toLowerCase()) && !MET.has(String(x.orig || '').toLowerCase())) return;
+    const s = sentById(pkg, x.sentence_id); if(!s || !x.orig || !x.sub || !Array.isArray(s.tokens)) return;
+    if(scrWords(s).length > 15) return;        /* U034: Podstawienie — tylko zdania ≤ 15 wyrazów (bez interpunkcji i „--”) */
+    const tok = s.tokens[x.token_index]; if(!tok) return;
+    const g = x.gloss || {};
+    POOLS[4].push({id: 'sub|' + x.sentence_id + '|' + x.token_index, ch: romanCh(pkg.chapter.n), lemma: x.lemma, pos: x.pos,
+      orig: x.orig, sub: x.sub, ti: x.token_index, en: s.text, pl: s.pl || '', field: x.field || '', why: x.why || '',
+      gl: {orig: g.orig || {lemma: x.lemma, gl: ''}, sub: g.sub || {lemma: x.sub, gl: ''}}, s});
+  }));
+
+  /* słowniki pozostałych lektur z kolekcji (gry 5–6 biorą glosy z aktualnego słownika każdej lektury) */
+  const titles = new Set(loadSaved().map(x => x && recBook(x)).filter(t => typeof t === 'string' && t && t !== BOOK));
+  await Promise.all([...titles].map(async t => {
+    const b = list.find(x => x.title === t); if(!b) return;
+    try{ buildLexicon(await loadBookPkgs(b), t); }catch(e){}
+  }));
+  collectionTasks();
+}
+
+/* ===================== ZADANIA ZE SŁÓW KOLEKCJI (U004, U006) =====================
+   Gra 1: luka w zdaniu z gotowego rozdziału, w którym wystąpiło słowo z kolekcji (luka = to słowo, odpowiedzi =
+   inne słowa z kolekcji / słownika lektury tej samej części mowy i formy). Gra 3: definicje słów z kolekcji mają
+   pierwszeństwo; dopiero gdy jest ich mniej niż 3 — dochodzą definicje innych słów lektury (oznaczone). */
+/* lemat z pipeline'u bywa ucięty (bloomiest → „bloomi”): spółgłoska + i przed końcówką → y (bloomy) */
+function fixLemma(lemma, word){
+  let L = String(lemma || '').toLowerCase().trim();
+  const W = String(word || '').toLowerCase().trim();
+  if(!L) return W;
+  if(/[^aeiou]i$/.test(L) && W.startsWith(L) && /^(es|er|est|ed|ly|ness)$/.test(W.slice(L.length))) L = L.slice(0, -1) + 'y';
+  return L;
+}
+/* klucze słów kolekcji (klucz, lemat, poprawiony lemat, forma) */
+function collKeys(){
+  const K = new Set();
+  loadSaved().forEach(x => { if(!x || typeof x.key !== 'string') return;
+    [x.key, x.lemma, x.word, fixLemma(x.lemma, x.word)].forEach(k => { if(k) K.add(String(k).toLowerCase()); }); });
+  return K;
+}
+const coreOf = t => (String(t).match(/[A-Za-z]+(?:['’][A-Za-z]+)*(?:-[A-Za-z]+)*/) || [''])[0];
+/* klasa końcówki — dystraktory w tej samej formie gramatycznej co słowo z luki */
+function sfx(w){ w = w.toLowerCase(); return /ing$/.test(w) ? 'ing' : /ed$/.test(w) ? 'ed' : /ly$/.test(w) ? 'ly' : /est$/.test(w) ? 'est' : /[^s]s$/.test(w) ? 's' : ''; }
+function gapFromColl(x, s, ti, title, pool){
+  const tok = s.tokens[ti], ans = coreOf(tok.t); if(!ans || ans.length < 3) return null;
+  const toks = s.tokens.map(t => coreOf(t.t).toLowerCase());
+  const nth = toks.slice(0, ti).filter(t => t === ans.toLowerCase()).length;
+  const re = new RegExp('(^|[^A-Za-z])(' + ans.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')(?![A-Za-z])', 'g');
+  let m, k = 0, at = -1, first = -1;
+  while((m = re.exec(s.text))){ const i = m.index + m[1].length; if(first < 0) first = i; if(k++ === nth){ at = i; break; } }
+  if(at < 0) at = first; if(at < 0) return null;
+  const up = tok.upos || '', cls = sfx(ans), lem = String(tok.lem || x.lemma || '').toLowerCase();
+  const inSent = new Set(toks);
+  const ok = c => c && c.w.length >= 3 && c.lem !== lem && c.w.toLowerCase() !== ans.toLowerCase() && !inSent.has(c.w.toLowerCase()) && !NAMES.has(c.w.toLowerCase());
+  const same = c => (!up || !c.upos || c.upos === up);
+  const cands = pool.filter(ok);
+  const pick = [], seen = new Set();
+  const add = list => shuf(list).forEach(c => { if(pick.length < 3 && !seen.has(c.lem) && !seen.has(c.w)){ seen.add(c.lem); seen.add(c.w); pick.push(c); } });
+  add(cands.filter(c => c.coll && same(c) && sfx(c.w) === cls));
+  add(cands.filter(c => !c.coll && same(c) && sfx(c.w) === cls));
+  add(cands.filter(c => c.coll && same(c)));
+  add(cands.filter(c => !c.coll && same(c)));
+  if(pick.length < 3) return null;
+  const capF = at === 0 || /^[^A-Za-z]*$/.test(s.text.slice(0, at)), cap = w => capF ? w[0].toUpperCase() + w.slice(1) : w;
+  const ug = typeof x.userGloss === 'string' ? x.userGloss.trim() : '';
+  const gl = ug || currentGloss(x) || x.gloss || '';
+  const I = tokInfo(tok, s._pkg) || {};
+  return {id: 'gapk|' + s.sentence_id + '|' + ti, ch: s.chapter, en: s.text, pl: s.pl || '', answer: ans,
+    gloss: ug || tok.ctx || tok.pl || x.glossCtx || gl, pre: s.text.slice(0, at), post: s.text.slice(at + ans.length),
+    opts: [{w: ans, s: 'kolekcja'}].concat(pick.map(c => ({w: cap(c.w), s: c.coll ? 'kolekcja' : 'slownik'}))),
+    D: {lemma: fixLemma(I.kind === 'word' ? I.lemma : x.lemma, ans), gl, kind: 'word'}, s, prio: true, fromColl: true, book: title};
+}
+function collectionTasks(){
+  const saved = loadSaved().filter(x => x && typeof x.key === 'string');
+  const K = collKeys();
+  /* --- gra 3: priorytet słów z kolekcji --- */
+  POOLS[3].forEach(d => { d.prio = K.has(String(d.lemma).toLowerCase()); });
+  Object.keys(PKS).forEach(t => { if(t === BOOK) return;
+    PKS[t].forEach(pkg => defItems(pkg, t).forEach(d => { if(K.has(String(d.lemma).toLowerCase())){ d.prio = true; POOLS[3].push(d); } })); });
+  const pd = POOLS[3].filter(d => d.prio);
+  if(pd.length >= 3) POOLS[3] = pd;
+  /* --- gra 1: luki ze zdań ze słowami kolekcji --- */
+  const pool = [];                                /* kandydaci na dystraktory: {w, lem, upos, coll} */
+  saved.forEach(x => { if((x.kind || 'word') !== 'word' || !x.word || /\s/.test(x.word)) return;
+    const T = TOKI[recBook(x)] || {}, i = T[String(x.word).toLowerCase()] || {};
+    pool.push({w: String(x.word).toLowerCase(), lem: fixLemma(x.lemma, x.word), upos: i.upos || '', coll: true}); });
+  const TB = TOKI[BOOK] || {};
+  Object.keys(TB).forEach(k => { if(/^[a-z]{3,}$/.test(k) && !FUNC.has(k) && (LEXF[k] && LEXF[k].gl)) pool.push({w: k, lem: TB[k].lem || k, upos: TB[k].upos, coll: false}); });
+  const have = new Set(POOLS[1].map(it => it.s.sentence_id + '|' + String(it.answer).toLowerCase()));
+  saved.forEach(x => {
+    if((x.kind || 'word') !== 'word' || !x.word || /\s/.test(x.word) || FUNC.has(String(x.word).toLowerCase())) return;
+    const title = recBook(x), pk = PKS[title]; if(!pk) return;
+    const w = String(x.word).toLowerCase(), lem = String(x.lemma || '').toLowerCase();
+    const hits = [];
+    pk.forEach(pkg => (pkg.sentences || []).forEach(s => {
+      if(!Array.isArray(s.tokens)) return;
+      const ti = s.tokens.findIndex(t => !t.pn && (String(t.k || '').toLowerCase() === w || (lem && String(t.lem || '').toLowerCase() === lem && !t.func)));
+      if(ti < 0) return;
+      const nw = s.tokens.length, mine = x.sentence && s.text === x.sentence;
+      /* krótkie i średnie zdania przed długimi (zdanie zapisu tylko, gdy nie jest bardzo długie) */
+      hits.push({s, ti, score: (nw > 40 ? 3000 + nw : 0) + (mine ? 0 : 1000) + (nw < 5 ? 50 : 0) + Math.random()});
+    }));
+    hits.sort((a, b) => a.score - b.score);
+    let n = 0;
+    for(const h of hits){
+      if(n >= 2) break;
+      const it = gapFromColl(x, h.s, h.ti, title, pool); if(!it) continue;
+      const k = h.s.sentence_id + '|' + it.answer.toLowerCase(); if(have.has(k)) continue;
+      have.add(k); POOLS[1].push(it); n++;
+    }
+  });
+}
+
+/* ===================== POSTĘP I POWTÓRKI (eg_review_v1, przez EG.storage) =====================
+   Każde zadanie gier 1–4 (id materiału) i każde słowo z kolekcji w grach 5–6 (id „w|klucz”) ma rekord:
+   {g, grade, n, ts, due, ivl}. Again → wraca od razu (w następnej kolejce), Hard → wcześniej, Good → później.
+   Losowanie: najpierw zadania zaległe, potem nowe, potem pozostałe — bez powtórek w ramach sesji. */
+const REV_KEY = 'eg_review_v1';
+const DAY = 864e5;
+function revLoad(){ try{ const v = JSON.parse(STORE.getItem(REV_KEY) || 'null'); if(v && v.items && typeof v.items === 'object') return v; }catch(e){} return {v: 1, items: {}}; }
+function revGrade(id, g, grade){
+  if(!id) return;
+  const R = revLoad(), now = Date.now(), p = R.items[id] || {n: 0, ivl: 0};
+  let ivl;
+  if(grade === 'Again') ivl = 0;
+  else if(grade === 'Hard') ivl = Math.max(1, (p.ivl || 0) * 1.2);
+  else ivl = p.ivl ? Math.max(p.ivl * 2.5, 2) : 2;
+  R.items[id] = {g, grade, n: (p.n || 0) + 1, ts: now, ivl: Math.round(ivl * 100) / 100, due: now + Math.round(ivl * DAY)};
+  try{ STORE.setItem(REV_KEY, JSON.stringify(R)); }catch(e){}
+}
+function revOf(id){ return revLoad().items[id] || null; }
+/* kolejność ważności: zaległe (wg terminu) → nowe → reszta (wg terminu) */
+function revRank(ids){
+  const R = revLoad().items, now = Date.now();
+  const due = [], fresh = [], later = [];
+  shuf(ids).forEach(i => { const r = R[i.id]; if(!r) fresh.push(i); else if(r.due <= now) due.push(i); else later.push(i); });
+  due.sort((a, b) => R[a.id].due - R[b.id].due); later.sort((a, b) => R[a.id].due - R[b.id].due);
+  return due.concat(fresh, later);
+}
+
+/* U033: trwały rejestr zadań ROZWIĄZANYCH (odpowiedź poprawna lub nie, „Nie wiem”/pokaż) — per książka i gra.
+   Rozbudowa mechanizmu postępu: ten sam moment zapisu co eg_review_v1 (saveGrade), ale osobny, zwięzły magazyn,
+   bo harmonogram powtórek ma inne przeznaczenie (kolejność), a tu zadanie zrobione = nie wraca w ogóle.
+   Format: {v:1, b:{"<numer lektury>":{"<gra 1–6>":[klucze…]}}}; klucz gier 1–4 = id zadania bez przedrostka „g<nr>:”
+   (np. „gap|c02:s0042|3”), gier 5–6 = klucz słowa z kolekcji. */
+const DONE_KEY = 'eg_done_v1';
+function doneLoad(){ try{ const v = JSON.parse(STORE.getItem(DONE_KEY) || 'null'); if(v && v.b && typeof v.b === 'object') return v; }catch(e){} return {v: 1, b: {}}; }
+function doneKey(g, id){ id = String(id); return g <= 4 ? id.split('g' + BOOKNUM + ':').join('') : id; }
+function doneSet(g){ const D = doneLoad(), a = (D.b[BOOKNUM] || {})[g]; return new Set(Array.isArray(a) ? a : []); }
+function doneHas(g, id, set){ return (set || doneSet(g)).has(doneKey(g, id)); }
+function doneAdd(g, ids){
+  const D = doneLoad(), b = D.b[BOOKNUM] = D.b[BOOKNUM] || {}, cur = new Set(b[g] || []);
+  ids.forEach(i => cur.add(doneKey(g, i)));
+  b[g] = [...cur];
+  try{ STORE.setItem(DONE_KEY, JSON.stringify(D)); }catch(e){}
+}
+function doneClear(g){
+  const D = doneLoad(); if(D.b[BOOKNUM]) delete D.b[BOOKNUM][g];
+  try{ STORE.setItem(DONE_KEY, JSON.stringify(D)); }catch(e){}
+}
+/* U033: komunikat po wyczerpaniu zadań gry */
+function renderAllDone(g){
+  const coll = g >= 5 ? `<p class="small">Dodaj kolejne słowa do kolekcji podczas czytania, a pojawią się nowe zadania.</p>` : '';
+  return `<div class="empty6" id="g${g}alldone"><div class="big" aria-hidden="true">✓</div>
+    <p><b>Zrobiłeś już wszystkie zadania tej gry z przygotowanej części lektury.</b></p>
+    <p class="small">Czytaj dalej — z kolejnymi fragmentami lektury pojawią się nowe zadania.</p>${coll}
+    <a class="btn primary" href="czytanie.html">Przejdź do czytania</a>
+    <div class="row" style="justify-content:center;margin-top:10px"><button class="btn quiet" id="g${g}redo" data-act="redo">Powtórz od początku</button></div></div>`;
+}
+
+/* ===================== SŁOWA DO ZAPISANIA (wspólny magazyn eg_saved_v1) ===================== */
+const FUNC = new Set(('a an the i me my mine you your yours he him his she her hers it its we us our ours they them their theirs ' +
+  'myself yourself himself herself itself ourselves yourselves themselves this that these those who whom whose which what ' +
+  'one some any all every each no either neither another such ' +
+  'in on at by for with about against between into through during before after above below to from up down out off over under upon of ' +
+  'near among across along around behind beside besides beyond toward towards within without onto till ' +
+  'and but or nor so yet because if though although while when where whether than as since unless until ' +
+  'be am is are was were been being have has had having do does did will would shall should can could may might must ' +
+  'not oh').split(/\s+/));
+
+const SAVED_KEY = 'eg_saved_v1';
+let savedMem = null;                 /* zapas w pamięci strony, gdy magazyn niedostępny */
+function loadSaved(){
+  try{ const raw = STORE.getItem(SAVED_KEY); const v = raw ? JSON.parse(raw) : []; if(Array.isArray(v)){ savedMem = v; return v; } }catch(e){}
+  return savedMem || [];
+}
+function writeSaved(a){ savedMem = a; try{ STORE.setItem(SAVED_KEY, JSON.stringify(a)); }catch(e){} }
+function isSaved(key){ return loadSaved().some(x => x && x.key === key); }
+/* zapis wpisu: w = {key, word, lemma, kind, gl, glCtx, sent, src} — book = lektura zdania źródłowego */
+function addSaved(w){
+  const a = loadSaved(); if(a.some(x => x && x.key === w.key)) return;
+  const e = {key:w.key, word:w.word, lemma:w.lemma, kind:w.kind || 'word', gloss:w.gl || '', sentence:w.sent || '',
+             source:w.src, book:w.book || BOOK, ts:Date.now()};
+  const bn = (!w.book || w.book === BOOK) ? +BOOKNUM : (typeof EG.bookNum === 'function' ? EG.bookNum({book: w.book}) : null);
+  if(bn > 0) e.bookNum = bn;
+  if(w.glCtx && w.glCtx !== e.gloss) e.glossCtx = w.glCtx;
+  a.push(e);
+  writeSaved(a);
+}
+/* znaczenie wpisane przez użytkownika w kolekcji (userGloss) — wygrywa ze słownikowym wszędzie, gdzie gra pokazuje znaczenie */
+function userMeaning(key){
+  const k = String(key || '').toLowerCase(); if(!k) return '';
+  const x = loadSaved().find(r => r && String(r.key || '').toLowerCase() === k);
+  return x && typeof x.userGloss === 'string' ? x.userGloss.replace(/\s+/g, ' ').trim() : '';
+}
+function removeSaved(key){ writeSaved(loadSaved().filter(x => !(x && x.key === key))); }
+
+/* 'wf' = słowo funkcyjne, 'wn' = nazwa własna (oba niezapisywalne), null = słowo treściowe.
+   info = dane tokenu z paczki (func/pn), jeśli znane — mają pierwszeństwo przed heurystyką. */
+function wordClass(w, startOfSent, info){
+  if(info){ if(info.pn) return 'wn'; if(info.func) return 'wf'; if(info.lemma) return null; }
+  const lw = String(w).toLowerCase().replace(/’/g, "'"), base = lw.replace(/'s$/, '');
+  if(FUNC.has(lw) || FUNC.has(base) || /n't$/.test(lw) || /^(i|you|he|she|it|we|they|that|there|who|what)'/.test(lw)) return 'wf';
+  if(NAMES.has(base) || (/^[A-Z]/.test(w) && !startOfSent)) return 'wn';
+  return null;
+}
+
+/* ---- karty słów z przyciskiem „Dodaj do kolekcji” (gry 1, 3, 4) ----
+   e = {word, lemma, gl (słownikowe), glCtx?, kind?, sent, src, start?, info?}; zwraca HTML przycisku/stanu. */
+let CREG = [];
+function cardSave(e){
+  const cls = wordClass(e.word, e.start !== false, e.info);
+  if(cls === 'wf') return `<span class="cadd"><span class="fn">Słowo funkcyjne — nie dodaje się do kolekcji.</span></span>`;
+  if(cls === 'wn') return '';
+  const lemma = String(e.lemma || e.word).toLowerCase();
+  const w = {word: e.word, lemma, key: lemma, kind: e.kind || (/\s/.test(lemma) ? 'phrase' : 'word'),
+             gl: e.gl || '', glCtx: e.glCtx || '', sent: e.sent || '', src: e.src};
+  const id = CREG.length; CREG.push(w);
+  return `<span class="cadd" data-cid="${id}">` + (isSaved(w.key)
+    ? `<span class="okbadge">✓ W kolekcji</span><span class="dot">·</span><button class="btn undo" type="button" data-act="cundo" data-cid="${id}" aria-label="Cofnij zapis: ${esc(e.word)}">Cofnij</button>`
+    : `<button class="btn add" type="button" data-act="cadd" data-cid="${id}" aria-label="Dodaj do kolekcji: ${esc(e.word)}">Dodaj do kolekcji</button>`) + `</span>`;
+}
+/* karta słowa: etykieta, słowo, (lemat), tłumaczenie, przycisk zapisu */
+/* U020: angielskie zdanie z przyciskiem 🔊 po prawej (jak w Czytaniu); bez przycisku w trakcie gry (odsłuch dopiero po odpowiedzi) */
+function sayLine(inner, text, on){
+  return `<div class="sayline"><div class="sl-t">${inner}</div>${on ? sayBtn(text, '', 'Odsłuchaj zdanie') : ''}</div>`;
+}
+function sayBtn(text, label, aria){
+  return `<button class="audio" data-act="say" data-t="${esc(text)}" aria-label="${aria ? esc(aria) : 'Odsłuchaj: ' + esc(text)}" aria-pressed="false"><span class="ic" aria-hidden="true">🔊</span>${label ? esc(label) : ''}</button>`;
+}
+function wordCard(id, tone, label, e, extra){
+  const showLem = e.lemma && String(e.lemma).toLowerCase() !== String(e.word).toLowerCase();
+  return `<div class="g4w ${tone}" id="${id}"><span class="k">${esc(label)}</span><span class="en">${esc(e.word)}</span> ${sayBtn(e.word)}`
+    + (showLem ? `<span class="lem">(${esc(e.lemma)})</span>` : '')
+    + `<span class="pl">— ${esc(userMeaning(e.lemma || e.word) || e.show || e.gl || '')}</span>` + (extra || '') + cardSave(e) + `</div>`;
+}
+
+/* Rejestr słów bieżącego widoku (odtwarzany przy każdym render). */
+let WREG = [];
+/* Zamienia angielski tekst na HTML z dotykalnymi słowami treściowymi.
+   o.s = całe zdanie (zapisywane w kolekcji), o.src = "gra-N", o.local = {forma: {lemma, gl, kind?, func?, pn?, ctx?}},
+   o.mark = forma do podświetlenia, o.first = czy tekst zaczyna zdanie (domyślnie tak), o.book = lektura zdania. */
+function enWords(text, o){
+  o = o || {};
+  const local = o.local || {};
+  const markW = o.mark ? o.mark.toLowerCase() : null;
+  let marked = false, out = '', last = 0, first = o.first !== false, prevText = '';
+  const re = /[A-Za-z]+(?:['’][A-Za-z]+)*(?:-[A-Za-z]+)*/g; let m;
+  while((m = re.exec(text))){
+    const gapTxt = text.slice(last, m.index); out += esc(gapTxt); prevText += gapTxt;
+    const w = m[0], lw = w.toLowerCase().replace(/’/g, "'");
+    const base = lw.replace(/'s$/, '');
+    const startOfSent = first || /[.!?]["”’)]*\s*["“(]*$/.test(prevText) || /^\s*["“]$/.test(prevText);
+    const LL = local[lw] || local[base] || null;
+    const cls = wordClass(w, startOfSent, LL && (LL.func !== undefined || LL.pn !== undefined) ? LL : null);
+    let h;
+    if(cls){ h = `<span class="${cls}">${esc(w)}</span>`; }
+    else {
+      const L = LL || LEX[lw] || LEX[base] || null;
+      const lemma = L && L.lemma ? L.lemma : base, key = lemma.toLowerCase();
+      const id = WREG.length;
+      WREG.push({word: w, lemma, key, kind: (L && L.kind) || (/\s/.test(key) ? 'phrase' : 'word'), gl: L ? L.gl : '',
+                 glCtx: L && L.ctx ? L.ctx : '', sent: o.s !== undefined ? o.s : text, src: o.src || '', book: o.book || ''});
+      h = `<span class="sw${isSaved(key) ? ' sv' : ''}" role="button" tabindex="0" data-wid="${id}">${esc(w)}</span>`;
+    }
+    if(markW && !marked && (lw === markW || base === markW)){ h = `<mark>${h}</mark>`; marked = true; }
+    out += h; prevText += w; first = false; last = m.index + w.length;
+  }
+  return out + esc(text.slice(last));
+}
+const ADDTIP = `<p class="addtip">Dotknij podkreślonego słowa, żeby dodać je do kolekcji.</p>`;
+
+/* ---- dymek słowa ---- */
+const wbub = document.getElementById('wbub');
+let wbOpen = null;   /* {id, el} */
+function closeWordBubble(){
+  wbub.classList.remove('on');
+  if(wbOpen && wbOpen.el) wbOpen.el.classList.remove('open');
+  wbOpen = null;
+}
+function openWordBubble(id, el){
+  const w = WREG[id]; if(!w) return;
+  if(wbOpen && wbOpen.el) wbOpen.el.classList.remove('open');
+  wbOpen = {id, el}; el.classList.add('open');
+  document.getElementById('wbW').textContent = w.word;
+  const T = document.getElementById('wbT');
+  const showLemma = w.lemma && w.lemma !== w.word.toLowerCase();
+  T.textContent = showLemma ? (w.kind === 'phrase' ? 'fraza: ' : w.kind === 'pair' ? 'czasownik frazowy: ' : 'forma podstawowa: ') + w.lemma : ''; T.style.display = showLemma ? '' : 'none';
+  const gl = userMeaning(w.key) || w.gl || '';
+  const G = document.getElementById('wbG'); G.textContent = gl; G.style.display = gl ? '' : 'none';
+  const A = document.getElementById('wbA');
+  if(isSaved(w.key)){
+    A.innerHTML = `<span class="okbadge">✓ W kolekcji</span><span class="dot">·</span><button class="save undo" type="button" id="wb-undo" aria-label="Cofnij zapis: ${esc(w.word)}">Cofnij</button>`;
+  } else {
+    A.innerHTML = `<button class="save" type="button" id="wb-add" aria-label="Dodaj do kolekcji: ${esc(w.word)}">Dodaj do kolekcji</button>`;
+  }
+  placeBubble(el);
+}
+function placeBubble(el){
+  wbub.classList.add('on');
+  const r = el.getBoundingClientRect(), bw = wbub.offsetWidth, bh = wbub.offsetHeight;
+  let left = r.left + scrollX + r.width / 2 - bw / 2;
+  left = Math.max(scrollX + 8, Math.min(left, scrollX + document.documentElement.clientWidth - bw - 8));
+  let top = r.bottom + scrollY + 8;
+  if(r.bottom + 8 + bh > innerHeight && r.top - 8 - bh > 60) top = r.top + scrollY - bh - 8;
+  wbub.style.left = left + 'px'; wbub.style.top = top + 'px';
+}
+function paintSaved(){
+  document.querySelectorAll('#stage .sw').forEach(el => { const w = WREG[+el.dataset.wid]; if(w) el.classList.toggle('sv', isSaved(w.key)); });
+}
+wbub.addEventListener('click', e => {
+  if(!wbOpen) return;
+  const w = WREG[wbOpen.id];
+  if(e.target.closest('#wbX')){ closeWordBubble(); return; }
+  if(e.target.closest('#wb-add')){ addSaved(w); paintSaved(); openWordBubble(wbOpen.id, wbOpen.el); return; }
+  if(e.target.closest('#wb-undo')){ removeSaved(w.key); paintSaved(); openWordBubble(wbOpen.id, wbOpen.el); return; }
+});
+document.addEventListener('click', e => {
+  if(!wbub.contains(e.target) && !e.target.closest('.sw')) closeWordBubble();
+}, {capture: true});
+document.addEventListener('keydown', e => { if(e.key === 'Escape') closeWordBubble(); });
+let lastW = innerWidth;
+addEventListener('resize', () => { if(innerWidth !== lastW){ lastW = innerWidth; closeWordBubble(); } });
+function tapWord(el){
+  const id = +el.dataset.wid;
+  /* dotknięcie słowa w trakcie odliczania zatrzymuje licznik, żeby zadanie nie zniknęło spod palca */
+  if(cd && cd.g === cur){ haltCd(); el = document.querySelector(`#stage .sw[data-wid="${id}"]`); if(!el) return; }
+  if(wbOpen && wbOpen.id === id){ closeWordBubble(); return; }
+  openWordBubble(id, el);
+}
+
+/* ===================== NARZĘDZIA ===================== */
+/* ---- odsłuch: EG.speak (głos Claude), w razie braku — synteza przeglądarki ---- */
+function sayText(text){
+  return Promise.resolve().then(() => EG.speak(text, {language:'en'})).catch(() => new Promise(res => {
+    if(!('speechSynthesis' in window)) return res();
+    try{ speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = 'en-GB'; u.rate = 0.95;
+      u.onend = () => res(); u.onerror = () => res(); speechSynthesis.speak(u); }catch(e){ res(); }
+  }));
+}
+let playingBtn = null;
+function playFrom(btn, text){
+  if(playingBtn) playingBtn.classList.remove('playing');
+  playingBtn = btn; btn.classList.add('playing'); btn.setAttribute('aria-pressed', 'true');
+  sayText(text).then(() => { btn.classList.remove('playing'); btn.setAttribute('aria-pressed', 'false'); if(playingBtn === btn) playingBtn = null; });
+}
+function shuf(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function letters(n){return n+' '+(n===1?'litera':(n%10>=2&&n%10<=4&&(n%100<10||n%100>=20))?'litery':'liter');}
+/* forma hasła użyta w zdaniu (np. braid → braids, gaze → gazed) — do podświetlenia */
+function formIn(s, lemma){
+  const stem = lemma.length > 4 ? lemma.slice(0, lemma.length - 1) : lemma;
+  const m = String(s).match(new RegExp('\\b' + stem.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '[a-z]*', 'i'));
+  return m ? m[0] : lemma;
+}
+function ctxItem(head, s, w, o){
+  if(!s) return `<div class="ctxi"><div class="hd">${head}</div></div>`;
+  const en = `<div class="en">${enWords(s, Object.assign({s, mark:w}, o || {}))}</div>`;
+  return `<div class="ctxi"><div class="hd">${head}</div>${o && o.say ? sayLine(en, s, true) : en}</div>`;
+}
+/* forma słowa w zdaniu do podświetlenia: zapisana forma, jeśli jest w zdaniu, inaczej forma od lematu */
+function markIn(s, word, lemma){
+  if(!s) return lemma;
+  const fw = String(word || '').split(/\s+/)[0];
+  if(fw && new RegExp('(^|[^A-Za-z])' + fw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![A-Za-z])', 'i').test(s)) return fw;
+  return formIn(s, String(lemma).split(/\s+/)[0]);
+}
+function loc(form, lemma, gl){ const o = {}; o[String(form).toLowerCase()] = {lemma: String(lemma).toLowerCase(), gl: gl || ''}; return o; }
+
+/* ===================== WSPÓLNY SILNIK ZADAŃ =====================
+   Jedna implementacja dla 6 gier: losowanie bez powtórek (z priorytetem powtórek), stan zadania, werdykt,
+   animacja sukcesu, licznik 3-2-1 z auto-przejściem, uznanie odpowiedzi. */
+let cur = 1;                 /* aktywna gra 1..6 */
+const ST = {};               /* stan bieżącego zadania każdej gry */
+const SEEN = {}, LAST = {};  /* zadania pokazane w tej sesji i ostatnie zadanie każdej gry */
+let cd = null;               /* aktywny licznik: {g, t} */
+
+function nextIdx(g){
+  const pool = POOLS[g], n = pool.length;
+  /* U033: pomijaj zadania już zrobione (rejestr trwały); brak niewykonanych → -1 */
+  const dn = doneSet(g);
+  let cand = pool.map((it, i) => ({id: it.id, i})).filter(x => !doneHas(g, x.id, dn));
+  if(!cand.length) return -1;
+  let c2 = cand.filter(x => !(SEEN[g] && SEEN[g].has(x.i)));
+  if(!c2.length){ SEEN[g] = new Set(); c2 = cand; }
+  else if(!SEEN[g]) SEEN[g] = new Set();
+  cand = c2;
+  /* U004/U006: najpierw zadania ze słowami z kolekcji (prio), potem pozostałe */
+  const pr = cand.filter(x => pool[x.i].prio); if(pr.length) cand = pr;
+  if(cand.length > 1) cand = cand.filter(x => x.i !== LAST[g]);
+  const ranked = revRank(cand);
+  const i = ranked.length ? ranked[0].i : 0;
+  SEEN[g].add(i); LAST[g] = i;
+  return i;
+}
+function item(S){ return S.it || POOLS[S.g][S.idx]; }
+/* gry z make(): zadanie generowane z kolekcji (gry 5 i 6); gry 1–4 z puli materiałów */
+function newTask(g){
+  stopCd();
+  if(!LOADED) return;
+  let gen = null, idx = -1;
+  if(GAMES[g].make) gen = GAMES[g].make();
+  else if(!POOLS[g].length) gen = {empty: true, reason: 'nomat'};
+  else { idx = nextIdx(g); if(idx < 0) gen = {empty: true, reason: 'alldone'}; }
+  const it = gen || POOLS[g][idx];
+  const S = {g, idx, it: gen, phase:'play', grade:null, base:null, solved:false,
+             cdleft:null, msg:null};
+  Object.assign(S, it.empty ? {} : GAMES[g].init(it, S));
+  ST[g] = S;
+  if(g === cur) render(true);
+}
+
+/* werdykt: grade = Good/Hard/Again (do harmonogramu powtórek), solved = zadanie rozwiązane poprawnie */
+function finish(S, grade, solved){
+  S.phase = 'verdict'; S.base = grade; S.grade = grade; S.solved = !!solved; S.msg = null;
+  saveGrade(S);
+  render(true);
+  if(solved && S.g !== 5) startCd();          /* U021: krzyżówka bez auto-przejścia — tylko „Dalej” */
+}
+/* zapis oceny do harmonogramu powtórek (eg_review_v1) */
+function saveGrade(S){
+  const it = item(S); if(!it || it.empty) return;
+  if(S.g <= 4){ revGrade(it.id, S.g, S.grade); doneAdd(S.g, [it.id]); return; }           /* U033 */
+  const G = GAMES[S.g]; if(G.wordGrades){ const wg = G.wordGrades(S, it); wg.forEach(([key, gr]) => revGrade('w|' + key, S.g, gr)); doneAdd(S.g, wg.map(x => x[0])); }
+}
+function startCd(){
+  stopCd();
+  const S = ST[cur]; S.cdleft = 5;                 /* U023: 5 s we wszystkich grach z licznikiem */
+  render(false);
+  cd = {g: cur, t: setInterval(tick, 1000)};
+}
+function tick(){
+  if(!cd) return;
+  const g = cd.g, S = ST[g];
+  S.cdleft--;
+  if(S.cdleft <= 0){ stopCd(); newTask(g); }
+  else updCd(S);
+}
+function stopCd(){
+  if(!cd) return;
+  clearInterval(cd.t);
+  const S = ST[cd.g]; if(S) S.cdleft = null;
+  cd = null;
+}
+function updCd(S){
+  const n = document.getElementById('cdnum'), t = document.getElementById('cdtxt');
+  if(n) n.textContent = S.cdleft;
+  if(t) t.textContent = cdText(S.cdleft);
+}
+function cdText(n){ return 'Następne zadanie za ' + n + ' s.'; }
+function skipCd(){ const g = cur; stopCd(); newTask(g); }
+function haltCd(){ stopCd(); render(false); }
+/* #36: bez „Uznaj moją odpowiedź” / „Cofnij uznanie” — „Dalej” od razu daje następne zadanie */
+function goNext(){ const g = cur; stopCd(); newTask(g); }
+
+function verdictInfo(S){
+  const G = GAMES[S.g];
+  if(G.verdictText){ const v = G.verdictText(S); if(v) return v; }
+  if(S.grade === 'Good') return ['ok', 'Świetnie!', ''];
+  if(S.grade === 'Hard') return ['warn', 'Prawie', 'Jedna pomyłka po drodze.'];
+  if(S.solved) return ['warn', 'Udało się', 'Z kilkoma pomyłkami po drodze — te słowa wrócą do powtórki.'];
+  return ['bad', 'Nie tym razem', 'Poprawna odpowiedź jest pokazana niżej.'];
+}
+function verdictHead(S){
+  const [tone, title, sub] = verdictInfo(S);
+  const running = S.cdleft !== null && S.cdleft !== undefined;
+  const solvedLook = S.solved;
+  let h = `<div class="verdict ${tone}${solvedLook ? ' solved' : ''}" id="verdict" data-grade="${S.grade}">`
+    + (solvedLook ? `<span class="mark" aria-hidden="true">✓</span>` : '')
+    + `<div class="vt"><b>${esc(title)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</div>`
+    + (running ? `<span class="cdbig" id="cdnum" aria-label="licznik">${S.cdleft}</span>` : '')
+    + `</div>`;
+  if(running){
+    h += `<div class="row">
+        <button class="btn primary" id="btn-skip" data-act="skip">Następne zadanie teraz</button>
+        <button class="btn quiet" id="btn-halt" data-act="halt">Zatrzymaj licznik</button>
+      </div><p class="cdtxt" id="cdtxt">${cdText(S.cdleft)}</p>`;
+  }
+  if(S.phase === 'verdict' && !running){
+    h += `<div class="row"><button class="btn primary" id="btn-next" data-act="next">Dalej</button></div>`;
+  }
+  /* odsłuch dopiero po odpowiedzi: zdanie (gry 1–4) albo słowa zadania (gry 5–6) */
+  const it = item(S);
+  const sayW = S.g === 5 && it.e ? it.e.map(x => x.en) : S.g === 6 && it.p ? it.p.map(x => x.en) : [];
+  /* U020: odsłuch zdania (gry 1–4) stoi po prawej stronie angielskiego zdania (sayLine), nie nad nim */
+  if(sayW.length) h += `<div class="row sayrow">${sayW.map(w => sayBtn(w, w)).join('')}</div>`;
+  return h + `<hr class="vsep">`;
+}
+
+/* stan pusty gier 1–4 (brak materiału w gotowych rozdziałach) — w stylu pustego stanu gry 6 */
+function emptyMat(g){
+  const bk = BOOK ? ` <span lang="en">„${esc(BOOK)}”</span>` : '';
+  const toRead = `<a class="btn primary" href="czytanie.html">Przejdź do czytania</a>`;
+  if(g === 4 && SUBALL > 0) return `<div class="empty6" id="g4empty"><div class="big" aria-hidden="true">…</div>
+    <p>Podstawienie ćwiczy słowa, które już spotkałeś w lekturze${bk}. Przeczytaj dalej, a pojawią się zadania.</p>
+    ${toRead}</div>`;
+  /* lektura bez żadnego gotowego fragmentu (np. pierwszy batch jeszcze w przygotowaniu) */
+  if(!READYCH) return `<div class="empty6" id="g${g}empty"><div class="big" aria-hidden="true">…</div>
+    <p>Lektura${bk} jest jeszcze przygotowywana. Zadania pojawią się, gdy będzie gotowy jej pierwszy fragment.</p>
+    <a class="btn primary" href="biblioteka.html">Przejdź do biblioteki</a></div>`;
+  const what = {1: 'zdań z luką', 2: 'zdań do ułożenia (5–8 wyrazów)', 3: 'definicji', 4: 'zdań z podstawionym słowem'}[g];
+  return `<div class="empty6" id="g${g}empty"><div class="big" aria-hidden="true">…</div>
+    <p>W przygotowanej części lektury${bk} nie ma jeszcze ${what}.</p>
+    <p class="small">Czytaj dalej — materiał do tej gry pojawi się z kolejnymi fragmentami lektury.</p>
+    ${toRead}</div>`;
+}
+function render(scrollTop){
+  if(!LOADED){ renderStatus(); return; }
+  const S = ST[cur], G = GAMES[cur], it = item(S);
+  closeWordBubble(); WREG = []; CREG = [];
+  let h = `<div class="card game" id="game" data-game="${cur}" data-phase="${S.phase}"${it.empty ? ' data-empty="1"' : ''}>
+    <h2>${esc(G.title)}</h2>`;
+  if(it.empty){ h += (it.reason === 'alldone' ? renderAllDone(cur) : it.reason === 'nomat' || !G.renderEmpty ? emptyMat(cur) : G.renderEmpty(it)) + `</div>`; document.getElementById('stage').innerHTML = h; return; }
+  h += `<p class="lead">${esc(G.lead)}</p>`;
+  if(S.phase !== 'play') h += verdictHead(S);
+  h += G.render(S, it) + `</div>`;
+  document.getElementById('stage').innerHTML = h;
+  if(scrollTop && S.phase !== 'play'){
+    const v = document.getElementById('verdict');
+    if(v){ const r = v.getBoundingClientRect(); if(r.top < 60 || r.bottom > innerHeight) window.scrollTo({top: Math.max(0, scrollY + r.top - 70), behavior:'instant'}); }
+  }
+}
+/* wczytywanie / błąd wczytania lektury */
+function renderStatus(){
+  const G = GAMES[cur];
+  document.getElementById('stage').innerHTML = `<div class="card game" id="game" data-game="${cur}" data-empty="1"><h2>${esc(G.title)}</h2>`
+    + (LOADERR
+      ? `<div class="empty6" id="loaderr"><div class="big" aria-hidden="true">!</div><p>${esc(LOADERR)}</p>
+         <a class="btn primary" href="biblioteka.html">Przejdź do biblioteki</a></div>`
+      : `<div class="empty6" id="loading"><p>Wczytuję treść…</p></div>`)
+    + `</div>`;
+}
+
+/* ---- zakładki ---- */
+function setGame(g){
+  g = +g; if(g === cur && ST[g]) return;
+  stopCd();                                   /* zmiana zakładki zatrzymuje licznik */
+  cur = g;
+  document.querySelectorAll('.tab').forEach(t => {
+    const on = +t.dataset.g === g;
+    t.setAttribute('aria-selected', String(on)); t.tabIndex = on ? 0 : -1;
+  });
+  document.getElementById('stage').setAttribute('aria-labelledby', 'tab-' + g);
+  if(!LOADED){ renderStatus(); return; }
+  if(!ST[g] || (ST[g].it && ST[g].it.empty)) newTask(g); else render(false);
+}
+/* kolekcja mogła się zmienić w innym ekranie/urządzeniu — odśwież pusty stan gier 5–6 */
+function refreshFromStore(){
+  if(!LOADED) return;
+  if(ST[cur] && ST[cur].it && ST[cur].it.empty && cur >= 5 && !(cd && cd.g === cur)) newTask(cur); else paintSaved();
+}
+const unOnStorage = EG.onStorage(key => { if(!key || key === SAVED_KEY) refreshFromStore(); });
+addEventListener('pagehide', () => { try{ if(typeof unOnStorage === 'function') unOnStorage(); }catch(e){} stopCd(); });
+addEventListener('storage', e => { if(!e.key || e.key === SAVED_KEY) refreshFromStore(); });
+addEventListener('pageshow', e => { if(e.persisted) refreshFromStore(); });
+document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible') refreshFromStore(); });
+document.querySelector('.tabs').addEventListener('click', e => {
+  const t = e.target.closest('.tab'); if(t) setGame(t.dataset.g);
+});
+document.querySelector('.tabs').addEventListener('keydown', e => {
+  const k = e.key; if(!['ArrowRight','ArrowLeft','Home','End'].includes(k)) return;
+  e.preventDefault();
+  let g = cur;
+  if(k === 'ArrowRight') g = cur % 6 + 1; else if(k === 'ArrowLeft') g = (cur + 4) % 6 + 1;
+  else if(k === 'Home') g = 1; else g = 6;
+  setGame(g); document.getElementById('tab-' + g).focus();
+});
+
+/* zapis/cofnięcie z karty słowa; zatrzymuje licznik (zadanie nie znika spod palca) */
+function cardToggle(id, add){
+  const w = CREG[id]; if(!w) return;
+  if(cd && cd.g === cur) stopCd();
+  if(add) addSaved(w); else removeSaved(w.key);
+  render(false);
+  const nb = document.querySelector(`#stage .cadd[data-cid="${id}"] button`);
+  if(nb) nb.focus({preventScroll: true});
+}
+
+/* ---- jedno miejsce obsługi kliknięć w karcie gry ---- */
+document.getElementById('stage').addEventListener('click', e => {
+  const sw = e.target.closest('.sw'); if(sw){ tapWord(sw); return; }
+  const b = e.target.closest('[data-act]'); if(!b || b.disabled) return;
+  const a = b.dataset.act, S = ST[cur];
+  if(!S) return;
+  if(a === 'cadd' || a === 'cundo'){ cardToggle(+b.dataset.cid, a === 'cadd'); return; }
+  if(a === 'say'){                                   /* odsłuch zatrzymuje licznik, żeby nie przeskoczyć zadania w trakcie */
+    const t = b.dataset.t;
+    if(cd && cd.g === cur){ stopCd(); render(false); }
+    const nb = [...document.querySelectorAll('#stage .audio[data-act="say"]')].find(x => x.dataset.t === t) || b;
+    playFrom(nb, t); return;
+  }
+  switch(a){
+    case 'skip': return skipCd();
+    case 'halt': return haltCd();
+    case 'next': return goNext();
+    case 'newtask': return newTask(cur);
+    case 'redo': doneClear(cur); SEEN[cur] = new Set(); return newTask(cur);      /* U033 */
+    default: GAMES[cur].act(S, a, b.dataset, item(S));
+  }
+});
+
+document.getElementById('stage').addEventListener('keydown', e => {
+  const sw = e.target.closest('.sw'); if(!sw || (e.key !== 'Enter' && e.key !== ' ')) return;
+  e.preventDefault(); tapWord(sw);
+});
+
+/* ===================== GRY ===================== */
+const GAMES = {};
+
+/* ---------- GRA 1: LUKA ---------- */
+GAMES[1] = {
+  title: 'Luka',
+  lead: 'Wybierz słowo, które pasuje w lukę.',
+  init: it => ({pick:null, revealed:false, penalty:false, hint:false, order: shuf(it.opts.map((o,i)=>i))}),
+  verdictText(S){
+    const it = item(S);
+    if(S.pick === null) return ['bad', 'Do powtórki', 'Poprawna odpowiedź jest pokazana niżej.'];
+    const ok = it.opts[S.pick].w === it.answer;
+    if(ok && S.penalty) return ['warn', 'Dobrze, ale do powtórki', 'Tłumaczenie było odsłonięte przed odpowiedzią.'];
+    if(ok && S.hint) return ['warn', 'Dobrze, z podpowiedzią', 'To słowo wróci do powtórki trochę wcześniej.'];
+    return null;
+  },
+  render(S, it){
+    const play = S.phase === 'play';
+    /* słowa zdania są dotykalne zawsze, ale słowo z luki — dopiero po werdykcie */
+    const local = sentLocal(it.s);
+    const o = {s: it.en, src: 'gra-1', local};
+    const D = it.D;
+    const ans = play ? '?' : enWords(it.answer, Object.assign({}, o, {first: it.pre.trim() === '', local: Object.assign({}, local, {[it.answer.toLowerCase()]: {lemma: D.lemma, gl: D.gl, kind: D.kind}})}));
+    /* #34: polska podpowiedź tylko na prośbę */
+    let h = play && it.fromColl ? `<p class="srcnote" id="g1src">Słowo z Twojej kolekcji w zdaniu z lektury.</p>` : '';
+    h += (play && S.hint) ? `<div class="box" id="g1hint"><span class="label">Podpowiedź</span><div class="hint"><b>${esc(it.gloss)}</b></div></div>` : '';
+    /* U020: 🔊 po prawej stronie zdania (po odpowiedzi); U018: polskie tłumaczenie zaraz pod angielskim zdaniem */
+    h += sayLine(`<p class="en" id="g1sent">${enWords(it.pre, o)}<span class="gap${play ? '' : ' filled'}">${ans}</span>${enWords(it.post, Object.assign({}, o, {first: false}))}</p>`, it.en, !play);
+    if(!play || S.revealed) h += `<div class="tr" id="g1pl">${esc(it.pl)}</div>`;
+    h += `${ADDTIP}
+      <div class="opts" id="g1opts">`;
+    for(const oi of S.order){
+      const o = it.opts[oi], isAns = o.w === it.answer;
+      let cls = 'opt';
+      if(!play){ if(isAns) cls += ' ok'; else if(S.pick === oi) cls += ' bad'; }
+      h += `<button class="${cls}" data-act="pick" data-i="${oi}" data-w="${esc(o.w)}" ${play ? '' : 'disabled'}>${esc(o.w)}</button>`;
+    }
+    h += `</div>`;
+    if(play){
+      h += `<div class="row">
+          <button class="btn" data-act="dunno">Nie wiem</button>
+          <button class="btn quiet" data-act="hint" ${S.hint ? 'disabled' : ''}>Pokaż podpowiedź po polsku</button>
+          <button class="btn quiet" data-act="reveal" ${S.revealed ? 'disabled' : ''}>Pokaż tłumaczenie zdania</button>
+        </div>`;
+    } else {
+      /* #28: słowo z luki i (gdy wybrano złe) wybrane słowo — z tłumaczeniem i zapisem do kolekcji */
+      h += `<div id="g1words">` + wordCard('g1ans', 'org', 'Słowo z luki', {word: it.answer, lemma: D.lemma, kind: D.kind, gl: D.gl, glCtx: it.gloss, sent: it.en, src: 'gra-1'});
+      if(S.pick !== null && it.opts[S.pick].w !== it.answer){
+        const pw = it.opts[S.pick].w, P = dict(pw) || {lemma: pw, gl: ''};
+        h += wordCard('g1you', 'you', 'Twój wybór', {word: pw, lemma: P.lemma, gl: P.gl, sent: '', src: 'gra-1'});
+      }
+      h += `</div>`;
+    }
+    return h;
+  },
+  act(S, a, d, it){
+    if(S.phase !== 'play') return;
+    if(a === 'pick'){
+      S.pick = +d.i;
+      const ok = it.opts[S.pick].w === it.answer;
+      finish(S, S.penalty ? 'Again' : (ok ? (S.hint ? 'Hard' : 'Good') : 'Again'), ok && !S.penalty);
+    } else if(a === 'dunno'){ S.pick = null; finish(S, 'Again', false); }
+    else if(a === 'hint'){ S.hint = true; render(false); }
+    else if(a === 'reveal'){ S.revealed = true; S.penalty = true; render(false); }
+  }
+};
+
+/* ---------- GRA 2: ROZSYPANKA ---------- */
+/* U022/U024/U025 — uczciwa ocena. Tokeny paczki niosą przyklejoną interpunkcję („"Yes,”, „red,"”, „names.”),
+   a „--” siedzi w polu sep następnego tokenu. Kafelek = sam wyraz: bez znaków na brzegach (cudzysłowy, przecinki,
+   kropki, nawiasy, podkreślenia _that_); apostrof w środku (it's, I'm) zostaje; token z „--” w środku dzielony na wyrazy;
+   token bez liter i cyfr nie jest kafelkiem. dash = przed wyrazem stał myślnik („like a--like a”). */
+function scrClean(t){ return String(t || '').replace(/’/g, "'").replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g, ''); }
+function scrWords(s){
+  const out = [];
+  (s.tokens || []).forEach(t => {
+    const parts = String(t.t || '').split(/--+|—|–/);
+    parts.forEach((p, j) => {
+      const w = scrClean(p); if(!w) return;
+      out.push({w, func: !!t.func, dash: j > 0 || (out.length > 0 && j === 0 && /--|—|–/.test(String(t.sep || '')))});
+    });
+  });
+  /* ten sam wyraz zawsze tym samym stylem kafelka (np. dwa „a” w „like a--like a”) */
+  const fn = {}; out.forEach(x => { const k = x.w.toLowerCase(); fn[k] = (fn[k] || 0) | (x.func ? 1 : 0); });
+  out.forEach(x => { x.func = !!fn[x.w.toLowerCase()]; });
+  return out;
+}
+/* porównanie bez interpunkcji i wielkości liter */
+function scrKey(w){ return scrClean(w).toLowerCase(); }
+/* U025: zdania z powtórzeniem/zająknięciem przy myślniku („like a -- like a gimlet”, „I--I don't”) — uznawane jest
+   też ułożenie bez powtórzonej części (powtórzone wyrazy zostają wtedy w banku). Zwraca listy kluczy wyrazów. */
+function scrAlts(W){
+  const k = W.map(x => x.w.toLowerCase()), alts = [];
+  W.forEach((x, i) => {
+    if(!x.dash) return;
+    for(let n = 1; n <= 3 && i - n >= 0 && i + n <= k.length; n++){
+      if(k.slice(i - n, i).join(' ') === k.slice(i, i + n).join(' ')){ alts.push(k.slice(0, i - n).concat(k.slice(i))); break; }
+    }
+  });
+  return alts;
+}
+function scrBuilt(S, it){ return S.built.map(ti => scrKey(it.toks[ti][0])); }
+/* ułożenie poprawne: pełne zdanie (kolejność wyrazów) albo wariant bez powtórzenia */
+function scrMatch(S, it){
+  const b = scrBuilt(S, it).join(' ');
+  if(S.built.length === it.toks.length) return b === it.toks.map(t => scrKey(t[0])).join(' ');
+  return (it.alts || []).some(a => a.join(' ') === b);
+}
+
+GAMES[2] = {
+  title: 'Rozsypanka',
+  lead: 'Ułóż angielskie zdanie z rozsypanych wyrazów.',
+  init: it => ({built:[], caret:0, pool: shuf(it.toks.map((t,i)=>i)), gaveUp:false}),
+  ok(S, it){ return scrMatch(S, it); },
+  verdictText(S){
+    if(S.partial) return ['bad', 'Zdanie niepełne', `Ułożono ${S.built.length} z ${item(S).toks.length} wyrazów. Poprawne zdanie jest pokazane niżej.`];
+    if(S.grade === 'Hard') return ['ok', 'Dobrze!', S.short ? 'Zdanie ułożone poprawnie — powtórzenie z oryginału można pominąć.' : 'Zdanie ułożone poprawnie.'];
+    if(S.grade === 'Again') return ['bad', 'Nie tym razem', 'Poprawne zdanie jest pokazane niżej.'];
+    return null;
+  },
+  render(S, it){
+    const plBox = `<div class="box" id="g2pl"><span class="label">Po polsku</span><div class="hint"><b>${esc(it.pl)}</b></div></div>`;
+    let h = '';
+    if(S.phase === 'play'){
+      h += plBox;
+      h += `<p class="label">Twoje zdanie</p><div class="zone ${S.built.length ? '' : 'empty'}" id="g2built" data-ph="Dotknij wyrazu poniżej">`;
+      for(let p = 0; p <= S.built.length; p++){
+        if(S.built.length) h += `<button class="caret" data-act="caret" data-p="${p}" aria-pressed="${S.caret === p}" aria-label="wstaw tutaj"></button>`;
+        if(p < S.built.length){ const ti = S.built[p];
+          h += `<button class="tile ${it.toks[ti][1] ? 'func' : ''}" data-act="take" data-p="${p}">${esc(it.toks[ti][0])}</button>`; }
+      }
+      h += `</div><p class="label">Wyrazy</p>
+        <div class="zone ${S.pool.length ? '' : 'empty'}" id="g2pool" data-ph="Wszystkie wyrazy użyte">
+        ${S.pool.map(ti => `<button class="tile ${it.toks[ti][1] ? 'func' : ''}" data-act="put" data-ti="${ti}">${esc(it.toks[ti][0])}</button>`).join('')}
+        </div>
+        <div class="row">
+          <button class="btn primary" id="g2check" data-act="check" ${S.built.length ? '' : 'disabled'}>Sprawdź</button>
+          <button class="btn" data-act="dunno">Nie wiem — pokaż zdanie</button>
+          <button class="btn quiet" data-act="skiptask">Inne zdanie</button>
+        </div>
+        <p class="small">Dotknij wyrazu w zdaniu, żeby go zdjąć. Dotknij przerwy między wyrazami, żeby wstawić tam następny. „Sprawdź” sprawdza zdanie w dowolnej chwili (niepełne — pokaże poprawne); po ułożeniu ostatniego wyrazu zdanie sprawdzi się samo.</p>`;
+    } else {
+      /* U020: 🔊 po prawej stronie poprawnego zdania; U018: polskie tłumaczenie zaraz pod nim */
+      h += `<div class="box"><span class="label">Poprawne zdanie</span>${sayLine(`<div class="en" id="g2en">${enWords(it.en, {s: it.en, src: 'gra-2', local: sentLocal(it.s)})}</div>`, it.en, true)}</div>${plBox}${ADDTIP}`;
+      if(!GAMES[2].ok(S, it) && S.built.length){
+        /* wyrazy na złym miejscu podkreślone; niewykorzystane wyrazy wypisane osobno */
+        const ref = it.toks.map(t => scrKey(t[0])), mine = scrBuilt(S, it);
+        const words = S.built.map((ti, i) => mine[i] === ref[i] ? esc(it.toks[ti][0]) : `<span class="miss">${esc(it.toks[ti][0])}</span>`).join(' ');
+        h += `<div class="tr" id="g2mine">Twoje ułożenie: <span class="en" style="font-size:16.5px">${words}</span>`
+          + (S.pool.length ? `<br>Nieużyte wyrazy: <span class="en" style="font-size:16.5px">${esc(S.pool.map(ti => it.toks[ti][0]).join(', '))}</span>` : '') + `</div>`;
+      }
+    }
+    return h;
+  },
+  act(S, a, d, it){
+    if(S.phase !== 'play') return;
+    if(a === 'put'){
+      const ti = +d.ti; S.pool = S.pool.filter(x => x !== ti); S.built.splice(S.caret, 0, ti); S.caret++;
+      if(!S.pool.length){ finish(S, GAMES[2].ok(S, it) ? 'Hard' : 'Again', GAMES[2].ok(S, it)); return; }   /* #20: ostatni wyraz = sprawdzenie */
+      render(false);
+    }
+    else if(a === 'take'){ const ti = S.built.splice(+d.p, 1)[0]; S.pool.push(ti); if(S.caret > +d.p) S.caret--; if(S.caret > S.built.length) S.caret = S.built.length; render(false); }
+    else if(a === 'caret'){ S.caret = +d.p; render(false); }
+    else if(a === 'skiptask'){ newTask(2); }
+    else if(a === 'dunno'){ S.gaveUp = true; finish(S, 'Again', false); }
+    else if(a === 'check'){                       /* U005: sprawdzenie bieżącego ułożenia, także niepełnego */
+      if(!S.built.length) return;
+      if(S.pool.length && GAMES[2].ok(S, it)){ S.short = true; finish(S, 'Hard', true); return; }   /* U025: wariant bez powtórzenia */
+      if(S.pool.length){ S.partial = true; finish(S, 'Again', false); return; }
+      finish(S, GAMES[2].ok(S, it) ? 'Hard' : 'Again', GAMES[2].ok(S, it));
+    }
+  }
+};
+
+/* ---------- GRA 3: DEFINICJA → 4 SŁOWA ---------- */
+GAMES[3] = {
+  title: 'Definicja',
+  lead: 'Które słowo pasuje do angielskiej definicji?',
+  init: it => ({pick:null, revealed:false, penalty:false,
+    opts: shuf([{w:it.lemma, correct:true}].concat(it.dist.map(d => ({w:d.w, correct:false}))))}),
+  verdictText(S){
+    if(S.penalty) return S.pick !== null && S.opts[S.pick].correct
+      ? ['warn', 'Dobrze, ale do powtórki', 'Tłumaczenie było odsłonięte przed odpowiedzią.']
+      : ['bad', 'Nie tym razem', 'Poprawna odpowiedź jest pokazana niżej.'];
+    return null;
+  },
+  render(S, it){
+    const play = S.phase === 'play';
+    let h = play ? (it.prio
+      ? `<p class="srcnote" id="g3src">Słowo z Twojej kolekcji.</p>`
+      : `<p class="srcnote" id="g3src">Słowo spoza Twojej kolekcji — z lektury${it.book ? ` <span lang="en">„${esc(it.book)}”</span>` : ''}. Słów z kolekcji z gotową definicją jest jeszcze za mało.</p>`) : '';
+    h += `<div class="box def"><span class="label">Definicja</span><div class="en" id="g3def">${esc(it.def)}</div></div>
+      <div class="opts two" id="g3opts">`;
+    S.opts.forEach((o, i) => {
+      let c = 'opt';
+      if(!play){ if(o.correct) c += ' ok'; else if(S.pick === i) c += ' bad'; }
+      h += `<button class="${c}" data-act="pick" data-i="${i}" data-w="${esc(o.w)}" ${play ? '' : 'disabled'}>${esc(o.w)}</button>`;
+    });
+    h += `</div>`;
+    if(play){
+      h += `<div class="row"><button class="btn quiet" data-act="reveal" ${S.revealed ? 'disabled' : ''}>Pokaż polskie tłumaczenie</button></div>`;
+      if(S.revealed) h += `<div class="tr"><b>${esc(it.gloss)}</b></div>`;
+    } else {
+      const f = it.form;
+      /* #27/#28: tłumaczenie poprawnego słowa i (po złej odpowiedzi) słowa wybranego — oba można zapisać */
+      h += `<div id="g3words">` + wordCard('g3ok', 'org', 'Poprawna odpowiedź', {word: it.lemma, lemma: it.lemma, gl: it.gloss, sent: it.ctx, src: 'gra-3'});
+      if(S.pick !== null && !S.opts[S.pick].correct){
+        const pw = S.opts[S.pick].w, P = dict(pw) || {lemma: pw, gl: ''};
+        h += wordCard('g3you', 'you', 'Twój wybór', {word: pw, lemma: P.lemma, gl: P.gl, sent: '', src: 'gra-3'});
+      }
+      h += `</div>`;
+      const local = Object.assign(sentLocal(it.s), loc(f, it.lemma, it.gloss));
+      /* U020: 🔊 po prawej stronie zdania z lektury; U018: tłumaczenie zaraz pod nim */
+      h += `<p class="label">W lekturze</p>` + ctxItem(`<b>${esc(it.lemma)}</b> — ${esc(it.gloss)}`, it.ctx, f, {src: 'gra-3', local, say: true});
+      h += (it.pl ? `<div class="tr" id="g3pl">${esc(it.pl)}</div>` : '') + ADDTIP;
+    }
+    return h;
+  },
+  act(S, a, d, it){
+    if(S.phase !== 'play') return;
+    if(a === 'pick'){ S.pick = +d.i; const ok = S.opts[S.pick].correct; finish(S, S.penalty ? 'Again' : (ok ? 'Good' : 'Again'), ok && !S.penalty); }
+    else if(a === 'reveal'){ S.revealed = true; S.penalty = true; render(false); }
+  }
+};
+
+/* ---------- GRA 4: PODSTAWIENIE ---------- */
+/* wyrazy zdania z tokenów paczki (indeksy zgodne z token_index); „--” między wyrazami jako interpunkcja */
+function g4toks(s){
+  const T = s.tokens || [];
+  return T.map((tk, i) => {
+    const m = String(tk.t).match(/^([^A-Za-z0-9]*)([A-Za-z0-9][A-Za-z0-9'’-]*?)?([^A-Za-z0-9]*)$/);
+    const r = m ? {pre:m[1] || '', core:m[2] || null, post:m[3] || ''} : {pre:tk.t, core:null, post:''};
+    const nx = T[i + 1];
+    r.join = !!(nx && nx.sep === '--');
+    if(r.join) r.post += '--';
+    return r;
+  });
+}
+function g4build(it){
+  const t = g4toks(it.s); let si = it.ti;
+  if(!t[si] || t[si].core !== it.orig){ si = t.findIndex(x => x.core === it.orig); }
+  if(si >= 0) t[si] = Object.assign({}, t[si], {core: it.sub});
+  return {t, si};
+}
+/* tłumaczenia po werdykcie: oryginał/podstawione z paczki (gloss.orig/sub), pozostałe wyrazy z tokenów (ctx) */
+function g4pl(it){
+  const t = {};
+  (it.s.tokens || []).forEach((tk, i) => {
+    if(i === it.ti) return;
+    const k = String(tk.k || '').toLowerCase(); if(!k || t[k]) return;
+    const I = tokInfo(tk, it.s._pkg);
+    t[k] = tk.func ? (tk.blk ? '(' + tk.blk + ')' : '') : (I.kind !== 'word' && I.ctx ? I.ctx : (tk.ctx || tk.pl || tk.gl || ''));
+  });
+  return {orig: it.gl.orig, sub: it.gl.sub, t};
+}
+GAMES[4] = {
+  title: 'Podstawienie',
+  lead: 'Jedno słowo w zdaniu podmieniono na niepasujące. Wskaż je.',
+  init: it => { const b = g4build(it); return {pick:null, revealed:false, penalty:false, toks:b.t, si:b.si}; },
+  verdictText(S){
+    if(S.penalty) return S.pick === S.si
+      ? ['warn', 'Dobrze, ale do powtórki', 'Tłumaczenie było odsłonięte przed odpowiedzią.']
+      : ['bad', 'Nie tym razem', 'Poprawna odpowiedź jest pokazana niżej.'];
+    return null;
+  },
+  render(S, it){
+    const play = S.phase === 'play';
+    let h = `<p class="sent" id="g4sent">`;
+    S.toks.forEach((tk, i) => {
+      if(tk.pre) h += `<span class="punct">${esc(tk.pre)}</span>`;
+      if(tk.core !== null){
+        let cls = 'tok';
+        if(!play){ if(i === S.si) cls += ' ok'; else if(S.pick === i) cls += ' bad'; }
+        h += `<button class="${cls}" data-act="pick" data-i="${i}" ${play ? '' : 'disabled'}>${esc(tk.core)}</button>`;
+      }
+      if(tk.post) h += `<span class="punct">${esc(tk.post)}</span>`;
+      if(!tk.join) h += ' ';
+    });
+    h += `</p>`;
+    if(play){
+      if(S.revealed) h += `<div class="tr" id="g4pl">${esc(it.pl)}</div>`;      /* U018: tłumaczenie zaraz pod zdaniem */
+      h += `<div class="row"><button class="btn quiet" data-act="reveal" ${S.revealed ? 'disabled' : ''}>Pokaż polskie tłumaczenie zdania</button></div>`;
+    } else {
+      /* #21: po werdykcie tłumaczenie słowa podstawionego, oryginału i (gdy wskazano złe) słowa wskazanego */
+      const x = g4pl(it);
+      const local = sentLocal(it.s);
+      const T = it.s.tokens || [], oTok = T[it.ti], OI = oTok ? tokInfo(oTok, it.s._pkg) : null;
+      const DO = OI ? {lemma: OI.lemma, gl: OI.gl || x.orig.gl, kind: OI.kind} : (dict(it.orig) || {lemma: x.orig.lemma, gl: x.orig.gl});
+      const DS = dict(it.sub) || {lemma: x.sub.lemma || it.sub, gl: x.sub.gl};
+      local[it.orig.toLowerCase()] = {lemma: DO.lemma, gl: DO.gl, kind: DO.kind};
+      const o = {s: it.en, src: 'gra-4', local};
+      /* U020: 🔊 po prawej stronie oryginalnego zdania; U018: tłumaczenie zaraz pod nim */
+      h += `<div class="box"><span class="label">Oryginalne zdanie</span>${sayLine(`<div class="en" id="g4orig">${enWords(it.en, Object.assign({mark: it.orig}, o))}</div>`, it.en, true)}</div>`;
+      h += `<div class="tr" id="g4pl">${esc(it.pl)}</div>`;
+      /* #28: każde słowo z kart można dodać do kolekcji (gloss = znaczenie słownikowe z karty).
+         Słowo podstawione nie występuje w lekturze — zapisuje się bez zdania. */
+      h += `<div id="g4words">`
+        + wordCard('g4sub', 'sub', 'Podstawione', {word: it.sub, lemma: DS.lemma, gl: DS.gl, glCtx: x.sub.gl, show: x.sub.gl || DS.gl, sent: '', src: 'gra-4'})
+        + wordCard('g4org', 'org', 'W oryginale', {word: it.orig, lemma: DO.lemma, kind: DO.kind, gl: DO.gl, glCtx: x.orig.gl, show: x.orig.gl || DO.gl, sent: it.en, src: 'gra-4'});
+      if(S.pick !== null && S.pick !== S.si){
+        const pw = S.toks[S.pick].core, pk = String(pw).toLowerCase().replace(/’/g, "'");
+        const PI = T[S.pick] ? tokInfo(T[S.pick], it.s._pkg) : null;
+        h += wordCard('g4you', 'you', 'Wskazane przez Ciebie',
+          {word: pw, lemma: PI ? PI.lemma : pk, kind: PI && PI.kind, gl: PI ? PI.gl : '', glCtx: x.t[pk] || '', show: x.t[pk] || (PI ? PI.gl : ''),
+           sent: it.en, src: 'gra-4', start: S.pick === 0, info: PI},
+          `<span class="why">To słowo jest w oryginalnym zdaniu.</span>`);
+      }
+      h += `</div>` + ADDTIP;
+      h += `<div class="box"><span class="label">Dlaczego nie pasuje</span><div class="hint">${esc(it.why)}</div></div>`;
+    }
+    return h;
+  },
+  act(S, a, d, it){
+    if(S.phase !== 'play') return;
+    if(a === 'pick'){ S.pick = +d.i; const ok = S.pick === S.si; finish(S, S.penalty ? 'Again' : (ok ? 'Good' : 'Again'), ok && !S.penalty); }
+    else if(a === 'reveal'){ S.revealed = true; S.penalty = true; render(false); }
+  }
+};
+
+/* ---------- kolekcja jako źródło zadań (gry 5 i 6) ---------- */
+/* krótka polska strona: pierwsze znaczenie (przed przecinkiem/średnikiem), jeśli glosa jest długa */
+function shortGloss(g){
+  g = String(g || '').replace(/\s+/g, ' ').trim();
+  if(g.length > 18){ const f = g.split(/[;,]/)[0].trim(); if(f) g = f; }
+  return g;
+}
+/* polska strona: bez wyjaśnień w cudzysłowie, bez „=”, bez dopisków „(tylko w wyrażeniu…)” */
+function cleanGloss(g){
+  g = String(g || '').replace(/\s+/g, ' ').trim();
+  if(/^\(?\s*tylko w wyra/i.test(g)) return '';
+  const parts = g.split(/[;,]/).map(x => x.trim()).filter(x => x && !/[„”"“=]/.test(x) && !/^\(.*\)$/.test(x));
+  return parts.join(', ');
+}
+/* #37: aktualny słownik lektury (lexicon paczek) zastępuje glosy zapisane wcześniej w kolekcji */
+/* tytuł lektury rekordu kolekcji: pole book, a gdy go brak — z numeru bookNum */
+function recBook(x){
+  if(x && typeof x.book === 'string' && x.book.trim()) return x.book;
+  const n = x ? parseInt(x.bookNum, 10) : NaN;
+  return n > 0 && NUM2TITLE[n] ? NUM2TITLE[n] : '';
+}
+function currentGloss(x){
+  if(x && typeof x.userGloss === 'string' && x.userGloss.trim()) return x.userGloss.trim();   /* decyzja 02.12: znaczenie użytkownika wygrywa */
+  const L = LEXR[recBook(x)];
+  if(L){ for(const k of [x.lemma, x.key, x.word]){ const v = k && L[String(k).toLowerCase()]; if(v) return v; } }
+  return x.gloss;
+}
+/* słowo bez samodzielnego znaczenia (lexicon: phrase_only) — pomijane w grach 5–6 (frazy zostają) */
+function phraseOnly(x){
+  if(x.kind === 'phrase' || x.kind === 'pair') return false;
+  const P = PHRONLY[recBook(x)]; if(!P) return false;
+  return [x.lemma, x.key].some(k => k && P.has(String(k).toLowerCase()));
+}
+function enOf(x){
+  if(x.kind === 'phrase') return String(x.word || x.lemma || x.key).trim();
+  if(x.kind === 'pair') return String(x.lemma || x.word || x.key).trim();
+  return fixLemma(x.lemma || x.key || x.word, x.word || x.key).trim();     /* U008: nigdy ucięty lemat */
+}
+/* U009: polska glosa zgodna z częścią mowy angielskiego słowa. Pipeline bywa myli (triangular → „trójkąt”
+   zamiast „trójkątny”): dla przymiotnika (token ADJ / amod albo typowa końcówka) bierzemy znaczenie, które
+   wygląda na polski przymiotnik (-y/-i), z glosy albo ze znaczenia w zdaniu; gdy takiego brak — słowo pomijamy. */
+const ADJ_EN = /(ular|al|ous|ful|ive|ic|less|able|ible|ish|ary|ory)$/;
+function plAdj(p){ const w = String(p).trim().split(/\s+/).pop() || ''; return /[yi]$/.test(w); }
+function plAdjBase(p){
+  p = String(p || '').replace(/\s+/g, ' ').trim(); if(!p || /\s/.test(p)) return plAdj(p) ? p : '';
+  if(/[yi]$/.test(p)) return p;
+  const m = /^(.*?)(iego|iemu|iej|ich|imi|im|ego|emu|ej|ych|ymi|ym|ą|a|e)$/.exec(p); if(!m || m[1].length < 4) return '';
+  return m[1] + (/[kg]$/.test(m[1]) || /^i/.test(m[2]) ? 'i' : 'y');
+}
+function posGloss(x, gl){
+  if(!gl || x.kind === 'phrase' || x.kind === 'pair') return gl;
+  const w = String(x.word || x.lemma || '').toLowerCase(), T = TOKI[recBook(x)] || {};
+  if(enOf(x).toLowerCase() !== w) return gl;     /* w grze stoi lemat innej formy (glowing → glow) — glosa lematu */
+  const ti = T[w] || T[String(x.lemma || '').toLowerCase()] || null;
+  const sufx = ADJ_EN.test(w) && !/(ly|y)$/.test(w) && w.length > 5;
+  const adj = ti ? (ti.upos === 'ADJ' || ti.dep === 'amod') : sufx;   /* sama końcówka nie wystarcza (animal, music) */
+  if(!adj) return gl;
+  const parts = gl.split(/[;,]/).map(t => t.trim()).filter(Boolean);
+  if(plAdj(parts[0])) return gl;
+  const alt = parts.find(plAdj) || plAdjBase(x.glossCtx) || plAdjBase(ti && ti.ctx);
+  if(alt) return alt;
+  return sufx ? '' : gl;      /* wyraźny przymiotnik bez polskiego przymiotnika w danych — nie robimy złej pary */
+}
+/* wpisy z niepustym gloss, unikalne po polskiej stronie i po angielskiej (para jednoznaczna);
+   kolejność: najpierw słowa zaległe do powtórki, potem nowe, potem pozostałe (eg_review_v1) */
+function glossed(maxWords){
+  const out = [], seenPl = new Set(), seenEn = new Set();
+  const ranked = revRank(loadSaved().filter(x => x && typeof x.key === 'string').map(x => ({id: 'w|' + x.key, x}))).map(o => o.x);
+  ranked.forEach(x => {
+    if(!['word', 'pair', 'phrase', undefined].includes(x.kind)) return;
+    if(phraseOnly(x) && !(typeof x.userGloss === 'string' && x.userGloss.trim())) return;
+    const ug = typeof x.userGloss === 'string' ? x.userGloss.replace(/\s+/g, ' ').trim() : '';
+    const gl = ug || posGloss(x, cleanGloss(currentGloss(x)));
+    if(!gl) return;                               /* słowo bez samodzielnego znaczenia — nie do gier 5–6 */
+    const en = enOf(x);
+    /* lemat poprawiony z uciętego (bloomi → bloomy): glosa stopnia najwyższego „najbardziej X” → „X” */
+    const glB = !ug && en.toLowerCase() !== String(x.lemma || '').toLowerCase() ? gl.replace(/(^|[;,]\s*)najbardziej\s+/g, '$1') : gl;
+    const pl = ug || shortGloss(glB);   /* znaczenie użytkownika dosłownie, bez skracania */
+    if(!en || !pl || en.split(/\s+/).length > maxWords) return;
+    const kp = pl.toLowerCase(), ke = en.toLowerCase();
+    if(seenPl.has(kp) || seenEn.has(ke)) return;
+    seenPl.add(kp); seenEn.add(ke);
+    out.push({en, pl, key: x.key, word: x.word || en, lemma: x.lemma || en, sent: String(x.sentence || ''), book: recBook(x), gloss: gl});
+  });
+  return out;
+}
+
+/* Generator krzyżówki z kolekcji: słowa 3–7 liter (a–z, pełne formy podstawowe — lemat poprawiony fixLemma),
+   4–6 krzyżujących się haseł, bank = tylko hasła (U008), walidacja skrzyżowań i przyległości. */
+const CW_MIN = 5;
+function genCrossword(cands){
+  const MAXC = 8, MAXR = 9;
+  if(cands.length < CW_MIN) return null;
+  const take = Math.min(6, cands.length);
+  for(let attempt = 0; attempt < 160; attempt++){
+    const pool = shuf(cands), words = pool.slice(0, take);
+    const grid = new Map(), placed = [];
+    const at = (r, c) => grid.get(r + ',' + c);
+    const bbox = extra => { let r0 = 1e9, r1 = -1e9, c0 = 1e9, c1 = -1e9;
+      const add = (r, c) => { r0 = Math.min(r0, r); r1 = Math.max(r1, r); c0 = Math.min(c0, c); c1 = Math.max(c1, c); };
+      grid.forEach((v, k) => { const [r, c] = k.split(',').map(Number); add(r, c); });
+      (extra || []).forEach(([r, c]) => add(r, c));
+      return {r0, r1, c0, c1, w: c1 - c0 + 1, h: r1 - r0 + 1}; };
+    const cellsFor = (w, r, c, d) => [...w].map((ch, i) => d === 'A' ? [r, c + i, ch] : [r + i, c, ch]);
+    const fits = (w, r, c, d) => {
+      const cs = cellsFor(w, r, c, d); let cross = 0;
+      const [br, bc] = d === 'A' ? [r, c - 1] : [r - 1, c];
+      const [ar, ac] = d === 'A' ? [r, c + w.length] : [r + w.length, c];
+      if(at(br, bc) || at(ar, ac)) return -1;
+      for(const [rr, cc, ch] of cs){
+        const g = at(rr, cc);
+        if(g){ if(g.ch !== ch || g.dirs.includes(d)) return -1; cross++; continue; }
+        const nb = d === 'A' ? [[rr - 1, cc], [rr + 1, cc]] : [[rr, cc - 1], [rr, cc + 1]];
+        if(nb.some(([x, y]) => at(x, y))) return -1;
+      }
+      const b = bbox(cs.map(([x, y]) => [x, y]));
+      if(b.w > MAXC || b.h > MAXR) return -1;
+      return cross;
+    };
+    const put = (w, r, c, d) => { cellsFor(w, r, c, d).forEach(([rr, cc, ch]) => {
+      const k = rr + ',' + cc, g = grid.get(k); if(g) g.dirs.push(d); else grid.set(k, {ch, dirs:[d]}); });
+      placed.push({w, r, c, d}); };
+    put(words[0].en, 0, 0, Math.random() < .5 ? 'A' : 'D');
+    for(const x of words.slice(1)){
+      const opts = [];
+      placed.forEach(p => [...p.w].forEach((pch, pi) => [...x.en].forEach((ch, i) => {
+        if(ch !== pch) return;
+        const d = p.d === 'A' ? 'D' : 'A';
+        const pr = p.d === 'A' ? p.r : p.r + pi, pc = p.d === 'A' ? p.c + pi : p.c;
+        const r = d === 'A' ? pr : pr - i, c = d === 'A' ? pc - i : pc;
+        const k = fits(x.en, r, c, d); if(k > 0){ const b = bbox(cellsFor(x.en, r, c, d)); opts.push({r, c, d, s: b.w * b.h - k * 3 + Math.random() * 4}); }
+      })));
+      if(!opts.length) continue;
+      opts.sort((a, b) => a.s - b.s); const o = opts[0];
+      put(x.en, o.r, o.c, o.d);
+    }
+    if(placed.length < 4) continue;
+    /* normalizacja i walidacja: maksymalne ciągi ≥ 2 liter mają się pokrywać dokładnie ze słowami */
+    const B = bbox(), rows = B.h, cols = B.w;
+    const L = {}; grid.forEach((v, k) => { const [r, c] = k.split(',').map(Number); L[(r - B.r0) + ',' + (c - B.c0)] = v.ch; });
+    const words2 = placed.map(p => ({w: p.w, r: p.r - B.r0, c: p.c - B.c0, d: p.d}));
+    const runs = [];
+    for(let r = 0; r < rows; r++) for(let c = 0; c < cols; c++){
+      if(!L[r+','+c]) continue;
+      for(const d of ['A', 'D']){
+        const [pr, pc] = d === 'A' ? [r, c - 1] : [r - 1, c]; if(L[pr+','+pc]) continue;
+        let s = '', rr = r, cc = c; while(L[rr+','+cc]){ s += L[rr+','+cc]; if(d === 'A') cc++; else rr++; }
+        if(s.length >= 2) runs.push(d + r + ',' + c + ':' + s);
+      }
+    }
+    const want = words2.map(p => p.d + p.r + ',' + p.c + ':' + p.w);
+    if(runs.length !== want.length || !want.every(x => runs.includes(x))) continue;
+    /* numeracja standardowa: kratki startowe w kolejności wierszy */
+    const starts = [...new Set(words2.map(p => p.r * 100 + p.c))].sort((a, b) => a - b);
+    const byEn = {}; words.forEach(x => { byEn[x.en] = x; });
+    const e = words2.map(p => ({n: starts.indexOf(p.r * 100 + p.c) + 1, d: p.d, r: p.r, c: p.c, en: p.w, pl: byEn[p.w].pl,
+                                 ctx: byEn[p.w].sent, word: byEn[p.w].word, book: byEn[p.w].book, key: byEn[p.w].key}));
+    /* U008: bank = dokładnie hasła krzyżówki (bez dodatkowych słów) */
+    return {rows, cols, e, fromCollection: true};
+  }
+  return null;
+}
+function cwCandidates(){
+  return glossed(1).filter(x => /^[a-z]{3,7}$/.test(x.en.toLowerCase())).map(x => Object.assign({}, x, {en: x.en.toLowerCase()}));
+}
+
+/* ---------- GRA 5: KRZYŻÓWKA ----------
+   Poprawne słowo dla zaznaczonego hasła jest ZAWSZE przyjmowane — jeśli koliduje na skrzyżowaniu
+   z wcześniej wpisanym (a więc błędnym) słowem, to błędne słowo wraca do banku. Start: hasło o najniższym
+   numerze; auto-przejście po numerach; dotknięcie kratki z numerem zaznacza hasło, które się w niej zaczyna. */
+function cellsOf(e){ const a = []; for(let i = 0; i < e.en.length; i++) a.push(e.d === 'A' ? [e.r, e.c+i] : [e.r+i, e.c]); return a; }
+function dirName(d){ return d === 'A' ? 'poziomo' : 'pionowo'; }
+function entryLabel(e){ return e.n + ' ' + dirName(e.d); }
+GAMES[5] = {
+  title: 'Krzyżówka',
+  lead: 'Wybierz hasło (z listy albo kratkę), potem dotknij angielskiego słowa z banku. Polską podpowiedź odsłonisz przyciskiem.',
+  /* krzyżówka WYŁĄCZNIE z kolekcji: ≥ 5 słów 3–7 liter z tłumaczeniem; inaczej stan pusty */
+  make(){
+    const c0 = cwCandidates(), dn = doneSet(5), c = c0.filter(x => !doneHas(5, x.key, dn));   /* U033: bez słów już zrobionych */
+    if(c0.length >= CW_MIN && c.length < CW_MIN) return {empty: true, reason: 'alldone'};
+    const cw = c.length >= CW_MIN ? genCrossword(c) : null;
+    return cw || {empty: true, n: c.length, total: loadSaved().filter(x => x && typeof x.key === 'string').length, failed: c.length >= CW_MIN};
+  },
+  renderEmpty(it){
+    return `<div class="empty6" id="g5empty"><div class="big" aria-hidden="true">#</div>
+      <p>${it.failed
+        ? 'Z Twoich słów nie udało się teraz ułożyć krzyżujących się haseł. Dodaj kilka kolejnych krótkich słów (3–7 liter) do kolekcji.'
+        : `Zapisz najpierw kilka słów w Czytaniu — do krzyżówki potrzeba co najmniej ${CW_MIN} krótkich słów (3–7 liter) z kolekcji.`} <span class="cnt">Masz teraz ${it.n}.</span></p>
+      ${it.total > it.n ? `<p class="small">Do krzyżówki liczą się pojedyncze słowa z polskim tłumaczeniem.</p>` : ''}
+      <a class="btn primary" id="g5read" href="czytanie.html">Przejdź do czytania</a></div>`;
+  },
+  init(it){
+    const map = {};
+    it.e.forEach((e, ei) => cellsOf(e).forEach(([r, c], pos) => { (map[r+','+c] = map[r+','+c] || []).push({ei, pos}); }));
+    const ord = it.e.map((e, i) => i).sort((a, b) => it.e[a].n - it.e[b].n || (it.e[a].d === 'A' ? -1 : 1));
+    const start = {}; it.e.forEach((e, ei) => { (start[e.r+','+e.c] = start[e.r+','+e.c] || []).push(ei); });
+    /* #22: polskie definicje ukryte; shown[ei] = odsłonięta, plShown = liczba odsłoniętych */
+    return {fill: it.e.map(() => null), sel: ord[0], ord, map, start, err:0, tries:0, lastWrong:[], shown: it.e.map(() => false), plShown: 0,
+            bad: new Set(), bank: shuf(it.e.map(e => e.en))};   /* U008: w banku tyle słów, ile haseł */
+  },
+  /* oceny słów do powtórek: hasło z pomyłką = Again, z odsłoniętą definicją = Hard, inaczej Good */
+  wordGrades(S, it){ return it.e.map((e, i) => [e.key, S.bad.has(i) ? 'Again' : S.shown[i] ? 'Hard' : 'Good']); },
+  letterAt(S, r, c, fill){ for(const {ei, pos} of S.map[r+','+c] || []) if(fill[ei]) return fill[ei][pos]; return ''; },
+  render(S, it){
+    const play = S.phase === 'play', G = GAMES[5];
+    const selCells = new Set(play ? cellsOf(it.e[S.sel]).map(([r, c]) => r+','+c) : []);
+    const wrongCells = new Set();
+    S.lastWrong.forEach(ei => { if(!S.fill[ei]) cellsOf(it.e[ei]).forEach(([r, c]) => wrongCells.add(r+','+c)); });
+    const startNum = {}; it.e.forEach(e => { startNum[e.r+','+e.c] = e.n; });
+    let h = '';
+    if(play) h += `<p class="srcnote" id="g5src">Hasła z Twojej kolekcji.</p>`;
+    if(play && S.msg) h += `<div class="note ${S.msg.t} pop" id="g5msg" role="status">${S.msg.h}</div>`;
+    h += `<div class="cwgrid ${play ? '' : 'solved'}" id="cwgrid" style="--cols:${it.cols};grid-template-columns:repeat(${it.cols},var(--cs))">`;
+    for(let r = 0; r < it.rows; r++) for(let c = 0; c < it.cols; c++){
+      const k = r+','+c;
+      if(!S.map[k]){ h += `<div class="bl"></div>`; continue; }
+      const L = play ? G.letterAt(S, r, c, S.fill) : G.letterAt(S, r, c, it.e.map(e => e.en));
+      const cls = ['cl']; if(selCells.has(k)) cls.push('on'); if(wrongCells.has(k)) cls.push('wrong'); if(!play) cls.push('done');
+      h += `<button class="${cls.join(' ')}" data-act="cell" data-r="${r}" data-c="${c}" ${play ? '' : 'disabled'} aria-label="kratka${startNum[k] ? ' numer ' + startNum[k] : ''}${L ? ', litera ' + L : ''}">${startNum[k] ? `<span class="num">${startNum[k]}</span>` : ''}${esc(L)}</button>`;
+    }
+    h += `</div>`;
+    if(play){
+      const e = it.e[S.sel];
+      const fillTxt = S.fill[S.sel] ? ` <span class="fw">→ ${esc(S.fill[S.sel])}</span>` : '';
+      h += `<div class="selclue" id="g5sel" data-ei="${S.sel}"><div class="k">${esc(entryLabel(e))} · ${letters(e.en.length)}</div>
+        <div class="v">${S.shown[S.sel]
+          ? `<span id="g5pl">${esc(e.pl)}</span>${fillTxt}`
+          : `${fillTxt ? fillTxt.trim() + '<br>' : ''}<button class="btn plbtn" id="g5showpl" data-act="showpl">Pokaż po polsku</button>`}</div></div>`;
+      h += `<p class="label">Bank słów</p><div class="zone" id="g5bank">`;
+      S.bank.forEach((w, bi) => {
+        const at = S.fill.indexOf(w);
+        h += `<button class="tile ${at >= 0 ? 'used' : ''}" data-act="pick" data-bi="${bi}" data-w="${esc(w)}">${esc(w)}${at >= 0 ? `<span class="where">${it.e[at].n}${it.e[at].d === 'A' ? '→' : '↓'}</span>` : ''}</button>`;
+      });
+      h += `</div><div class="row"><button class="btn quiet" data-act="clear" ${S.fill[S.sel] ? '' : 'disabled'}>Wyczyść zaznaczone hasło</button></div>`;
+      h += `<div class="cluecols" id="g5clues">`;
+      for(const d of ['A', 'D']){
+        h += `<div><p class="label">${d === 'A' ? 'Poziomo' : 'Pionowo'}</p>`;
+        S.ord.forEach(ei => { const e = it.e[ei]; if(e.d !== d) return;
+          h += `<button class="clue" data-act="sel" data-ei="${ei}" data-n="${e.n}" data-d="${e.d}" aria-pressed="${S.sel === ei}" aria-label="${e.n} ${dirName(e.d)}, ${letters(e.en.length)}"><span class="n">${e.n}</span><span class="${S.shown[ei] ? 'pl' : 'hid'}">${S.shown[ei] ? esc(e.pl) : dirName(e.d)}</span>${S.fill[ei] ? `<span class="fw">${esc(S.fill[ei])}</span>` : ''}<span class="len">${letters(e.en.length)}</span></button>`;
+        });
+        h += `</div>`;
+      }
+      h += `</div>`;
+    } else {
+      h += `<p class="label">Hasła w lekturze</p>`;
+      S.ord.forEach(ei => { const e = it.e[ei], f = markIn(e.ctx, e.word || e.en, e.en);
+        h += ctxItem(`${esc(entryLabel(e))} · ${esc(e.pl)} → <b>${esc(e.en)}</b>${e.book ? ` <span class="bk">· ${esc(e.book)}</span>` : ''}`, e.ctx, f, {src: 'gra-5', book: e.book, local: loc(f, e.en, e.pl)}); });
+      h += ADDTIP;
+    }
+    return h;
+  },
+  advance(S, it){
+    const n = S.ord.length, p = S.ord.indexOf(S.sel);
+    for(let k = 1; k <= n; k++){ const j = S.ord[(p + k) % n]; if(!S.fill[j]){ S.sel = j; return; } }
+  },
+  act(S, a, d, it){
+    if(S.phase !== 'play') return;
+    const G = GAMES[5];
+    if(a === 'sel'){ S.sel = +d.ei; S.msg = null; render(false); return; }
+    if(a === 'showpl'){ if(!S.shown[S.sel]){ S.shown[S.sel] = true; S.plShown++; } render(false); return; }
+    if(a === 'cell'){
+      const k = d.r + ',' + d.c, list = (S.map[k] || []).map(x => x.ei);
+      if(!list.length) return;
+      const starts = (S.start[k] || []);
+      if(list.length === 1) S.sel = list[0];
+      else if(list.includes(S.sel)) S.sel = list.find(x => x !== S.sel);           /* drugie dotknięcie przełącza kierunek */
+      else if(starts.length) S.sel = starts.find(x => !S.fill[x]) ?? starts[0];   /* kratka z numerem: hasło, które tu się zaczyna */
+      else { const f = list.find(x => !S.fill[x]); S.sel = f !== undefined ? f : list[0]; }
+      S.msg = null; render(false); return;
+    }
+    if(a === 'clear'){ if(S.fill[S.sel]){ S.fill[S.sel] = null; S.msg = null; render(false); } return; }
+    if(a !== 'pick') return;
+    const w = S.bank[+d.bi], e = it.e[S.sel];
+    if(S.fill[S.sel] === w) return;
+    if(w.length !== e.en.length){
+      S.msg = {t:'warn', h:`„${esc(w)}” ma ${letters(w.length)}, a hasło ${esc(entryLabel(e))} — ${letters(e.en.length)}.`};
+      render(false); return;
+    }
+    const correct = w === e.en;
+    if(!correct){ S.err++; S.bad.add(S.sel); }            /* licznik pomyłek — tylko do oceny, niewidoczny */
+    const src = S.fill.indexOf(w);
+    const tmp = S.fill.slice(); if(src >= 0) tmp[src] = null; tmp[S.sel] = null;
+    const clash = [];                                      /* skrzyżowania z innymi literami */
+    cellsOf(e).forEach(([r, c], p) => {
+      for(const {ei, pos} of S.map[r+','+c]){
+        if(ei === S.sel || !tmp[ei]) continue;
+        if(tmp[ei][pos] !== w[p] && !clash.some(x => x.ei === ei)) clash.push({ei, a:w[p], b:tmp[ei][pos]});
+      }
+    });
+    let note = null;
+    if(clash.length){
+      if(!correct){
+        const x = clash[0];
+        S.msg = {t:'err', h:`„${esc(w)}” nie pasuje na skrzyżowaniu z hasłem ${esc(entryLabel(it.e[x.ei]))} (${x.a.toUpperCase()} ≠ ${x.b.toUpperCase()}). Spróbuj innego słowa.`};
+        render(false); return;
+      }
+      /* poprawne słowo wygrywa: kolidujące słowa są na pewno błędne (rozwiązanie jest spójne) — wracają do banku */
+      const freed = clash.map(x => ({w: tmp[x.ei], lab: entryLabel(it.e[x.ei])}));
+      clash.forEach(x => { tmp[x.ei] = null; });
+      note = {t:'warn', h: freed.map(f => `„${esc(f.w)}” nie pasowało do hasła ${esc(f.lab)}`).join('; ') + ` — wróciło do banku.`};
+    }
+    tmp[S.sel] = w; S.fill = tmp;
+    S.msg = note || (src >= 0 ? {t:'info', h:`Przeniesiono „${esc(w)}” do hasła ${esc(entryLabel(e))}.`} : null);
+    S.lastWrong = S.lastWrong.filter(i => i !== S.sel);
+    if(S.fill.every(Boolean)){ G.check(S, it); return; }
+    G.advance(S, it);
+    render(false);
+  },
+  check(S, it){
+    S.tries++;
+    const wrong = it.e.map((e, i) => S.fill[i] === e.en ? -1 : i).filter(i => i >= 0);
+    if(!wrong.length){ finish(S, S.err === 0 ? 'Good' : S.err === 1 ? 'Hard' : 'Again', true); return; }
+    S.lastWrong = wrong; wrong.forEach(i => { S.fill[i] = null; S.bad.add(i); });
+    S.sel = S.ord.find(i => wrong.includes(i));
+    S.msg = {t:'err', h:`${wrong.length === 1 ? 'Jedno hasło nie pasuje' : 'Kilka haseł nie pasuje'} (${wrong.map(i => esc(entryLabel(it.e[i]))).join(', ')}) — wyczyściłem je i zaznaczyłem na czerwono. Spróbuj jeszcze raz.`};
+    render(false);
+  }
+};
+
+/* ---------- GRA 6: PARY ----------
+   #29: pary WYŁĄCZNIE ze słów dodanych do kolekcji (eg_saved_v1, niepusty gloss, kind word/pair/phrase,
+   frazy do 3 słów). 4 różne wpisy o unikalnej polskiej stronie (pierwszeństwo: zaległe powtórki); po polsku =
+   glosa z aktualnego słownika lektury (pierwsze znaczenie, jeśli długa), po angielsku = lemat/słowo. Gdy wpisów < 4 — stan pusty. */
+let flashT = null;
+GAMES[6] = {
+  title: 'Pary',
+  lead: 'Połącz polskie słowa z angielskimi: dotknij słowa po jednej stronie, potem po drugiej.',
+  make(){
+    const all0 = glossed(3), dn = doneSet(6), all = all0.filter(x => !doneHas(6, x.key, dn));   /* U033 */
+    if(all0.length >= 4 && all.length < 4) return {empty: true, reason: 'alldone'};
+    if(all.length < 4){
+      let total = 0; try{ total = loadSaved().filter(x => x && typeof x.key === 'string').length; }catch(e){}
+      return {empty: true, n: all.length, total};
+    }
+    /* najpierw słowa do powtórki (kolejność z glossed), z odrobiną losowości; nie powtarzaj dokładnie poprzedniego zestawu */
+    const prev = ST[6] && ST[6].it && ST[6].it.p ? ST[6].it.p.map(x => x.key).sort().join('|') : '';
+    const head = all.slice(0, Math.min(all.length, 6));
+    let pick = shuf(head).slice(0, 4);
+    for(let k = 0; k < 6 && all.length > 4 && pick.map(x => x.key).sort().join('|') === prev; k++) pick = shuf(all).slice(0, 4);
+    return {p: pick.map(x => ({en: x.en, pl: x.pl, ctx: x.sent, key: x.key, word: x.word, book: x.book}))};
+  },
+  renderEmpty(it){
+    return `<div class="empty6" id="g6empty"><div class="big" aria-hidden="true">⇄</div>
+      <p>Zapisz najpierw kilka słów w Czytaniu — do par potrzeba co najmniej 4 słów z kolekcji. <span class="cnt">Masz teraz ${it.n}.</span></p>
+      ${it.total > it.n ? `<p class="small">Do par liczą się słowa z polskim tłumaczeniem.</p>` : ''}
+      <a class="btn primary" id="g6read" href="czytanie.html">Przejdź do czytania</a></div>`;
+  },
+  init(it){
+    const L = shuf(it.p.map((_, i) => i)); let R;
+    do { R = shuf(L); } while(R.some((x, i) => x === L[i]));   /* żaden rząd nie jest z góry dopasowany */
+    return {L, R, selL:null, selR:null, done:[], errors:0, flash:null, bad: new Set()};
+  },
+  wordGrades(S, it){ return it.p.map((p, i) => [p.key, S.bad.has(i) ? 'Again' : 'Good']); },
+  render(S, it){
+    const n = it.p.length;
+    let h = '';
+    if(S.phase === 'play'){
+      h += `<p class="srcnote" id="g6src">Słowa z Twojej kolekcji.</p>`;
+      if(S.msg) h += `<div class="note ${S.msg.t} pop" id="g6msg" role="status">${S.msg.h}</div>`;
+      h += `<div class="pairs" id="pairs"><div class="pcolh">po polsku</div><div class="pcolh">po angielsku</div>`;
+      for(let row = 0; row < n; row++){
+        for(const side of ['L', 'R']){
+          const pi = S[side][row], p = it.p[pi], di = S.done.indexOf(pi);
+          const cls = ['pt']; if(side === 'R') cls.push('enw');
+          if(di >= 0) cls.push('done');
+          else if(S.flash && S.flash[side] === pi) cls.push('bad');
+          else if((side === 'L' ? S.selL : S.selR) === pi) cls.push('sel');
+          h += `<button class="${cls.join(' ')}" data-act="tap" data-side="${side}" data-pi="${pi}" ${di >= 0 ? 'disabled' : ''} aria-pressed="${(side === 'L' ? S.selL : S.selR) === pi}"${side === 'R' ? ' lang="en"' : ''}>${esc(side === 'L' ? p.pl : p.en)}${di >= 0 ? `<span class="pb">${di + 1}</span>` : ''}</button>`;
+        }
+      }
+      h += `</div>`;
+    } else {
+      h += `<p class="label">Twoje słowa w zdaniach</p>`;
+      it.p.forEach(p => { const f = markIn(p.ctx, p.word, p.en);
+        h += ctxItem(`${esc(p.pl)} → <b>${esc(p.en)}</b>${p.book ? ` <span class="bk">· ${esc(p.book)}</span>` : ''}`, p.ctx, f, {src: 'gra-6', book: p.book, local: loc(f, p.en, p.pl)}); });
+      if(it.p.some(p => p.ctx)) h += ADDTIP;
+    }
+    return h;
+  },
+  act(S, a, d, it){
+    if(a !== 'tap' || S.phase !== 'play') return;
+    const side = d.side, pi = +d.pi;
+    if(S.done.includes(pi)) return;
+    if(flashT){ clearTimeout(flashT); flashT = null; S.flash = null; }
+    S.msg = null;
+    if(side === 'L') S.selL = S.selL === pi ? null : pi; else S.selR = S.selR === pi ? null : pi;
+    if(S.selL === null || S.selR === null){ render(false); return; }
+    const x = S.selL, y = S.selR; S.selL = S.selR = null;
+    if(x === y){
+      S.done.push(x);
+      if(S.done.length === it.p.length){ finish(S, S.errors === 0 ? 'Good' : S.errors === 1 ? 'Hard' : 'Again', true); return; }
+      render(false); return;
+    }
+    S.errors++; S.bad.add(x); S.bad.add(y);
+    S.flash = {L:x, R:y}; S.msg = {t:'err', h:`„${esc(it.p[x].pl)}” to nie „${esc(it.p[y].en)}”. Spróbuj inaczej.`};
+    render(false);
+    const tok = S; flashT = setTimeout(() => { flashT = null; if(ST[6] === tok && cur === 6){ tok.flash = null; render(false); } }, 700);
+  }
+};
+
+/* start: wczytanie lektury, potem Gra 1 (albo gra z parametru ?g=N) */
+renderStatus();
+loadAll().then(() => {
+  if(LOADERR){ renderStatus(); return; }
+  LOADED = true;
+  const g0 = parseInt(new URLSearchParams(location.search).get('g'), 10);
+  if(g0 >= 1 && g0 <= 6 && g0 !== 1){ cur = 0; setGame(g0); } else newTask(1);
+}).catch(() => { LOADERR = 'Nie udało się wczytać lektury. Sprawdź połączenie i otwórz ekran ponownie.'; renderStatus(); });
+</script>
+</body>
+</html>

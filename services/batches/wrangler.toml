@@ -7,6 +7,15 @@ compatibility_date = "2026-12-01"
 # Adres https://eg-batches.<subdomena-konta>.workers.dev - bez własnej domeny.
 workers_dev = true
 
+# Workers Static Assets (04.12.2026): PWA z apps/play/dist serwuje TEN SAM Worker (ten sam origin, bez CORS).
+# Przed `wrangler deploy` trzeba zbudować PWA (apps/play, `node scripts/build.mjs`), inaczej katalog nie istnieje.
+# run_worker_first jako lista wzorców: Worker odpala się PIERWSZY tylko dla API; reszta = plik statyczny, a gdy
+# pliku nie ma, żądanie trafia do Workera (JSON 404). Składnia: https://developers.cloudflare.com/workers/static-assets/binding/
+[assets]
+directory = "../../apps/play/dist"
+binding = "ASSETS"
+run_worker_first = ["/p/*", "/v1/*", "/mcp", "/mcp/*"]
+
 # Jeden obiekt Durable Object z magazynem SQLite (jedyny dostępny w planie Free):
 # blokada przed podwójnym uruchomieniem + dzienne limity + limity zapytań.
 [[durable_objects.bindings]]
@@ -62,6 +71,12 @@ MCP_CHUNK_CHARS = "262144"
 # Wychodzące adresy IP Anthropic (wywołania narzędzi MCP), https://platform.claude.com/docs/en/api/ip-addresses
 # "*" wyłącza filtr (tylko do diagnostyki).
 MCP_ALLOWED_CIDRS = "160.79.104.0/21,153.61.208.0/20"
+# Publiczne API aplikacji /p/v1 (docs/PLAY.md). Nowy tytuł = książka bez manifestu i bez dotychczasowych zleceń;
+# kontynuacja już rozpoczętej książki limitu nie zużywa. Doba UTC. Wartość 0 = zablokowane (nie "bez limitu").
+PUBLIC_NEW_TITLES_PER_DEVICE_PER_DAY = "1"
+PUBLIC_NEW_TITLES_PER_IP_PER_DAY = "3"
+PUBLIC_MAX_NEW_TITLES_PER_DAY = "10"
+PUBLIC_RATE_PER_IP_PER_MIN = "60"
 # CORS dla tras REST /v1/* (originy po przecinku). Artefakt claude.ai i tak nie może wołać obcych hostów (CSP),
 # więc domyślnie pusto = brak CORS.
 ALLOWED_ORIGINS = ""

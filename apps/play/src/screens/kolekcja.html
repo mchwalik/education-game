@@ -1,0 +1,719 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kolekcja</title>
+<link rel="icon" href="data:,">
+<style>
+:root{
+  --bg:#f6f4ef; --card:#fffdf8; --ink:#1d1b16; --ink2:#5d574a; --ink3:#8a8275;
+  --line:#e2ddd1; --accent:#2f5d50; --accent-s:#e8f0ec;
+  --ok:#2f7a4f; --ok-s:#e6f3ea; --bad:#a23b2a; --bad-s:#f8ebe7; --warn:#8a6a1f; --warn-s:#f6efdc;
+  --r:14px;
+  --ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
+  --read: "Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
+  --navh:55px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 var(--ui);-webkit-text-size-adjust:100%}
+button{font:inherit;color:inherit}
+.wrap{max-width:720px;margin:0 auto;padding:0 14px 40px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px}
+.btn{min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:600 15px/1 var(--ui);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.danger{color:var(--bad);border-color:#ecc9c0}
+.btn.danger.solid{background:var(--bad);border-color:var(--bad);color:#fff}
+.btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+h1{font:600 20px/1.25 var(--ui);margin:18px 0 10px}
+[hidden]{display:none!important}
+
+.appnav{position:sticky;top:0;z-index:30;display:flex;gap:4px;max-width:720px;margin:0 auto;padding:8px 14px;background:var(--bg);border-bottom:1px solid var(--line)}
+.appnav a{flex:1 1 0;text-align:center;font:600 14px/1 var(--ui);padding:15px 4px;border-radius:999px;color:var(--ink2);text-decoration:none}
+.appnav a[aria-current="page"]{background:var(--accent);color:#fff}
+
+.titlebar{max-width:720px;margin:0 auto;padding:0 14px}
+.titlebar h1{display:flex;align-items:baseline;gap:8px;margin-bottom:6px}
+.count{font:400 14px/1 var(--ui);color:var(--ink3)}
+header.top{position:sticky;top:var(--navh);z-index:20;background:var(--bg);padding:6px 0 10px}
+header.top .inner{max-width:720px;margin:0 auto;padding:0 14px}
+.searchrow{position:relative}
+#q{width:100%;min-height:48px;padding:12px 46px 12px 14px;font:16px/1.3 var(--ui);color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:12px;-webkit-appearance:none;appearance:none}
+#q::-webkit-search-cancel-button{-webkit-appearance:none;display:none}
+#q:focus{outline:2px solid var(--accent);outline-offset:-1px}
+#clearq{position:absolute;right:2px;top:2px;width:44px;height:44px;border:0;background:none;color:var(--ink3);font-size:22px;cursor:pointer}
+.controls{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:8px}
+select{min-height:44px;font:15px/1.2 var(--ui);padding:0 28px 0 10px;border:1px solid var(--line);border-radius:12px;color:var(--ink);width:100%;min-width:0;
+ -webkit-appearance:none;appearance:none;
+ background:var(--card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%235d574a' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 10px center}
+select:focus{outline:2px solid var(--accent);outline-offset:-1px}
+.shown{font-size:13.5px;color:var(--ink3);margin-top:8px}
+@media (max-width:420px){ .controls{grid-template-columns:1fr 1fr} .controls .s1{grid-column:1 / -1} }
+
+.list{list-style:none;margin:6px 0 0;padding:0}
+.item{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin-bottom:10px;cursor:pointer}
+.item:hover{border-color:#cfc8b8}
+.item:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.hw{font:600 19px/1.3 var(--read);word-break:break-word}
+.tr{color:var(--ink2);font-size:15px;margin-top:2px}
+.snip{color:var(--ink2);font:italic 15.5px/1.45 var(--read);margin-top:8px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.src{color:var(--ink3);font-size:13px;margin-top:8px}
+mark{background:#f3e3a8;color:var(--ink);border-radius:2px;padding:0 1px}
+.empty{color:var(--ink2);text-align:center;padding:40px 10px;font-size:15px}
+.src .from-tag{color:var(--accent);font-weight:600}
+.src .bk{font-style:normal}
+.ctx p.gctx{font:14.5px/1.4 var(--ui);color:var(--ink2);margin-top:8px}
+.ctx p.gctx b{color:var(--ink);font-weight:600}
+.pill{display:inline-block;font:600 12px/1 var(--ui);color:var(--accent);background:var(--accent-s);border-radius:999px;padding:4px 8px;margin-left:8px;vertical-align:3px}
+@media (min-width:700px){ .list{display:grid;grid-template-columns:1fr 1fr;gap:10px} .item{margin-bottom:0} }
+
+/* szczegóły */
+.sheet{position:fixed;inset:0;z-index:50;background:var(--bg);overflow-y:auto;-webkit-overflow-scrolling:touch}
+.sheet .sh{position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--line);z-index:2}
+.sheet .sh .inner{max-width:720px;margin:0 auto;padding:8px 14px;display:flex;align-items:center;gap:10px}
+.backlink{background:none;border:0;color:var(--accent);font:600 15px/1 var(--ui);min-height:44px;padding:0 4px;margin-left:-4px;cursor:pointer}
+.sbody{max-width:720px;margin:0 auto;padding:18px 14px 60px}
+.hwrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.sbody h2{font:600 28px/1.2 var(--read);margin:0;word-break:break-word}
+.ptr{font-size:17px;color:var(--ink);margin:8px 0 0}
+.meta{color:var(--ink3);font-size:14px;margin-top:6px}
+.state{margin-top:16px;padding:12px 14px;border-radius:12px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.state b{font-size:16px}
+.state span{font-size:14px}
+.state.st-swieze{background:var(--accent-s);color:var(--accent)}
+.state.st-wraca{background:var(--warn-s);color:var(--warn)}
+.state.st-siedzi{background:var(--ok-s);color:var(--ok)}
+h3{font:600 15px/1.3 var(--ui);color:var(--ink2);margin:26px 0 10px}
+.ctx{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin-bottom:10px}
+.ctx p{margin:0;font:18px/1.55 var(--read)}
+.ctx .from{margin-top:10px;font-size:13.5px;color:var(--ink3);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.audio{min-height:44px;min-width:44px;padding:0 12px;border:1px solid var(--line);background:var(--card);color:var(--accent);border-radius:999px;font:600 14px/1 var(--ui);cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.audio .ic{font-size:16px}
+.audio.playing{background:var(--accent);border-color:var(--accent);color:#fff}
+.audio.playing .ic{animation:p 1s ease-in-out infinite}
+@keyframes p{0%,100%{opacity:1}50%{opacity:.35}}
+.audio:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.acc{list-style:none;padding:0;margin:0}
+.acc li{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:4px 4px 4px 14px;margin-bottom:8px;font-size:15.5px;display:flex;justify-content:space-between;gap:10px;align-items:center}
+.acc .u{min-height:44px;font:600 14px/1 var(--ui);border:0;background:none;color:var(--ink2);padding:0 10px;cursor:pointer;white-space:nowrap}
+.note{font-size:14px;color:var(--ink3);margin-top:8px}
+.trd{color:var(--ink3);font-size:13.5px;margin-top:1px}
+.ugl{margin-top:12px}
+.ugl .lbl{display:block;font:600 13px/1.3 var(--ui);color:var(--ink2);margin:0 0 6px}
+.ugl input{width:100%;min-height:48px;padding:12px 14px;font:16px/1.3 var(--ui);color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:12px;-webkit-appearance:none;appearance:none}
+.ugl input:focus{outline:2px solid var(--accent);outline-offset:-1px}
+.ugl .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+
+/* toast z „Cofnij” */
+.toast{position:fixed;left:0;right:0;bottom:0;z-index:70;padding:0 10px 12px}
+.toast .box{max-width:700px;margin:0 auto;background:var(--accent);color:#fff;border-radius:14px;padding:6px 6px 6px 16px;display:flex;align-items:center;gap:12px;box-shadow:0 6px 20px rgba(29,27,22,.2);position:relative;overflow:hidden}
+.toast .msg{flex:1;font-size:15px;min-width:0}
+.toast .undo{min-height:44px;font:700 15px/1 var(--ui);border:0;border-radius:10px;padding:0 16px;background:rgba(255,255,255,.18);color:#fff;cursor:pointer}
+.toast .undo:hover{background:rgba(255,255,255,.3)}
+.toast .bar{position:absolute;left:0;bottom:0;height:3px;background:rgba(255,255,255,.55);width:100%}
+
+/* potwierdzenie */
+.dlg{position:fixed;inset:0;z-index:80;background:rgba(29,27,22,.4);display:flex;align-items:flex-end;justify-content:center;padding:14px}
+.dlgbox{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px;max-width:440px;width:100%}
+.dlgbox h4{margin:0 0 8px;font:600 18px/1.3 var(--ui)}
+.dlgbox p{margin:0 0 10px;font-size:15px;color:var(--ink2)}
+.dlgbox .row{display:flex;gap:8px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap}
+@media (min-width:600px){ .dlg{align-items:center} }
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}
+</style>
+</head>
+<body>
+<nav class="appnav" aria-label="Nawigacja">
+  <a href="biblioteka.html">Biblioteka</a>
+  <a href="czytanie.html">Czytanie</a>
+  <a href="utrwalanie.html">Utrwalanie</a>
+  <a href="kolekcja.html" aria-current="page">Kolekcja</a>
+</nav>
+
+<div class="titlebar">
+  <h1>Kolekcja <span class="count" id="count"></span></h1>
+</div>
+
+<header class="top">
+  <div class="inner">
+    <div class="searchrow">
+      <input id="q" type="search" placeholder="Szukaj słowa lub tłumaczenia" autocomplete="off" aria-label="Szukaj w kolekcji">
+      <button id="clearq" aria-label="Wyczyść szukanie" hidden>&times;</button>
+    </div>
+    <div class="controls">
+      <label class="sr" for="sort">Sortowanie</label>
+      <select id="sort" class="s1">
+        <option value="new">Najnowsze</option>
+        <option value="abc">Alfabetycznie</option>
+        <option value="old">Najstarsze</option>
+      </select>
+      <label class="sr" for="fbook">Lektura</label>
+      <select id="fbook"></select>
+      <label class="sr" for="ftype">Rodzaj</label>
+      <select id="ftype">
+        <option value="">Wszystkie rodzaje</option>
+        <option value="wyraz">Słowa</option>
+        <option value="para">Pary</option>
+        <option value="fraza">Frazy</option>
+      </select>
+    </div>
+    <div class="shown" id="shown" hidden></div>
+  </div>
+</header>
+
+<main class="wrap">
+  <ul class="list" id="list" aria-label="Słowa w kolekcji"></ul>
+  <div class="empty" id="empty" hidden></div>
+</main>
+
+<div class="sheet" id="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="dhw">
+  <div class="sh"><div class="inner">
+    <button class="backlink" id="back">&larr; Kolekcja</button>
+    <span style="flex:1"></span>
+    <button class="btn danger" id="del">Usuń z kolekcji</button>
+  </div></div>
+  <div class="sbody" id="sbody"></div>
+</div>
+
+<div class="toast" id="toast" hidden>
+  <div class="box" role="status">
+    <div class="msg" id="toastmsg"></div>
+    <button class="undo" id="undo">Cofnij</button>
+    <i class="bar" id="toastbar"></i>
+  </div>
+</div>
+
+<div class="dlg" id="ft" hidden role="dialog" aria-modal="true" aria-labelledby="fth">
+  <div class="dlgbox">
+    <h4 id="fth">Usunąć to słowo z kolekcji?</h4>
+    <p>Jeśli kiedyś zapiszesz je ponownie, nauka zacznie się od początku — postępy z powtórek nie wrócą.</p>
+    <p>Przez kilka sekund po usunięciu możesz jeszcze to cofnąć.</p>
+    <div class="row">
+      <button class="btn" id="ftcancel">Nie usuwaj</button>
+      <button class="btn danger solid" id="ftok">Usuń</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const EG = (function(){
+  try{ if(window.parent && window.parent !== window && window.parent.EG) return window.parent.EG; }catch(e){}
+  const mem = {};
+  const storage = {
+    getItem(k){ try{ const v = localStorage.getItem(k); if(v !== null) return v; }catch(e){} return Object.prototype.hasOwnProperty.call(mem,k) ? mem[k] : null; },
+    setItem(k,v){ mem[k] = String(v); try{ localStorage.setItem(k, String(v)); }catch(e){} },
+    removeItem(k){ delete mem[k]; try{ localStorage.removeItem(k); }catch(e){} },
+    keys(){ const s = new Set(Object.keys(mem)); try{ for(let i=0;i<localStorage.length;i++) s.add(localStorage.key(i)); }catch(e){} return [...s]; }
+  };
+  const pad = n => String(n).padStart(2,'0');
+  const cache = {};
+  const getJSON = url => cache[url] || (cache[url] = fetch(url).then(r => { if(!r.ok) throw new Error('http '+r.status); return r.json(); }));
+  return {
+    ready: Promise.resolve(),
+    storage,
+    onStorage(cb){ window.addEventListener('storage', ev => cb(ev.key)); },
+    speak(){ return Promise.reject(new Error('tts-unavailable')); },
+    stop(){},
+    books: {
+      list(){ return getJSON('../data/books/index.json').then(d => Array.isArray(d) ? d : (d && d.books) || []); },
+      chapter(num, n){ return getJSON('../data/books/'+num+'/chapters/'+pad(n)+'.json'); },
+      manifest(num){ return getJSON('../data/books/'+num+'/manifest.json'); }
+    },
+    nav(screen, params){ const q = params ? '?' + new URLSearchParams(params).toString() : ''; location.href = screen + '.html' + q; },
+    currentBook(){ const v = parseInt(storage.getItem('eg_current_book_v1'), 10); return Number.isInteger(v) ? v : 45; },
+    setCurrentBook(num){ storage.setItem('eg_current_book_v1', String(num)); }
+  };
+})();
+
+const STATE_WORD = {swieze:'Nowe', wraca:'W powtórkach', siedzi:'Opanowane'};
+const STATE_HINT = {
+  swieze:'jeszcze nie ćwiczone w Utrwalaniu',
+  wraca:'ćwiczysz je w Utrwalaniu',
+  siedzi:'kilka razy z rzędu bez pomyłki'
+};
+/* ---- statusy z harmonogramu powtórek eg_review_v1 (zapisuje Utrwalanie: rekord „w|klucz” = {g, grade, n, ts, ivl, due}) ----
+   Nowe = brak rekordu; Opanowane = odstęp powtórki ivl ≥ 5 dni i ostatnia ocena inna niż Again
+   (np. dwa razy z rzędu bez pomyłki: 2 → 5 dni); W powtórkach = każdy inny rekord. */
+const REV_KEY = 'eg_review_v1';
+const MASTER_IVL = 5;
+function readReview(){ try{ const v = JSON.parse(EG.storage.getItem(REV_KEY) || 'null'); return v && v.items && typeof v.items === 'object' ? v.items : {}; }catch(e){ return {}; } }
+function revFor(items, x){ const k = String(x.key); return items['w|' + k] || items['w|' + k.toLowerCase()] || null; }
+function stateOf(r){ if(!r) return 'swieze'; return (+r.ivl >= MASTER_IVL && r.grade !== 'Again') ? 'siedzi' : 'wraca'; }
+function dueText(r){
+  if(!r || !r.due) return '';
+  const d = new Date(+r.due), now = new Date();
+  if(+r.due <= now.getTime()) return 'powtórka czeka teraz';
+  const z = n => String(n).padStart(2,'0');
+  return 'następna powtórka ' + z(d.getDate()) + '.' + z(d.getMonth()+1) + '.' + d.getFullYear();
+}
+/* znaczenie: wpisane przez użytkownika (userGloss) wygrywa, słownikowe (gloss) jako drugie */
+function meaningOf(x){
+  try{ if(typeof EG.meaning === 'function') return EG.meaning(x); }catch(e){}
+  const u = typeof x.userGloss === 'string' ? x.userGloss.trim() : '', d = x.gloss ? String(x.gloss).trim() : '';
+  return u ? {main:u, dict: d && d.toLowerCase() !== u.toLowerCase() ? d : '', user:true} : {main:d, dict:'', user:false};
+}
+function saveUserGloss(key, text){
+  try{ if(typeof EG.setUserGloss === 'function'){ EG.setUserGloss(key, text); return; } }catch(e){}
+  const t = String(text||'').replace(/\s+/g,' ').trim().slice(0,200);
+  writeStore(readStore().map(x => { if(String(x.key).toLowerCase() !== key) return x; const y = Object.assign({}, x); if(t) y.userGloss = t; else delete y.userGloss; return y; }));
+}
+const TYPE_LABEL = {wyraz:'słowo', para:'para: czasownik + cząstka', fraza:'fraza'};
+const TYPE_PILL = {para:'para', fraza:'fraza'};
+const OTHER_BOOK = '__inna_lektura__';          /* wartość filtra dla wpisów bez tytułu lektury */
+const OTHER_LABEL = 'inna lektura';
+
+let entries = [];
+/* ---- wspólny magazyn zapisanych słów (czytanie, gry) — przez EG.storage ---- */
+const STORE_KEY = 'eg_saved_v1';
+let memStore = null;                 /* gdy magazyn niedostępny */
+function readStore(){
+  try{ const v = JSON.parse(EG.storage.getItem(STORE_KEY) || '[]'); return Array.isArray(v) ? v.filter(x => x && x.key) : []; }
+  catch(e){ return memStore ? memStore.slice() : []; }
+}
+function writeStore(arr){
+  memStore = arr.slice();
+  try{ EG.storage.setItem(STORE_KEY, JSON.stringify(arr)); }catch(e){}
+}
+function storeRemove(key){ writeStore(readStore().filter(x => String(x.key).toLowerCase() !== key)); }
+function storeAdd(obj){ const arr = readStore(); if(!arr.some(x => String(x.key).toLowerCase() === String(obj.key).toLowerCase())){ arr.push(obj); writeStore(arr); } }
+
+/* ---- słownik z paczek gotowych rozdziałów (lexicon, phrases, czasowniki frazowe) ----
+   LEX[tytuł lektury] = { words: {lemat: {gl, phraseOnly}}, phrases: {klucz: gl}, pairs: {klucz: gl} }.
+   Wczytujemy tylko lektury, z których pochodzą zapisane słowa. */
+const LEX = {};
+let BOOKLIST = null;
+const lexLoading = {};
+const TITLE_NUM = {};                 /* tytuł (małe litery) -> numer lektury */
+function bookList(){
+  if(!BOOKLIST) BOOKLIST = Promise.resolve().then(() => EG.books.list()).then(l => Array.isArray(l) ? l : []).catch(() => [])
+    .then(l => { l.forEach(b => { if(b && b.title && +b.num > 0) TITLE_NUM[String(b.title).trim().toLowerCase()] = +b.num; }); return l; });
+  return BOOKLIST;
+}
+function loadLex(title){
+  if(lexLoading[title]) return lexLoading[title];
+  return lexLoading[title] = bookList().then(list => {
+    const bk = list.find(b => String(b.title||'').trim().toLowerCase() === String(title).trim().toLowerCase());
+    if(!bk) return null;
+    const chs = (bk.chapters || []).filter(c => c && c.ready).map(c => +c.n);
+    const L = { words:{}, phrases:{}, pairs:{} };
+    /* zbiorczy słownik lektury (lexicon.json) — jeden mały plik zamiast wszystkich rozdziałów; brak pliku = stara ścieżka */
+    return (bk.workerOnly ? Promise.reject(0) : fetch('../data/books/' + parseInt(bk.num, 10) + '/lexicon.json').then(r => { if(!r.ok) throw 0; return r.json(); }))
+      .then(J => { L.words = J.words || {}; L.phrases = J.phrases || {}; L.pairs = J.pairs || {}; LEX[title] = L; return L; })
+      .catch(() => chs.reduce((p, n) => p.then(() => Promise.resolve(EG.books.chapter(bk.num, n)).then(pk => {
+      if(!pk) return;
+      const lx = pk.lexicon || {};
+      Object.keys(lx).forEach(k => {
+        const key = k.toLowerCase(), v = lx[k] || {}, cur = L.words[key];
+        if(!cur) L.words[key] = { gl: v.gl || '', phraseOnly: !!v.phrase_only };
+        else { if(!cur.gl && v.gl) cur.gl = v.gl; if(!v.phrase_only) cur.phraseOnly = false; }
+      });
+      (pk.phrases || []).forEach(ph => { const key = String(ph.key||'').toLowerCase(); if(key && ph.gl && !L.phrases[key]) L.phrases[key] = ph.gl; });
+      (pk.sentences || []).forEach(s => (s.tokens || []).forEach(t => {
+        const pr = t.prt; if(!pr || typeof pr !== 'object' || !pr.key) return;
+        const key = String(pr.key).toLowerCase(); if(pr.gl && !L.pairs[key]) L.pairs[key] = pr.gl;
+      }));
+    }).catch(() => {})), Promise.resolve()).then(() => { LEX[title] = L; return L; }));
+  });
+}
+function lexFor(x){
+  const b = (typeof x.book === 'string' && x.book.trim()) ? x.book.trim() : null;
+  return b ? LEX[b] || null : null;
+}
+/* glosa słownikowa z paczki: wyraz -> lexicon, fraza -> phrases, para -> czasownik frazowy */
+function lexGloss(x, key){
+  const L = lexFor(x); if(!L) return '';
+  if(x.kind === 'phrase') return L.phrases[key] || '';
+  if(x.kind === 'pair') return L.pairs[key] || (L.words[key] && L.words[key].gl) || '';
+  const lem = String(x.lemma || key).toLowerCase();
+  return (L.words[key] && L.words[key].gl) || (L.words[lem] && L.words[lem].gl) || '';
+}
+/* słowo istniejące w lekturze tylko w wyrażeniu (lexicon.phrase_only) */
+function isPhraseOnly(x, key){
+  if(x.phraseOnly) return true;
+  const L = lexFor(x); if(!L || x.kind === 'phrase' || x.kind === 'pair') return false;
+  const w = L.words[key]; return !!(w && w.phraseOnly);
+}
+const NO_GLOSS = 'brak tłumaczenia';
+/* glosa ze starszych wersji: „angielski” = polski, cudzysłowy — zostaw tylko polską część */
+function cleanGloss(s, key){
+  s = String(s||'');
+  if(!/[„”“"«»=]/.test(s)) return s;
+  s = s.replace(/[„“"«][^„”“"«»]*[”"»]/g, ' ');
+  if(s.indexOf('=') >= 0) s = s.slice(s.lastIndexOf('=') + 1);
+  s = s.replace(/[„”“"«»=]/g, ' ');
+  if(key){ const lead = s.trim().toLowerCase(); if(lead.indexOf(key + ' ') === 0 || lead.indexOf(key + ' —') === 0) s = s.trim().slice(key.length); }
+  return s.replace(/\s+/g, ' ').replace(/^[\s—–\-:;,.]+|[\s—–\-:;,]+$/g, '').trim();
+}
+/* forma słowa we frazie -> postać porównywalna z lematem (ladies' -> lady, eardrops -> eardrop) */
+function stemTok(t){
+  t = t.toLowerCase().replace(/['’]s$/, '').replace(/['’]$/, '');
+  if(/ies$/.test(t)) return t.slice(0,-3) + 'y';
+  if(/[^s]s$/.test(t)) return t.slice(0,-1);
+  return t;
+}
+/* poprawia wpis magazynu (zwraca nowy obiekt albo ten sam, gdy bez zmian):
+   zapisana glosa zostaje; brakującą uzupełnia słownik paczki rozdziału */
+function fixStored(x){
+  const key = String(x.key).toLowerCase();
+  const y = Object.assign({}, x);
+  if(y.gloss){ y.gloss = cleanGloss(y.gloss, key); }
+  if(!y.gloss){ const g = lexGloss(x, key); if(g) y.gloss = g; }
+  if(!y.gloss && lexFor(x)) y.noGloss = true;
+  if(y.glossCtx) y.glossCtx = cleanGloss(y.glossCtx, key);
+  if(isPhraseOnly(x, key)) y.phraseOnly = true;
+  if(y.gloss && y.noGloss) delete y.noGloss;
+  /* numer lektury (bookNum) dla starszych rekordów — po tytule z listy lektur */
+  if(!(parseInt(y.bookNum,10) > 0) && typeof y.book === 'string'){ const n = TITLE_NUM[y.book.trim().toLowerCase()]; if(n) y.bookNum = n; }
+  const same = y.gloss === x.gloss && y.glossCtx === x.glossCtx && y.phraseOnly === x.phraseOnly && y.noGloss === x.noGloss && y.bookNum === x.bookNum;
+  return same ? x : y;
+}
+/* idempotentnie zapisuje uzupełnione glosy do magazynu, żeby inne ekrany (gry) też je dostały */
+function migrateStore(arr){
+  let changed = false;
+  const out = arr.map(x => { const y = fixStored(x); if(y !== x) changed = true; return y; });
+  if(changed) writeStore(out);
+  return out;
+}
+function sourceLabel(src){
+  if(src === 'czytanie') return 'z czytania';
+  const m = /^gra-(\d+)$/.exec(String(src||''));
+  return m ? 'z gry ' + m[1] : '';
+}
+function isoDay(ts){ const d = new Date(ts); const z = n => String(n).padStart(2,'0'); return d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate()); }
+/* wpis z magazynu -> wpis listy */
+function fromStore(x, rev){
+  const key = String(x.key).toLowerCase();
+  const M = meaningOf(x), R = revFor(rev || {}, x);
+  const ts = +x.ts || Date.now();
+  const typ = x.kind === 'pair' ? 'para' : x.kind === 'phrase' ? 'fraza' : 'wyraz';
+  const head = typ === 'para' ? key : (x.lemma || x.word || key);
+  const book = (typeof x.book === 'string' && x.book.trim()) ? x.book.trim() : null;
+  return { id:'s:'+key, key:key, stored:true, raw:x, haslo:String(head), word:String(x.word||''),
+    typ: typ, pl:M.main || (x.noGloss ? NO_GLOSS : ''), plDict:M.dict, plUser:M.user ? M.main : '', plCtx:String(x.glossCtx||''), stan:stateOf(R), rev:R, part:!!x.phraseOnly,
+    bookNum: parseInt(x.bookNum,10) > 0 ? +x.bookNum : null,
+    added: isoDay(ts), t: ts, from: sourceLabel(x.source), book: book,
+    ctx: x.sentence ? [{book:book, text:String(x.sentence), stored:true}] : [], acc:[], deleted:false };
+}
+/* lista = słowa zapisane w czytaniu i grach (bez duplikatów po key) */
+function loadEntries(){
+  const seen = new Set(), stored = [];
+  const arr = migrateStore(readStore());
+  const rev = readReview();
+  /* słowa „tylko we frazie” ukryj, gdy w magazynie jest cała fraza z tym słowem */
+  const multi = arr.filter(x => /\s/.test(String(x.key).trim())).map(x => String(x.key).toLowerCase().split(/\s+/).map(stemTok));
+  const inPhrase = k => { const s = stemTok(k); return multi.some(ws => ws.includes(s)); };
+  arr.slice().sort((a,b) => (+b.ts||0) - (+a.ts||0)).forEach(x => {
+    const k = String(x.key).toLowerCase(); if(seen.has(k)) return; seen.add(k);
+    if(x.phraseOnly && inPhrase(k)) return;
+    stored.push(fromStore(x, rev));
+  });
+  entries = stored;
+  fillBookFilter();
+}
+/* dociąga słowniki lektur obecnych w kolekcji; po wczytaniu odświeża listę */
+function ensureLex(){
+  const titles = [...new Set(readStore().map(x => (typeof x.book === 'string' && x.book.trim()) ? x.book.trim() : null).filter(Boolean))];
+  const todo = titles.filter(t => !lexLoading[t]);
+  if(!todo.length) return;
+  Promise.all(todo.map(loadLex)).then(res => { if(res.some(Boolean)) refresh(); });
+}
+/* lektury, z których pochodzi wpis (pełne tytuły); wpis bez tytułu -> „inna lektura” */
+function bookKeys(e){
+  if(e.stored) return [e.book || OTHER_BOOK];
+  const ks = [...new Set(e.ctx.map(c => c.book).filter(Boolean))];
+  return ks.length ? ks : [OTHER_BOOK];
+}
+const bookName = k => k === OTHER_BOOK ? OTHER_LABEL : k;
+/* filtr lektur: wszystkie tytuły z kolekcji (przykładowe + zapisane), zachowuje wybór */
+function fillBookFilter(){
+  const sel = $('#fbook'); if(!sel) return;
+  const cur = sel.value;
+  const set = new Set(); let other = false;
+  entries.forEach(e => bookKeys(e).forEach(k => { if(k === OTHER_BOOK) other = true; else set.add(k); }));
+  const coll = new Intl.Collator('en');
+  const titles = [...set].sort(coll.compare);
+  if(cur && cur !== OTHER_BOOK && !set.has(cur)) titles.push(cur);
+  if(cur === OTHER_BOOK) other = true;
+  sel.innerHTML = '<option value="">Wszystkie lektury</option>'
+    + titles.map(t => '<option value="'+esc(t)+'">'+esc(t)+'</option>').join('')
+    + (other ? '<option value="'+esc(OTHER_BOOK)+'">Inna lektura</option>' : '');
+  sel.value = cur;
+  if(sel.value !== cur) sel.value = '';
+}
+let openId = null, pending = null, timerId = null, rafId = null, shownFirstTime = false;
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const norm = s => s.toLowerCase();
+const plDate = iso => { const [y,m,d] = iso.split('-'); return d+'.'+m+'.'+y; };
+function plural(n, one, few, many){
+  const m10=n%10, m100=n%100;
+  if(n===1) return one;
+  if(m10>=2 && m10<=4 && !(m100>=12 && m100<=14)) return few;
+  return many;
+}
+
+/* ---- odsłuch: EG.speak (głos aplikacji), w razie braku — synteza przeglądarki ---- */
+function speak(text){
+  try{ if(EG && typeof EG.speak === 'function') return Promise.resolve(EG.speak(text, {language:'en'})); }catch(e){}
+  return Promise.reject(new Error('tts-unavailable'));
+}
+function speakLocal(text){
+  return new Promise((res, rej) => {
+    if(!('speechSynthesis' in window)) return rej(new Error('no-tts'));
+    try{
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = 'en-GB'; u.rate = 0.95;
+      const v = speechSynthesis.getVoices().find(v => /^en[-_]GB/i.test(v.lang));
+      if(v) u.voice = v;
+      u.onend = () => res(); u.onerror = () => res();
+      speechSynthesis.speak(u);
+    }catch(e){ rej(e); }
+  });
+}
+function say(text){
+  return Promise.resolve().then(() => speak(text)).catch(err => {
+    if(err && err.message === 'tts-unavailable') return speakLocal(text);
+    throw err;
+  });
+}
+let playingBtn = null;
+function playFrom(btn, text){
+  if(playingBtn) playingBtn.classList.remove('playing');
+  playingBtn = btn; btn.classList.add('playing'); btn.setAttribute('aria-pressed','true');
+  say(text).catch(() => {}).then(() => {
+    btn.classList.remove('playing'); btn.setAttribute('aria-pressed','false');
+    if(playingBtn === btn) playingBtn = null;
+  });
+}
+
+/* ---- lista ---- */
+function haystack(e){
+  return norm([e.haslo, e.pl, e.plDict||'', e.plCtx||'', e.acc.join(' '), e.ctx.map(c=>c.text).join(' ')].join(' \u0001 '));
+}
+function hl(text, q){
+  if(!q) return esc(text);
+  const i = norm(text).indexOf(q);
+  if(i < 0) return esc(text);
+  return esc(text.slice(0,i)) + '<mark>' + esc(text.slice(i,i+q.length)) + '</mark>' + esc(text.slice(i+q.length));
+}
+function visible(){
+  const q = norm($('#q').value.trim());
+  const fb = $('#fbook').value, ft = $('#ftype').value;
+  let out = entries.filter(e => !e.deleted);
+  if(fb) out = out.filter(e => bookKeys(e).includes(fb));
+  if(ft) out = out.filter(e => e.typ === ft);
+  if(q)  out = out.filter(e => haystack(e).includes(q));
+  const s = $('#sort').value;
+  const coll = new Intl.Collator('pl');
+  if(s === 'abc') out.sort((a,b) => coll.compare(a.haslo, b.haslo));
+  else if(s === 'old') out.sort((a,b) => (!!a.stored - !!b.stored) || (a.t - b.t) || coll.compare(a.haslo,b.haslo));
+  else out.sort((a,b) => (!!b.stored - !!a.stored) || (b.t - a.t) || coll.compare(a.haslo,b.haslo));
+  return {out, q};
+}
+function snippetFor(e, q){
+  if(!e.ctx.length) return '';
+  if(!q) return e.ctx[0].text;
+  const hit = e.ctx.find(c => norm(c.text).includes(q));
+  return (hit || e.ctx[0]).text;
+}
+function render(){
+  const {out, q} = visible();
+  const total = entries.filter(e => !e.deleted).length;
+  $('#count').textContent = total + ' ' + plural(total, 'hasło', 'hasła', 'haseł');
+  const filtered = out.length !== total;
+  $('#shown').hidden = !filtered;
+  $('#shown').textContent = filtered ? 'Pasuje: ' + out.length + ' z ' + total : '';
+  $('#list').innerHTML = out.map(e => {
+    const src = bookKeys(e).map(bookName).join(' · ');
+    const snip = snippetFor(e,q);
+    const pill = (TYPE_PILL[e.typ] ? '<span class="pill">'+TYPE_PILL[e.typ]+'</span>' : '') + (e.part ? '<span class="pill" lang="pl">część wyrażenia</span>' : '');
+    return '<li class="item" tabindex="0" role="button" data-id="'+esc(e.id)+'">'
+      + '<div class="hw" lang="en">'+hl(e.haslo,q)+pill+'</div>'
+      + (e.pl ? '<div class="tr">'+hl(e.pl,q)+'</div>' : '')
+      + (e.plDict ? '<div class="trd">słownik: '+hl(e.plDict,q)+'</div>' : '')
+      + (snip ? '<div class="snip" lang="en">'+hl(snip,q)+'</div>' : '')
+      + '<div class="src">'+(e.stored ? '<span class="from-tag">'+STATE_WORD[e.stan]+(e.from ? ' · '+esc(e.from) : '')+'</span> · ' : '')+'<span class="bk">'+esc(src)+'</span></div>'
+      + '</li>';
+  }).join('');
+  $('#empty').hidden = out.length > 0;
+  $('#empty').textContent = total === 0
+    ? 'Nie masz jeszcze żadnych słów. Zapisuj je podczas czytania.'
+    : 'Nic nie pasuje do tego, czego szukasz.';
+}
+
+/* ---- szczegóły ---- */
+function renderDetail(e){
+  const ctx = e.ctx.map((c,i) =>
+      '<div class="ctx"><p lang="en">'+esc(c.text)+'</p>'
+    + (c.stored && e.plCtx ? '<p class="gctx">w tym zdaniu: <b>'+esc(e.plCtx)+'</b></p>' : '')
+    + '<div class="from"><span>'+esc(c.book || cap(OTHER_LABEL))+'</span>'
+    + '<button class="audio" data-say="ctx" data-i="'+i+'" aria-label="Odsłuchaj zdanie" aria-pressed="false"><span class="ic" aria-hidden="true">🔊</span>Zdanie</button></div></div>').join('');
+  const acc = '<h3>Twoje uznane odpowiedzi</h3>' + (e.acc.length
+    ? '<ul class="acc">' + e.acc.map((a,i) =>
+        '<li><span>'+esc(a)+'</span><button class="u" data-unacc="'+i+'">Usuń</button></li>').join('')
+      + '</ul><p class="note">Te odpowiedzi uznałeś w ćwiczeniach — liczą się jako poprawne.</p>'
+    : '<p class="note">Nie masz jeszcze uznanych odpowiedzi dla tego hasła.</p>');
+  $('#sbody').innerHTML =
+      '<div class="hwrow"><h2 id="dhw" lang="en">'+esc(e.haslo)+'</h2>'
+    + '<button class="audio" data-say="hw" aria-label="Odsłuchaj hasło" aria-pressed="false"><span class="ic" aria-hidden="true">🔊</span></button></div>'
+    + (e.pl ? '<p class="ptr">'+esc(e.pl)+'</p>' : '')
+    + (e.plDict ? '<p class="note" style="margin-top:4px">słownik: '+esc(e.plDict)+'</p>' : '')
+    + (e.stored ? glossEditor(e) : '')
+    + (e.stored && e.word && e.word.toLowerCase() !== e.haslo.toLowerCase() ? '<p class="note" style="margin-top:6px">W zdaniu: <span lang="en">'+esc(e.word)+'</span></p>' : '')
+    + '<div class="meta">'+TYPE_LABEL[e.typ]+(e.part ? ' · część wyrażenia' : '')+' · w kolekcji od '+plDate(e.added)+(e.from ? ' · dodane '+esc(e.from) : '')
+    + (e.stored ? ' · '+(e.book ? '<span lang="en">'+esc(e.book)+'</span>' : OTHER_LABEL) : '')+'</div>'
+    + '<div class="state st-'+e.stan+'" id="dstate"><b>'+STATE_WORD[e.stan]+'</b><span>'+STATE_HINT[e.stan]+(dueText(e.rev) ? ' · '+dueText(e.rev) : '')+'</span></div>'
+    + (ctx ? '<h3>'+(e.stored ? 'Zdanie, z którego dodano' : 'W lekturze')+'</h3>' + ctx : '')
+    + acc;
+}
+/* własne znaczenie: przycisk albo pole edycji (stan editing w pamięci strony) */
+let editingGloss = false;
+function glossEditor(e){
+  if(!editingGloss) return '<div class="ugl"><button class="btn" id="uglEdit">'+(e.plUser ? 'Zmień swoje znaczenie' : 'Dodaj swoje znaczenie')+'</button></div>';
+  return '<div class="ugl on"><label class="lbl" for="uglIn">Twoje znaczenie</label>'
+    + '<input id="uglIn" type="text" maxlength="200" autocomplete="off" value="'+esc(e.plUser || '')+'" placeholder="np. '+esc(e.plDict || e.pl || 'po polsku')+'">'
+    + '<div class="row"><button class="btn primary" id="uglSave">Zapisz</button><button class="btn" id="uglCancel">Anuluj</button>'
+    + (e.plUser ? '<button class="btn danger" id="uglDel">Usuń swoje znaczenie</button>' : '') + '</div>'
+    + '<p class="note">Twoje znaczenie zastępuje słownikowe w kolekcji i w grach. Słownikowe zostaje widoczne jako drugie.</p></div>';
+}
+const cap = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
+function openDetail(id){
+  const e = entries.find(x => x.id === id);
+  if(!e) return;
+  editingGloss = false;
+  openId = id;
+  renderDetail(e);
+  $('#sheet').hidden = false;
+  $('#sheet').scrollTop = 0;
+  document.body.style.overflow = 'hidden';
+  $('#back').focus();
+}
+function closeDetail(){
+  $('#sheet').hidden = true;
+  document.body.style.overflow = '';
+  try{ if(EG && typeof EG.stop === 'function') EG.stop(); }catch(e){}
+  if('speechSynthesis' in window) try{ speechSynthesis.cancel(); }catch(e){}
+  openId = null;
+  render();
+}
+function doDelete(id){
+  const e = entries.find(x => x.id === id);
+  if(!e) return;
+  e.deleted = true;
+  if(e.stored) storeRemove(e.key);
+  closeDetail();
+  startUndo(e);
+}
+const UNDO_MS = 8000;
+function startUndo(e){
+  commitPending();
+  pending = e;
+  $('#toastmsg').innerHTML = 'Usunięto <b>'+esc(e.haslo)+'</b>';
+  $('#toast').hidden = false;
+  const t0 = performance.now();
+  const tick = () => {
+    const left = Math.max(0, UNDO_MS - (performance.now() - t0));
+    $('#toastbar').style.width = (left / UNDO_MS * 100) + '%';
+    if(left > 0) rafId = requestAnimationFrame(tick);
+  };
+  cancelAnimationFrame(rafId); rafId = requestAnimationFrame(tick);
+  clearTimeout(timerId);
+  timerId = setTimeout(commitPending, UNDO_MS);
+}
+function commitPending(){
+  clearTimeout(timerId); cancelAnimationFrame(rafId);
+  const p = pending;
+  pending = null;
+  if(p && p.stored) loadEntries();
+  $('#toast').hidden = true;
+}
+function undo(){
+  if(!pending) return;
+  const p = pending;
+  p.deleted = false; const id = p.id;
+  commitPending();
+  if(p.stored){ storeAdd(p.raw); loadEntries(); }
+  render();
+  const el = document.querySelector('.item[data-id="'+CSS.escape(id)+'"]'); if(el) el.focus();
+}
+
+/* ---- podpięcia ---- */
+['#q','#sort','#fbook','#ftype'].forEach(s => {
+  $(s).addEventListener('input', render);
+  $(s).addEventListener('change', render);
+});
+$('#q').addEventListener('input', () => { $('#clearq').hidden = !$('#q').value; });
+$('#clearq').addEventListener('click', () => {
+  $('#q').value=''; $('#clearq').hidden = true; render(); $('#q').focus();
+});
+$('#list').addEventListener('click', ev => {
+  const li = ev.target.closest('.item'); if(li) openDetail(li.dataset.id);
+});
+$('#list').addEventListener('keydown', ev => {
+  if(ev.key === 'Enter' || ev.key === ' '){
+    const li = ev.target.closest('.item'); if(li){ ev.preventDefault(); openDetail(li.dataset.id); }
+  }
+});
+$('#back').addEventListener('click', closeDetail);
+$('#sbody').addEventListener('keydown', ev => {
+  if(ev.target.id !== 'uglIn') return;
+  if(ev.key === 'Enter'){ ev.preventDefault(); const b = $('#uglSave'); if(b) b.click(); }
+  else if(ev.key === 'Escape'){ ev.stopPropagation(); const b = $('#uglCancel'); if(b) b.click(); }
+});
+$('#del').addEventListener('click', () => {
+  if(!shownFirstTime){ $('#ft').hidden = false; $('#ftok').focus(); }
+  else doDelete(openId);
+});
+$('#ftcancel').addEventListener('click', () => { $('#ft').hidden = true; $('#del').focus(); });
+$('#ftok').addEventListener('click', () => { $('#ft').hidden = true; shownFirstTime = true; doDelete(openId); });
+$('#ft').addEventListener('click', ev => { if(ev.target.id === 'ft') $('#ft').hidden = true; });
+$('#undo').addEventListener('click', undo);
+$('#sbody').addEventListener('click', ev => {
+  const e = entries.find(x => x.id === openId); if(!e) return;
+  if(ev.target.closest('#uglEdit')){ editingGloss = true; renderDetail(e); const i = $('#uglIn'); if(i){ i.focus(); i.select(); } return; }
+  if(ev.target.closest('#uglCancel')){ editingGloss = false; renderDetail(e); return; }
+  if(ev.target.closest('#uglSave') || ev.target.closest('#uglDel')){
+    const v = ev.target.closest('#uglDel') ? '' : ($('#uglIn') ? $('#uglIn').value : '');
+    editingGloss = false; saveUserGloss(e.key, v); refresh(); return;
+  }
+  const b = ev.target.closest('.audio');
+  if(b){ playFrom(b, b.dataset.say === 'hw' ? e.haslo : e.ctx[+b.dataset.i].text); return; }
+  const u = ev.target.closest('[data-unacc]');
+  if(u){ e.acc.splice(+u.dataset.unacc, 1); renderDetail(e); }
+});
+document.addEventListener('keydown', ev => {
+  if(ev.key === 'Escape'){
+    if(!$('#ft').hidden) $('#ft').hidden = true;
+    else if(!$('#sheet').hidden) closeDetail();
+  }
+});
+function syncNav(){ const n=document.querySelector('.appnav'); if(n) document.documentElement.style.setProperty('--navh', n.offsetHeight+'px'); }
+window.addEventListener('resize', syncNav); syncNav();
+/* odświeżanie: przy wejściu na ekran i gdy inny ekran zmieni magazyn */
+function refresh(){
+  loadEntries();
+  if(openId){
+    const e = entries.find(x => x.id === openId && !x.deleted);
+    if(e) renderDetail(e); else closeDetail();
+  }
+  render();
+}
+try{ if(typeof EG.onStorage === 'function') EG.onStorage(k => { if(k == null || k === STORE_KEY || k === REV_KEY){ refresh(); ensureLex(); } }); }catch(e){}
+window.addEventListener('pageshow', ev => { if(ev.persisted) refresh(); });
+document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible'){ refresh(); ensureLex(); } });
+/* górna nawigacja: w ramce aplikacji przełącza ekran przez EG.nav */
+document.querySelectorAll('.appnav a[href$=".html"]').forEach(a => a.addEventListener('click', ev => {
+  if(!(window.parent && window.parent !== window && window.parent.EG)) return;
+  ev.preventDefault();
+  const name = a.getAttribute('href').replace(/\.html.*$/, '');
+  if(name !== 'kolekcja') EG.nav(name);
+}));
+loadEntries();
+render();
+Promise.resolve(EG.ready).catch(() => {}).then(() => { refresh(); ensureLex(); });
+</script>
+</body>
+</html>

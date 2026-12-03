@@ -20,3 +20,5 @@ secrets/
 # dzienniki koordynatora (robocze)
 docs/cos-*.md
 .secrets/
+apps/play/src/screens/katalog.json
+apps/play/.cache/

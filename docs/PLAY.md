@@ -26,15 +26,15 @@ Wszystkie odpowiedzi JSON (`application/json; charset=utf-8`), błędy w formaci
 jak w `/v1`. Brak tokenu; ochrona = limity. Nagłówek `X-EG-Device: <uuid v4>` (losowany raz w telefonie, trzymany
 lokalnie) — wymagany dla POST, opcjonalny dla GET.
 
-| metoda i ścieżka | opis | cache |
-|---|---|---|
-| `GET /p/v1/health` | `{ok, service, time}` | no-store |
-| `GET /p/v1/catalog` | lektury mające ≥1 gotowy batch: `{books:[{num,title,author,batches_ready,batches_total,progress_pct,lang:"en"}], generated_at}` | `public, max-age=300` |
-| `GET /p/v1/books/{num}/manifest` | jak `/v1/books/{num}/manifest` (treść manifestu) | `public, max-age=15` + ETag |
-| `GET /p/v1/books/{num}/batches/{n}` | jak `/v1/.../batches/{n}`; tylko batch `ready` | `public, max-age=31536000, immutable` gdy ready + ETag |
-| `POST /p/v1/books/{num}/progress` body `{sentence_id: string\|null}` | jak `svc.progress` (LOOKAHEAD, budżety); dla książki BEZ manifestu = zlecenie NOWEGO tytułu → limit na urządzenie | no-store |
-| `GET /p/v1/search?q=` | jak `svc.search` (Gutendex/katalog) | `public, max-age=3600` |
-| `GET /p/v1/limits` | `{device:{new_titles_today, new_titles_max}, global:{usd_today, usd_max}}` dla `X-EG-Device` | no-store |
+| metoda i ścieżka                                                     | opis                                                                                                                            | cache                                                  |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| `GET /p/v1/health`                                                   | `{ok, service, time}`                                                                                                           | no-store                                               |
+| `GET /p/v1/catalog`                                                  | lektury mające ≥1 gotowy batch: `{books:[{num,title,author,batches_ready,batches_total,progress_pct,lang:"en"}], generated_at}` | `public, max-age=300`                                  |
+| `GET /p/v1/books/{num}/manifest`                                     | jak `/v1/books/{num}/manifest` (treść manifestu)                                                                                | `public, max-age=15` + ETag                            |
+| `GET /p/v1/books/{num}/batches/{n}`                                  | jak `/v1/.../batches/{n}`; tylko batch `ready`                                                                                  | `public, max-age=31536000, immutable` gdy ready + ETag |
+| `POST /p/v1/books/{num}/progress` body `{sentence_id: string\|null}` | jak `svc.progress` (LOOKAHEAD, budżety); dla książki BEZ manifestu = zlecenie NOWEGO tytułu → limit na urządzenie               | no-store                                               |
+| `GET /p/v1/search?q=`                                                | jak `svc.search` (Gutendex/katalog)                                                                                             | `public, max-age=3600`                                 |
+| `GET /p/v1/limits`                                                   | `{device:{new_titles_today, new_titles_max}, global:{usd_today, usd_max}}` dla `X-EG-Device`                                    | no-store                                               |
 
 Limity (vars w wrangler.toml, nowe): `PUBLIC_NEW_TITLES_PER_DEVICE_PER_DAY=1`, `PUBLIC_NEW_TITLES_PER_IP_PER_DAY=3`,
 `PUBLIC_MAX_NEW_TITLES_PER_DAY=10` (globalnie), `PUBLIC_RATE_PER_IP_PER_MIN=60`; istniejące `MAX_USD_PER_DAY`,

@@ -1,0 +1,41 @@
+{
+  "packageId": "pl.educationgame.app",
+  "host": "__HOST__",
+  "name": "Education game",
+  "launcherName": "Education game",
+  "display": "standalone",
+  "orientation": "portrait",
+  "themeColor": "#2f5d50",
+  "themeColorDark": "#2f5d50",
+  "navigationColor": "#f6f4ef",
+  "navigationColorDark": "#f6f4ef",
+  "navigationDividerColor": "#e2ddd1",
+  "navigationDividerColorDark": "#e2ddd1",
+  "backgroundColor": "#f6f4ef",
+  "enableNotifications": false,
+  "startUrl": "/",
+  "iconUrl": "https://__HOST__/icons/icon-512.png",
+  "maskableIconUrl": "https://__HOST__/icons/maskable-512.png",
+  "splashScreenFadeOutDuration": 300,
+  "signingKey": {
+    "path": "./android.keystore",
+    "alias": "upload"
+  },
+  "appVersionCode": 1,
+  "appVersion": "1.0.0",
+  "shortcuts": [],
+  "generatorApp": "bubblewrap-cli",
+  "webManifestUrl": "https://__HOST__/manifest.webmanifest",
+  "fallbackType": "customtabs",
+  "features": {},
+  "alphaDependencies": {
+    "enabled": false
+  },
+  "enableSiteSettingsShortcut": false,
+  "isChromeOSOnly": false,
+  "isMetaQuest": false,
+  "fullScopeUrl": "https://__HOST__/",
+  "minSdkVersion": 24,
+  "additionalTrustedOrigins": [],
+  "retainedBundles": []
+}

@@ -44,6 +44,12 @@ export interface AppEnv {
   BATCH_CACHE_SECONDS?: string;
   MCP_CHUNK_CHARS?: string; // rozmiar kawałka batcha w odpowiedzi narzędzia MCP
   MCP_ALLOWED_CIDRS?: string; // dozwolone adresy wywołań MCP (wychodzące IP Anthropic); "*" = bez filtra
+  PUBLIC_NEW_TITLES_PER_DEVICE_PER_DAY?: string; // /p/v1: nowe tytuły na urządzenie (X-EG-Device) na dobę UTC
+  PUBLIC_NEW_TITLES_PER_IP_PER_DAY?: string; // /p/v1: nowe tytuły na IP na dobę
+  PUBLIC_MAX_NEW_TITLES_PER_DAY?: string; // /p/v1: nowe tytuły globalnie na dobę
+  PUBLIC_RATE_PER_IP_PER_MIN?: string; // /p/v1: zapytania na minutę z jednego IP
+  /** Workers Static Assets (PWA z apps/play/dist); w testach brak. */
+  ASSETS?: Fetcher;
   ALLOWED_ORIGINS?: string; // CORS dla REST, originy po przecinku; puste = brak CORS
 }
 
@@ -89,6 +95,10 @@ export interface Config {
   mcpChunkChars: number;
   mcpAllowedCidrs: string[];
   allowedOrigins: string[];
+  publicTitlesPerDevice: number;
+  publicTitlesPerIp: number;
+  publicTitlesGlobal: number;
+  publicRatePerIpPerMin: number;
 }
 
 export function config(env: AppEnv): Config {
@@ -121,5 +131,9 @@ export function config(env: AppEnv): Config {
     mcpChunkChars: Math.max(1024, num(env.MCP_CHUNK_CHARS, 262144)),
     mcpAllowedCidrs: list(env.MCP_ALLOWED_CIDRS),
     allowedOrigins: list(env.ALLOWED_ORIGINS),
+    publicTitlesPerDevice: num(env.PUBLIC_NEW_TITLES_PER_DEVICE_PER_DAY, 1),
+    publicTitlesPerIp: num(env.PUBLIC_NEW_TITLES_PER_IP_PER_DAY, 3),
+    publicTitlesGlobal: num(env.PUBLIC_MAX_NEW_TITLES_PER_DAY, 10),
+    publicRatePerIpPerMin: num(env.PUBLIC_RATE_PER_IP_PER_MIN, 60),
   };
 }

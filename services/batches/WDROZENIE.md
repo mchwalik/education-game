@@ -90,15 +90,15 @@ claude.ai ani kliknąć zgody w aplikacji.
 Cloudflare sam buduje i wdraża Workera po każdym pushu do `main` — bez Terminala. Ustawienia (Workers & Pages → Create →
 Import a repository → `mchwalik/education-game`):
 
-| pole                                   | wartość                                                                                   |
-| -------------------------------------- | ----------------------------------------------------------------------------------------- |
-| Project / Worker name                  | `eg-batches` (musi być równe `name` w `wrangler.toml`)                                    |
-| Production branch                      | `main`                                                                                    |
-| Root directory (Advanced → Path)       | `services/batches`                                                                        |
-| Build command                          | `npm ci -w @eg/batches`                                                                   |
-| Deploy command                         | `npx wrangler deploy`                                                                     |
-| Non-production branch deploy command   | puste / wyłączone (wdrażamy tylko z `main`)                                               |
-| Build watch paths (jeśli jest to pole) | `services/batches/*` — inaczej każdy push do `main` (np. zmiana pipeline'u) wdraża Worker |
+| pole                                   | wartość                                                                                       |
+| -------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Project / Worker name                  | `eg-batches` (musi być równe `name` w `wrangler.toml`)                                        |
+| Production branch                      | `main`                                                                                        |
+| Root directory (Advanced → Path)       | `services/batches`                                                                            |
+| Build command                          | `npm ci -w @eg/batches && npm run build -w @eg/play`                                          |
+| Deploy command                         | `npx wrangler deploy`                                                                         |
+| Non-production branch deploy command   | puste / wyłączone (wdrażamy tylko z `main`)                                                   |
+| Build watch paths (jeśli jest to pole) | `services/batches/*`, `apps/play/*` — inaczej zmiana PWA nie wdroży Workera, a pipeline'u tak |
 
 Dlaczego tak: `services/batches` jest pakietem monorepo (npm workspaces). `npm ci -w @eg/batches` uruchomione w tym katalogu
 instaluje dokładne wersje z `package-lock.json` w katalogu głównym repo (sprawdzone 03.12.2026 na czystym klonie: potem

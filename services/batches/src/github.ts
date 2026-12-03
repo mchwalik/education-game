@@ -188,3 +188,32 @@ export async function getRun(
     return null;
   }
 }
+
+/** Numery książek (podkatalogi `books/<num>`) z gałęzi wyników — źródło katalogu publicznego API. null = błąd. */
+export async function listBookDirs(
+  cfg: Config,
+  token: string,
+  doFetch: Fetcher,
+): Promise<string[] | null> {
+  try {
+    const r = await doFetch(
+      `${cfg.apiBase}/repos/${cfg.repo}/contents/books?ref=${encodeURIComponent(cfg.booksRef)}`,
+      { headers: headers(token, 'application/vnd.github+json') },
+    );
+    if (r.status === 404) {
+      await r.body?.cancel().catch(() => undefined);
+      return [];
+    }
+    if (!r.ok) {
+      await r.body?.cancel().catch(() => undefined);
+      return null;
+    }
+    const j = (await r.json()) as { name?: string; type?: string }[];
+    if (!Array.isArray(j)) return null;
+    return j
+      .filter((x) => x.type === 'dir' && /^[1-9]\d{0,6}$/.test(x.name ?? ''))
+      .map((x) => x.name!);
+  } catch {
+    return null;
+  }
+}

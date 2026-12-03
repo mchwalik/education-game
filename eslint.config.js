@@ -17,6 +17,9 @@ export default tseslint.config(
       '**/public/misaki/**',
       'docs/mockup/**',
       'pipeline/**',
+      // Kopie ekranów artefaktu claude.ai (bez lintu/formatowania — zostają zgodne z artefaktem)
+      'apps/play/src/**',
+      'apps/play/upstream/**',
     ],
   },
   js.configs.recommended,
