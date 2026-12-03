@@ -11,6 +11,11 @@
       "file": "valid/book-manifest.anne-importing.json",
       "integrity_codes": []
     },
+    {
+      "schema": "book-manifest",
+      "file": "valid/book-manifest.batches.json",
+      "integrity_codes": []
+    },
     { "schema": "event", "file": "valid/event.word_saved.json" },
     { "schema": "event-payload.word_saved", "file": "valid/event-payload.word_saved.sample.json" },
     { "schema": "event", "file": "valid/event.word_removed.json" },
@@ -375,6 +380,34 @@
       "schema": "book-manifest",
       "base": "valid/book-manifest.anne-importing.json",
       "patch": [{ "op": "add", "path": "/book/chapters", "value": [] }],
+      "schema_valid": false
+    },
+    {
+      "id": "book-manifest.unknown-batch-status",
+      "schema": "book-manifest",
+      "base": "valid/book-manifest.batches.json",
+      "patch": [{ "op": "replace", "path": "/batches/0/status", "value": "done" }],
+      "schema_valid": false
+    },
+    {
+      "id": "book-manifest.extra-field-in-batch",
+      "schema": "book-manifest",
+      "base": "valid/book-manifest.batches.json",
+      "patch": [{ "op": "add", "path": "/batches/0/sha256", "value": "x" }],
+      "schema_valid": false
+    },
+    {
+      "id": "book-manifest.progress-over-100",
+      "schema": "book-manifest",
+      "base": "valid/book-manifest.batches.json",
+      "patch": [{ "op": "replace", "path": "/progress_pct", "value": 101 }],
+      "schema_valid": false
+    },
+    {
+      "id": "book-manifest.batch-bad-sentence-id",
+      "schema": "book-manifest",
+      "base": "valid/book-manifest.batches.json",
+      "patch": [{ "op": "replace", "path": "/batches/0/first_sid", "value": "c1s1" }],
       "schema_valid": false
     },
     {

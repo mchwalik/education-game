@@ -221,6 +221,39 @@ export const ManifestChapter = obj({
   package: nullable(ChapterPackageRef),
 });
 
+// Batche na żądanie (KONTRAKT-BATCHE, 03.12.2026): pola opcjonalne — manifest bez batchy pozostaje poprawny.
+// Reguły spójności (numeracja 1..N, rozłączne zakresy, liczniki, progress_pct) sprawdza `check_batch_manifest` (Python).
+
+export const BATCH_STATUS_VALUES = ['pending', 'processing', 'ready'] as const;
+export const BatchStatus = strEnum(BATCH_STATUS_VALUES, {
+  description:
+    '`pending` = batcha jeszcze nie ma; `processing` = przebieg workflow w toku (Worker go nie zleca); ' +
+    '`ready` = plik `batches/NNN.json` gotowy.',
+});
+
+export const Batching = obj({
+  target_sentences: int({
+    minimum: 1,
+    description: 'Docelowa liczba zdań w batchu (cięcie na granicy akapitu).',
+  }),
+  first_sentences: int({
+    minimum: 1,
+    description: 'Docelowa liczba zdań batcha 1 (szybki start czytania).',
+  }),
+});
+
+export const ManifestBatch = obj({
+  n: int({ minimum: 1, description: 'Numer batcha (1..N, plik `batches/NNN.json`).' }),
+  first_sid: SentenceId,
+  last_sid: SentenceId,
+  sentences: int({ minimum: 1 }),
+  chapters: Type.Array(int({ minimum: 1 }), {
+    minItems: 1,
+    description: 'Rozdziały, których fragmenty są w batchu (rosnąco).',
+  }),
+  status: BatchStatus,
+});
+
 export const BookManifest = obj(
   {
     schema_version: BookSchemaVersion,
@@ -230,6 +263,23 @@ export const BookManifest = obj(
       description: 'WSZYSTKIE rozdziały lektury (także jeszcze niegotowe), rosnąco po `n`.',
     }),
     provenance: Provenance,
+    batching: opt(Batching),
+    batches: opt(
+      Type.Array(ManifestBatch, {
+        minItems: 1,
+        description:
+          'Tryb batchy: wszystkie batche książki rosnąco po `n`; gotowość mówi `status` (nie `chapters[]`).',
+      }),
+    ),
+    batches_total: opt(int({ minimum: 1 })),
+    batches_ready: opt(int({ minimum: 0 })),
+    progress_pct: opt(
+      Type.Number({
+        minimum: 0,
+        maximum: 100,
+        description: 'Zdania w batchach `ready` / wszystkie zdania × 100, 1 miejsce po przecinku.',
+      }),
+    ),
   },
   {
     title: 'BookManifest',
@@ -272,6 +322,8 @@ export type LexiconEntry = Static<typeof LexiconEntry>;
 export type Chapter = Static<typeof Chapter>;
 export type BookInfo = Static<typeof BookInfo>;
 export type ManifestChapter = Static<typeof ManifestChapter>;
+export type ManifestBatch = Static<typeof ManifestBatch>;
+export type Batching = Static<typeof Batching>;
 export type ChapterPackageRef = Static<typeof ChapterPackageRef>;
 export type BookManifest = Static<typeof BookManifest>;
 export type ChapterPackage = Static<typeof ChapterPackage>;

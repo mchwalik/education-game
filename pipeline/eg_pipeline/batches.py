@@ -215,5 +215,5 @@ def set_status(m: dict, ns: list[int], status: str, only_from: tuple[str, ...] |
 
 
 def base_part(m: dict) -> dict:
-    """Manifest bez pól batchy — do walidacji schematem book-manifest (który ich nie zna: additionalProperties=false)."""
+    """Manifest bez pól batchy (część bazowa). Schemat book-manifest zna już pola batchy jako opcjonalne (B5)."""
     return {k: v for k, v in m.items() if k not in BATCH_FIELDS}

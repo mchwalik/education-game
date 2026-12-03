@@ -113,6 +113,70 @@
           "type": "string"
         }
       }
+    },
+    "batching": {
+      "additionalProperties": false,
+      "type": "object",
+      "required": ["target_sentences", "first_sentences"],
+      "properties": {
+        "target_sentences": {
+          "minimum": 1,
+          "description": "Docelowa liczba zdań w batchu (cięcie na granicy akapitu).",
+          "type": "integer"
+        },
+        "first_sentences": {
+          "minimum": 1,
+          "description": "Docelowa liczba zdań batcha 1 (szybki start czytania).",
+          "type": "integer"
+        }
+      }
+    },
+    "batches": {
+      "minItems": 1,
+      "description": "Tryb batchy: wszystkie batche książki rosnąco po `n`; gotowość mówi `status` (nie `chapters[]`).",
+      "type": "array",
+      "items": {
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["n", "first_sid", "last_sid", "sentences", "chapters", "status"],
+        "properties": {
+          "n": {
+            "minimum": 1,
+            "description": "Numer batcha (1..N, plik `batches/NNN.json`).",
+            "type": "integer"
+          },
+          "first_sid": {
+            "pattern": "^g[1-9][0-9]*:c[0-9]{2,}:s[0-9]{4,}$",
+            "description": "Identyfikator zdania, np. `g45:c04:s0072`; nadawany raz, nigdy nie odtwarzany.",
+            "type": "string"
+          },
+          "last_sid": {
+            "pattern": "^g[1-9][0-9]*:c[0-9]{2,}:s[0-9]{4,}$",
+            "description": "Identyfikator zdania, np. `g45:c04:s0072`; nadawany raz, nigdy nie odtwarzany.",
+            "type": "string"
+          },
+          "sentences": { "minimum": 1, "type": "integer" },
+          "chapters": {
+            "minItems": 1,
+            "description": "Rozdziały, których fragmenty są w batchu (rosnąco).",
+            "type": "array",
+            "items": { "minimum": 1, "type": "integer" }
+          },
+          "status": {
+            "description": "`pending` = batcha jeszcze nie ma; `processing` = przebieg workflow w toku (Worker go nie zleca); `ready` = plik `batches/NNN.json` gotowy.",
+            "type": "string",
+            "enum": ["pending", "processing", "ready"]
+          }
+        }
+      }
+    },
+    "batches_total": { "minimum": 1, "type": "integer" },
+    "batches_ready": { "minimum": 0, "type": "integer" },
+    "progress_pct": {
+      "minimum": 0,
+      "maximum": 100,
+      "description": "Zdania w batchach `ready` / wszystkie zdania × 100, 1 miejsce po przecinku.",
+      "type": "number"
     }
   }
 }

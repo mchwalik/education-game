@@ -135,6 +135,11 @@ rozdziałów; `chapters[{n, title, status: pending|ready, sentence_count|null, p
 oraz **jedna paczka na rozdział** `{ schema_version, book_id, text_hash, chapter{n, title, sentence_count}, sentences[], phrases[], lexicon{}, games{}, provenance }`.
 Wszystko w paczce rozdziału jest lokalne dla rozdziału (indeksy `ph`/`prt`, `phrases[]`, `lexicon{}` per rozdział).
 
+**Tryb batchy** (batche na żądanie, 03.12.2026): manifest ma wtedy dodatkowo pola opcjonalne
+`batching{target_sentences, first_sentences}`, `batches[{n, first_sid, last_sid, sentences, chapters[], status: pending|processing|ready}]`,
+`batches_total`, `batches_ready`, `progress_pct` (0–100). Schemat sprawdza ich kształt; reguły spójności (numeracja 1..N,
+rozłączne zakresy zdań, liczniki, `progress_pct`) — `check_batch_manifest` / `validate_batch_manifest` w Pythonie.
+
 - `sentences[]`: `sentence_id, chapter, para (od 0, w obrębie rozdziału), text, pl, tokens[]`. `text` ma
   markery kursywy `_słowo_` i **musi** być równe złożonym tokenom (reguła `text_mismatch`).
 - `tokens[]`: `t, sep (' ' | '--'), k, lem, upos, func` oraz opcjonalne `pn, dep, ph, pl, gl, ctx, pos, blk, cls, n, prt, po`

@@ -330,8 +330,8 @@ def validate_book_manifest(m: Any) -> tuple[list[str], list[Issue]]:
 
 # --------------------------------------------------------------------------------------------
 # Batche na żądanie (kontrakt KONTRAKT-BATCHE.md, 03.12.2026): pola batchy w manifeście i plik batches/NNN.json.
-# Schemat book-manifest ich nie zna (additionalProperties=false), więc manifest batchy = schemat dla części bazowej
-# + poniższe reguły; plik batcha = koperta + KAŻDY fragment rozdziału walidowany jak paczka rozdziału
+# Schemat book-manifest zna je jako pola opcjonalne (B5), więc manifest batchy = pełny schemat + spójność bazowa
+# + poniższe reguły spójności batchy; plik batcha = koperta + KAŻDY fragment rozdziału walidowany jak paczka rozdziału
 # (`sentence_count` fragmentu = liczba jego zdań; brak kontroli krzyżowej z `chapters[].sentence_count` manifestu).
 # --------------------------------------------------------------------------------------------
 BATCH_MANIFEST_FIELDS = ("batching", "batches", "batches_total", "batches_ready", "progress_pct")
@@ -396,11 +396,10 @@ def check_batch_manifest(m: dict[str, Any]) -> list[Issue]:
 
 
 def validate_batch_manifest(m: Any) -> tuple[list[str], list[Issue]]:
-    """Manifest z polami batchy: schemat części bazowej + spójność bazowa + reguły batchy."""
+    """Manifest z polami batchy: pełny schemat (pola batchy opcjonalne) + spójność bazowa + reguły batchy."""
     if not isinstance(m, dict):
         return ["<root>: manifest musi być obiektem"], []
-    base = {k: v for k, v in m.items() if k not in BATCH_MANIFEST_FIELDS}
-    errors, issues = validate_book_manifest(base)
+    errors, issues = validate_book_manifest(m)
     if errors:
         return errors, []
     return [], issues + check_batch_manifest(m)

@@ -46,6 +46,45 @@ const add = (schema: SchemaName, name: string, data: unknown, integrity = false)
 
 const CH = add('chapter-package', 'anne-ch01', buildChapterFixture(), true);
 const MAN = add('book-manifest', 'anne-importing', buildManifestFixture(), true);
+// Tryb batchy (KONTRAKT-BATCHE): pola opcjonalne manifestu; reguły batchy sprawdza check_batch_manifest (Python).
+const MANB = add(
+  'book-manifest',
+  'batches',
+  {
+    ...buildManifestFixture(),
+    batching: { target_sentences: 250, first_sentences: 60 },
+    batches: [
+      {
+        n: 1,
+        first_sid: 'g45:c01:s0001',
+        last_sid: 'g45:c01:s0060',
+        sentences: 60,
+        chapters: [1],
+        status: 'ready',
+      },
+      {
+        n: 2,
+        first_sid: 'g45:c01:s0061',
+        last_sid: 'g45:c02:s0120',
+        sentences: 250,
+        chapters: [1, 2],
+        status: 'processing',
+      },
+      {
+        n: 3,
+        first_sid: 'g45:c02:s0121',
+        last_sid: 'g45:c03:s0200',
+        sentences: 270,
+        chapters: [2, 3],
+        status: 'pending',
+      },
+    ],
+    batches_total: 3,
+    batches_ready: 1,
+    progress_pct: 10.3,
+  },
+  true,
+);
 const events = buildEventFixtures();
 const EV = (t: string) => `valid/event.${t}.json`;
 for (const [type, ev] of Object.entries(events)) {
@@ -214,6 +253,12 @@ bad('book-manifest.short-package-sha', 'book-manifest', MAN, [
   r('/chapters/0/package/sha256', 'abc'),
 ]);
 bad('book-manifest.chapters-inside-book', 'book-manifest', MAN, [ad('/book/chapters', [])]);
+bad('book-manifest.unknown-batch-status', 'book-manifest', MANB, [r('/batches/0/status', 'done')]);
+bad('book-manifest.extra-field-in-batch', 'book-manifest', MANB, [ad('/batches/0/sha256', 'x')]);
+bad('book-manifest.progress-over-100', 'book-manifest', MANB, [r('/progress_pct', 101)]);
+bad('book-manifest.batch-bad-sentence-id', 'book-manifest', MANB, [
+  r('/batches/0/first_sid', 'c1s1'),
+]);
 lax(
   'book-manifest.chapter-numbers-repeat',
   'book-manifest',
