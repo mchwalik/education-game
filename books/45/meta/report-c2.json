@@ -1,0 +1,128 @@
+{
+  "pipeline_version": "0.1.0",
+  "book_id": "gutenberg:45",
+  "job_id": null,
+  "mock": false,
+  "chapters_requested": [
+    2
+  ],
+  "chapters_total": 38,
+  "chapters_processed": [
+    2
+  ],
+  "chapters_skipped_ready": [],
+  "chapters_ready": [
+    2
+  ],
+  "counts": {
+    "sentences": 342,
+    "paragraphs_processed": 77,
+    "phrases": 90,
+    "games": {
+      "gap": 8,
+      "scramble": 30,
+      "definition": 8,
+      "substitution": 8
+    }
+  },
+  "chapter_bytes": {
+    "count": 1,
+    "min": 879046,
+    "median": 879046,
+    "max": 879046,
+    "total": 879046,
+    "manifest": 4566,
+    "by_chapter": {
+      "2": 879046
+    }
+  },
+  "schema_validation": {
+    "status": "ok",
+    "errors": []
+  },
+  "timing": {
+    "totals_s": {
+      "fetch": 0.808,
+      "clean": 0.063,
+      "load_models": 3.856,
+      "segment": 18.734,
+      "package": 0.028,
+      "validate": 0.607,
+      "annotate": 0.688,
+      "enrich": 154.808
+    },
+    "calls": {
+      "fetch": 1,
+      "clean": 1,
+      "load_models": 1,
+      "segment": 2,
+      "package": 3,
+      "validate": 3,
+      "annotate": 1,
+      "enrich": 1
+    },
+    "per_chapter_s": {
+      "2": {
+        "segment": 0.0,
+        "annotate": 0.688,
+        "package": 0.028,
+        "validate": 0.549
+      }
+    },
+    "wall_total_s": 180.858
+  },
+  "llm": {
+    "requests": 30,
+    "failed": 0,
+    "input_tokens": 119847,
+    "output_tokens": 104028,
+    "cache_read_tokens": 57750,
+    "cache_write_tokens": 10027,
+    "total_tokens": 291652,
+    "by_stage": {
+      "enrich_sentences": {
+        "requests": 29,
+        "input_tokens": 116574,
+        "output_tokens": 102299
+      },
+      "enrich_games": {
+        "requests": 1,
+        "input_tokens": 3273,
+        "output_tokens": 1729
+      }
+    },
+    "thinking_settings": "thinking=between_tools;effort=-",
+    "thinking_tokens": 0,
+    "thinking_blocks": 0,
+    "responses_with_thinking": 0,
+    "truncated_count": 0,
+    "truncated_output_tokens": 0,
+    "truncated": [],
+    "mode": "sync",
+    "estimated_cost": 1.3108,
+    "cost_note": "ceny z EG_PRICE_*",
+    "cost_unit": "waluta cen z konfiguracji (EG_PRICE_*)"
+  },
+  "budget": {
+    "limit_tokens": 20000000,
+    "used_tokens": 223875
+  },
+  "model": {
+    "name": "claude-sonnet-5-5",
+    "version": "claude-sonnet-5-5"
+  },
+  "prompt_version": "enrich-v3.2",
+  "warnings": [
+    "g45:c02:s0007: pusty glos słowa 'looked'",
+    "g45:c02:s0334: ctx 'która' słowa 'who' nie występuje dosłownie w tłumaczeniu",
+    "g45:c02:s0334: ctx 'świata' słowa 'world' nie występuje dosłownie w tłumaczeniu",
+    "g45:c02:s0338: ctx 'nachodzić' słowa 'came' nie występuje dosłownie w tłumaczeniu",
+    "c2: luka g45:c02:s0122 odrzucona przez walidator"
+  ],
+  "cache": {
+    "hits": 0,
+    "writes": 30,
+    "truncated_hits": 0,
+    "dir": "out/book/llm-cache"
+  }
+}
