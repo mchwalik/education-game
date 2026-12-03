@@ -11,8 +11,33 @@ def load():
 
 def test_triggers():
     on = load()[True]  # PyYAML czyta klucz `on` jako True
-    assert on["repository_dispatch"]["types"] == ["import_book"]
+    assert on["repository_dispatch"]["types"] == ["import_book", "process_batches"]
     assert "workflow_dispatch" in on and "book_id" in on["workflow_dispatch"]["inputs"]
+    inputs = on["workflow_dispatch"]["inputs"]
+    assert "batches" in inputs
+    assert len(inputs) <= 25  # limit pól workflow_dispatch: 25 (GitHub changelog 2025-12-04; wcześniej 10)
+
+
+def test_batches_mode():
+    """Tryb batchy: macierz po batchach, lite, zapis na gałąź (Contents API) i status processing/pending."""
+    wf = load()
+    text = WF.read_text(encoding="utf-8")
+    params = wf["jobs"]["params"]
+    assert "client_payload.batches" in params["env"]["INPUT_BATCHES"]
+    assert params["outputs"]["mode"] and params["outputs"]["target"]
+    job = wf["jobs"]["build"]
+    assert "'lite'" in job["env"]["EG_ENRICH_MODE"] and "mode == 'batches'" in job["env"]["EG_ENRICH_MODE"]
+    names = [s.get("name", "") for s in job["steps"]]
+    start = names.index("Status batcha -> processing (gałąź docelowa)")
+    assert start < names.index("Pipeline") and start <= 1  # na starcie joba, przed instalacją zależności
+    assert "--to processing" in job["steps"][start]["run"]
+    fail = [s for s in job["steps"] if s.get("name") == "Status batcha -> pending (błąd / anulowanie)"][0]
+    assert "cancelled()" in fail["if"] and "--only-from processing" in fail["run"]
+    pipe = [s for s in job["steps"] if s.get("name") == "Pipeline"][0]
+    assert '--batches "$CHAPTER"' in pipe["run"] and "--branch-sink" in pipe["run"]
+    old = [s for s in job["steps"] if s.get("name") == "Zapisz rozdział na gałęzi books"][0]
+    assert "mode != 'batches'" in old["if"]
+    assert "pipeline/out/book/batches/*.json" in text
 
 
 def test_job_setup_and_secrets():
