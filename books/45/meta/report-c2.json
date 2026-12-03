@@ -1,0 +1,140 @@
+{
+  "pipeline_version": "0.1.0",
+  "book_id": "gutenberg:45",
+  "job_id": null,
+  "mock": false,
+  "chapters_requested": [
+    2
+  ],
+  "chapters_total": 38,
+  "chapters_processed": [
+    2
+  ],
+  "chapters_skipped_ready": [],
+  "chapters_ready": [
+    2
+  ],
+  "counts": {
+    "sentences": 342,
+    "paragraphs_processed": 77,
+    "phrases": 118,
+    "games": {
+      "gap": 8,
+      "scramble": 30,
+      "definition": 8,
+      "substitution": 8
+    }
+  },
+  "chapter_bytes": {
+    "count": 1,
+    "min": 880883,
+    "median": 880883,
+    "max": 880883,
+    "total": 880883,
+    "manifest": 4567,
+    "by_chapter": {
+      "2": 880883
+    }
+  },
+  "schema_validation": {
+    "status": "ok",
+    "errors": []
+  },
+  "timing": {
+    "totals_s": {
+      "fetch": 0.913,
+      "clean": 0.063,
+      "load_models": 4.176,
+      "segment": 19.903,
+      "package": 0.03,
+      "validate": 0.612,
+      "annotate": 0.703,
+      "enrich": 133.736
+    },
+    "calls": {
+      "fetch": 1,
+      "clean": 1,
+      "load_models": 1,
+      "segment": 2,
+      "package": 3,
+      "validate": 3,
+      "annotate": 1,
+      "enrich": 1
+    },
+    "per_chapter_s": {
+      "2": {
+        "segment": 0.0,
+        "annotate": 0.703,
+        "package": 0.03,
+        "validate": 0.55
+      }
+    },
+    "wall_total_s": 161.479
+  },
+  "llm": {
+    "requests": 38,
+    "failed": 0,
+    "input_tokens": 81166,
+    "output_tokens": 40597,
+    "cache_read_tokens": 35336,
+    "cache_write_tokens": 2010,
+    "total_tokens": 159109,
+    "by_stage": {
+      "enrich_lexicon": {
+        "requests": 8,
+        "input_tokens": 18191,
+        "output_tokens": 11201
+      },
+      "enrich_sentences": {
+        "requests": 29,
+        "input_tokens": 59702,
+        "output_tokens": 27306
+      },
+      "enrich_games": {
+        "requests": 1,
+        "input_tokens": 3273,
+        "output_tokens": 2090
+      }
+    },
+    "truncated_count": 0,
+    "truncated_output_tokens": 0,
+    "truncated": [],
+    "mode": "sync",
+    "thinking": {
+      "setting": "off",
+      "param": {
+        "type": "disabled"
+      }
+    },
+    "estimated_cost": null,
+    "cost_note": "nieustalone — brak cen w zmiennych środowiskowych: EG_PRICE_INPUT_PER_MTOK, EG_PRICE_OUTPUT_PER_MTOK, EG_PRICE_CACHE_READ_PER_MTOK, EG_PRICE_CACHE_WRITE_PER_MTOK; raport pokazuje same tokeny"
+  },
+  "budget": {
+    "limit_tokens": 20000000,
+    "used_tokens": 121763
+  },
+  "model": {
+    "name": "claude-haiku-5-5",
+    "version": "claude-haiku-5-5"
+  },
+  "prompt_version": "enrich-lite-v1",
+  "enrich_mode": "lite",
+  "warnings": [
+    "c2: luka g45:c02:s0001 odrzucona przez walidator",
+    "c2: luka g45:c02:s0084 odrzucona przez walidator",
+    "c2: luka g45:c02:s0214 odrzucona przez walidator",
+    "c2: luka g45:c02:s0300 odrzucona przez walidator"
+  ],
+  "lexicon": {
+    "path": "out/book/lexicon.json",
+    "known_before": 0,
+    "added": 911,
+    "total": 911
+  },
+  "cache": {
+    "hits": 0,
+    "writes": 38,
+    "truncated_hits": 0,
+    "dir": "out/book/llm-cache"
+  }
+}
