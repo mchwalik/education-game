@@ -18,6 +18,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -43,6 +44,45 @@ class StopWithPartial(LLMError):
 
 
 TRUNCATED_ERROR = "odpowiedź ucięta (max_tokens)"
+TRUNCATED_LIST_MAX = 50  # ile uciętych odpowiedzi opisać szczegółowo w report.json (liczniki obejmują wszystkie)
+TRUNCATED_TAIL_CHARS = 300
+
+
+def _is_truncated(r: "LLMResponse") -> bool:
+    return bool(r.error) and "max_tokens" in r.error
+
+
+def _chunk_size(rq: "LLMRequest") -> int | None:
+    """Liczba zdań w porcji (zadanie zdań: `sentences`, gier: `candidates`); None, gdy treść żądania to nie taki JSON."""
+    try:
+        payload = json.loads(rq.user)
+    except (ValueError, TypeError):
+        return None
+    if not isinstance(payload, dict):
+        return None
+    for key in ("sentences", "candidates"):
+        if isinstance(payload.get(key), list):
+            return len(payload[key])
+    return None
+
+
+def truncation_info(rq: "LLMRequest", r: "LLMResponse", model: str = "") -> dict:
+    """Diagnostyka uciętej odpowiedzi: ile tokenów wyrzucono, jak duża była porcja i dokąd model doszedł (heurystyka: liczba
+    wystąpień kluczy w surowym tekście — "id"/"words" dla zdań, "sentence_id" dla gier)."""
+    text = r.text or ""
+    return {
+        "custom_id": rq.custom_id,
+        "stage": rq.stage,
+        "model": model,
+        "max_tokens": rq.max_tokens,
+        "output_tokens": r.output_tokens,
+        "sentences_in_chunk": _chunk_size(rq),
+        "text_chars": len(text),
+        "words_keys": len(re.findall(r'"words"\s*:', text)),
+        "sentence_id_keys": len(re.findall(r'"sentence_id"\s*:', text)),
+        "id_keys": len(re.findall(r'"id"\s*:', text)),
+        "tail": text[-TRUNCATED_TAIL_CHARS:],
+    }
 
 
 def _keep_partial(r: "LLMResponse") -> bool:
@@ -138,11 +178,16 @@ class Usage:
     cache_read_tokens: int = 0
     cache_write_tokens: int = 0
     by_stage: dict[str, dict[str, int]] = field(default_factory=dict)
+    truncated_count: int = 0
+    truncated_output_tokens: int = 0  # tokeny wyjścia uciętych odpowiedzi — zapłacone i wyrzucone (żądanie idzie do podziału)
+    truncated: list[dict] = field(default_factory=list)  # szczegóły pierwszych TRUNCATED_LIST_MAX ucięć
 
-    def add(self, r: LLMResponse, stage: str) -> None:
+    def add(self, r: LLMResponse, stage: str, rq: LLMRequest | None = None, model: str = "") -> None:
         self.requests += 1
         if r.error:
             self.failed += 1
+        if _is_truncated(r):
+            self.note_truncated(r, rq, stage, model)
         self.input_tokens += r.input_tokens
         self.output_tokens += r.output_tokens
         self.cache_read_tokens += r.cache_read_tokens
@@ -151,6 +196,17 @@ class Usage:
         s["requests"] += 1
         s["input_tokens"] += r.input_tokens
         s["output_tokens"] += r.output_tokens
+
+    def note_truncated(self, r: LLMResponse, rq: LLMRequest | None, stage: str, model: str = "") -> None:
+        self.truncated_count += 1
+        self.truncated_output_tokens += r.output_tokens
+        info = truncation_info(rq or LLMRequest(r.custom_id, "", "", 0, stage), r, model)
+        if len(self.truncated) < TRUNCATED_LIST_MAX:
+            self.truncated.append(info)
+        print(f"[llm] ucięta odpowiedź (max_tokens): {info['custom_id']} model={model or '?'} max_tokens={info['max_tokens']} "
+              f"output_tokens={info['output_tokens']} zdań_w_porcji={info['sentences_in_chunk']} "
+              f'"words"={info["words_keys"]} "sentence_id"={info["sentence_id_keys"]} "id"={info["id_keys"]} '
+              f"znaków={info['text_chars']}", file=sys.stderr)
 
     @property
     def total(self) -> int:
@@ -187,6 +243,9 @@ class Usage:
             "cache_write_tokens": self.cache_write_tokens,
             "total_tokens": self.total + self.cache_read_tokens + self.cache_write_tokens,
             "by_stage": self.by_stage,
+            "truncated_count": self.truncated_count,
+            "truncated_output_tokens": self.truncated_output_tokens,
+            "truncated": self.truncated,
             "mode": mode,
             "estimated_cost": cost,
             "cost_note": note,
@@ -314,7 +373,7 @@ class AnthropicSyncClient:
             r = self._call(rq)
             with lock:
                 reserved[0] -= est
-                self.usage.add(r, rq.stage)
+                self.usage.add(r, rq.stage, rq, self.model_version or self.cfg.model)
                 results[i] = r
 
         with ThreadPoolExecutor(max_workers=n) as ex:
@@ -346,7 +405,7 @@ class AnthropicSyncClient:
                 r = LLMResponse(rq.custom_id, text, err, **_usage_of(msg))
             except Exception as e:  # noqa: BLE001 — błąd API nie zatrzymuje całego rozdziału od razu
                 r = LLMResponse(rq.custom_id, None, f"{type(e).__name__}: {e}")
-            self.usage.add(r, rq.stage)
+            self.usage.add(r, rq.stage, rq, self.model_version or self.cfg.model)
             out.append(r)
         return out
 
@@ -413,7 +472,7 @@ class AnthropicBatchClient:
         out = []
         for rq in requests:
             r = got.get(rq.custom_id) or LLMResponse(rq.custom_id, None, "brak wyniku w partii")
-            self.usage.add(r, rq.stage)
+            self.usage.add(r, rq.stage, rq, self.model_version or self.cfg.model)
             out.append(r)
         return out
 
@@ -501,7 +560,7 @@ class MockLLM:
         for rq in requests:
             payload = json.loads(rq.user)
             r = LLMResponse(rq.custom_id, json.dumps(mock_answer(payload), ensure_ascii=False))
-            self.usage.add(r, rq.stage)
+            self.usage.add(r, rq.stage, rq, self.model_name)
             out.append(r)
         return out
 

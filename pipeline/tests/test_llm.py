@@ -326,3 +326,58 @@ def test_sync_parallel_keeps_order_and_counts_usage():
     assert [r.custom_id for r in out] == [f"r{i}" for i in range(10)]
     assert [r.text for r in out] == [f"echo:u{i}" for i in range(10)]
     assert 1 < peak[0] <= 4 and c.usage.total == 150
+
+
+# --- diagnostyka uciętych odpowiedzi (stop_reason=max_tokens) ---------------------------------------
+def _sent_rq(cid, n, max_tokens=100):
+    payload = {"task": "sentences", "sentences": [{"id": f"s{i}", "text": "x"} for i in range(n)]}
+    return LLMRequest(cid, "s", json.dumps(payload), max_tokens, "enrich_sentences")
+
+
+def test_truncation_diagnostics_in_usage_report_and_log(capsys):
+    raw = '{"sentences": [{"id": "s0", "words": [{"i": 0}]}, {"id": "s1", "words": [{"i": 0, "gl": "ucię'
+    fake = NS(messages=FakeMessages([msg(raw, o=100, stop="max_tokens"), msg('{"a":1}', o=7)]))
+    c = AnthropicSyncClient(cfg(), client=fake)
+    c.complete([_sent_rq("s-c01-0000", 5), _sent_rq("s-c01-0001", 2)])
+    rep = c.usage.report(cfg(), c.mode, False)
+    assert rep["truncated_count"] == 1 and rep["truncated_output_tokens"] == 100
+    (t,) = rep["truncated"]
+    assert t["custom_id"] == "s-c01-0000" and t["model"] == "m-1" and t["max_tokens"] == 100 and t["output_tokens"] == 100
+    assert t["sentences_in_chunk"] == 5 and t["words_keys"] == 2 and t["id_keys"] == 2 and t["sentence_id_keys"] == 0
+    assert t["tail"] == raw[-300:] and t["stage"] == "enrich_sentences"
+    log = [ln for ln in capsys.readouterr().err.splitlines() if "ucięta" in ln]
+    assert len(log) == 1 and "s-c01-0000" in log[0] and "output_tokens=100" in log[0] and "zdań_w_porcji=5" in log[0]
+    json.dumps(rep)  # raport musi dać się zapisać do report.json
+
+
+def test_truncation_tail_is_last_300_chars_and_list_capped(capsys):
+    long = '{"sentences": [' + ", ".join('{"sentence_id": "x"}' for _ in range(40))
+    fake = NS(messages=FakeMessages([msg(long, o=3, stop="max_tokens") for _ in range(55)]))
+    c = AnthropicSyncClient(cfg(), client=fake)
+    c.complete([LLMRequest(f"g{i}", "s", "nie-json", 10) for i in range(55)])
+    rep = c.usage.report(cfg(), c.mode, False)
+    assert rep["truncated_count"] == 55 and rep["truncated_output_tokens"] == 165 and len(rep["truncated"]) == 50
+    t = rep["truncated"][0]
+    assert len(t["tail"]) == 300 and t["tail"] == long[-300:] and t["sentence_id_keys"] == 40 and t["sentences_in_chunk"] is None
+
+
+def test_truncation_counted_in_parallel_and_batch_modes(capsys):
+    fake = NS(messages=FakeMessages([msg("{", o=9, stop="max_tokens"), msg("{", o=9, stop="max_tokens")]))
+    c = AnthropicSyncClient(cfg(sync_concurrency=2), client=fake)
+    c.complete([_sent_rq("a", 3), _sent_rq("b", 1)])
+    assert c.usage.truncated_count == 2 and c.usage.truncated_output_tokens == 18
+    assert sorted(t["custom_id"] for t in c.usage.truncated) == ["a", "b"]
+    tr = NS(custom_id="a", result=NS(type="succeeded", message=msg('{"id": "s0"', 7, 11, stop="max_tokens")))
+    fb = FakeBatches(["ended"], [tr, entry("b", "{}")])
+    bc = AnthropicBatchClient(cfg(), client=NS(messages=NS(batches=fb)), sleep=lambda s: None)
+    bc.complete([_sent_rq("a", 4, 50), _sent_rq("b", 1, 50)])
+    assert bc.usage.truncated_count == 1 and bc.usage.truncated_output_tokens == 11
+    t = bc.usage.truncated[0]
+    assert (t["custom_id"], t["model"], t["max_tokens"], t["sentences_in_chunk"], t["id_keys"]) == ("a", "m-1", 50, 4, 1)
+
+
+def test_no_truncation_gives_zeroes():
+    c = MockLLM()
+    c.complete([LLMRequest("x", "s", json.dumps({"task": "sentences", "sentences": []}), 10)])
+    rep = c.usage.report(cfg(), c.mode, True)
+    assert (rep["truncated_count"], rep["truncated_output_tokens"], rep["truncated"]) == (0, 0, [])

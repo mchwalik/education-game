@@ -396,3 +396,36 @@ def test_overlap_with_phrase_from_earlier_split_part_keeps_contract(sents):
                         "phrases": [{"a": n - 2, "b": n - 1, "label": "at all", "gl": "wcale", "ctx": "x"}]}, st)
     assert [p["label"] for p in st.phrases] == ["nothing at all"]
     _assert_phrase_contract(s, st)
+
+
+def test_truncation_diagnostics_through_split_with_sync_client(sents, capsys):
+    """Atrapa klienta Anthropic: porcja >1 zdania kończy się max_tokens (z kawałkiem surowej odpowiedzi), pojedyncze zdania
+    przechodzą. Raport `llm` liczy każde ucięcie, wyrzucone tokeny i opisuje porcję; log ma jedną linię diagnostyki na ucięcie."""
+    from types import SimpleNamespace as NS
+
+    from eg_pipeline.llm import AnthropicSyncClient
+    from eg_pipeline.mock_data import mock_answer
+
+    def create(**kw):
+        payload = json.loads(kw["messages"][0]["content"])
+        n = len(payload["sentences"])
+        if n > 1:
+            text, stop = '{"sentences": [{"id": "x", "words": [{"i": 0, "gl": "ab', "max_tokens"
+        else:
+            text, stop = json.dumps(mock_answer(payload)), "end_turn"
+        return NS(content=[NS(type="text", text=text)], model="m-1", stop_reason=stop,
+                  usage=NS(input_tokens=10, output_tokens=40 if stop == "max_tokens" else 5,
+                           cache_read_input_tokens=0, cache_creation_input_tokens=0))
+
+    cfg = LLMConfig(model="m", sentences_per_request=4, max_tokens=8000, token_budget=10**9)
+    llm = AnthropicSyncClient(cfg, client=NS(messages=NS(create=create)))
+    enrich_sentences(sents, 1, llm, cfg, BookState())
+    assert all(s.pl.startswith("[PL] ") for s in sents)
+    rep = llm.usage.report(cfg, llm.mode, False)
+    n = rep["truncated_count"]
+    assert n >= 2 and rep["truncated_output_tokens"] == 40 * n and len(rep["truncated"]) == n
+    first = rep["truncated"][0]
+    assert first["custom_id"] == "s-c01-0000" and first["sentences_in_chunk"] == 4 and first["max_tokens"] == 8000
+    assert first["words_keys"] == 1 and first["id_keys"] == 1 and first["tail"].endswith('"gl": "ab')
+    lines = [ln for ln in capsys.readouterr().err.splitlines() if ln.startswith("[llm] ucięta")]
+    assert len(lines) == n
