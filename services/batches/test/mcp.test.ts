@@ -40,7 +40,7 @@ describe('MCP: transport i dostęp', () => {
       result: {
         protocolVersion: '2025-06-18',
         capabilities: { tools: {} },
-        serverInfo: { name: 'eg-batches' },
+        serverInfo: { name: 'Education game batches' },
       },
     });
     const r2 = await t.call(

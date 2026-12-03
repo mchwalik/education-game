@@ -12,7 +12,8 @@ Strona artefaktu na claude.ai działa pod polityką CSP: „fetch, XMLHttpReques
 (przewodnik serwera artefaktów, temat `pages`, 03.12.2026). Aplikacja **nie może** więc wywołać adresu Workera bezpośrednio, a CORS
 nic tu nie zmienia. Artefakt może natomiast wołać **konektory claude.ai** użytkownika przez capability `mcp`
 (`const mcp = await claude.use("mcp")`). Dlatego Worker jest też serwerem MCP: właściciel dodaje go raz jako
-własny konektor (Settings → Connectors → Add custom connector), a aplikacja woła jego narzędzia. Połączenie do Workera idzie
+własny konektor (Settings → Connectors → Add custom connector) pod nazwą dokładnie **„Education game batches”**
+(tak samo nazywa się serwer MCP w `serverInfo` i stała `MCP_SERVER` w aplikacji), a aplikacja woła jego narzędzia. Połączenie do Workera idzie
 wtedy z serwerów Anthropic (stałe adresy wychodzące: `160.79.104.0/21`, `153.61.208.0/20`,
 https://platform.claude.com/docs/en/api/ip-addresses), nie z przeglądarki.
 

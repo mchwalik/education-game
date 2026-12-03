@@ -8,7 +8,8 @@
     "dev": "wrangler dev --local --persist-to .wrangler/state",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "build:dry": "wrangler deploy --dry-run --outdir .wrangler/dry"
+    "build:dry": "wrangler deploy --dry-run --outdir .wrangler/dry",
+    "deploy": "wrangler deploy"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "1.10.2",

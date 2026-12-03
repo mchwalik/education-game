@@ -12,7 +12,8 @@ import { Service, ServiceError } from './service';
  */
 
 export const SUPPORTED_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26'];
-export const SERVER_INFO = { name: 'eg-batches', version: '0.1.0' };
+/** Nazwa serwera MCP = nazwa konektora w claude.ai = MCP_SERVER w aplikacji. */
+export const SERVER_INFO = { name: 'Education game batches', version: '0.1.0' };
 
 const bookProp = {
   type: 'string',

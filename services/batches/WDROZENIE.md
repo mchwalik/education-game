@@ -130,12 +130,12 @@ curl -H "Authorization: Bearer <REST_TOKEN>" $ADRES/v1/books/45/manifest | head 
 ## Krok 4. Konektor w claude.ai
 
 1. claude.ai → **Settings** → **Connectors** → **Add custom connector** (dostępne w planie Max).
-2. **Name:** `Education game batche` (dokładnie ta nazwa — aplikacja szuka konektora po nazwie).
+2. **Name:** `Education game batches` (dokładnie ta nazwa — aplikacja szuka konektora po nazwie).
 3. **URL:** `https://eg-batches.<twoja-subdomena>.workers.dev/mcp/<MCP_PATH_SECRET>`
 4. Logowanie: **No sign-in** (bez logowania). Adres zawiera tajny ciąg, a Worker dodatkowo przyjmuje połączenia tylko
    z adresów serwerów Anthropic.
 5. Zapisz. Konektor powinien pokazać 4 narzędzia: `book_progress`, `book_manifest`, `book_batch`, `book_status`.
-6. Szybki test w zwykłym czacie: „Użyj konektora Education game batche i pokaż book_status dla książki 45”.
+6. Szybki test w zwykłym czacie: „Użyj konektora Education game batches i pokaż book_status dla książki 45”.
 
 Gdyby konektor się nie łączył: w Terminalu `npx wrangler tail` pokaże na żywo, co dociera do Workera. Wpis `mcp forbidden_ip`
 oznacza, że Anthropic łączy się z innego adresu niż w dokumentacji — wtedy w `wrangler.toml` ustaw
@@ -143,7 +143,7 @@ oznacza, że Anthropic łączy się z innego adresu niż w dokumentacji — wted
 
 ## Krok 5. Podpięcie aplikacji (robi Claude)
 
-Claude dopisuje do artefaktu „Education game” uprawnienie do konektora (`mcp`: serwer `Education game batche`,
+Claude dopisuje do artefaktu „Education game” uprawnienie do konektora (`mcp`: serwer `Education game batches`,
 narzędzia `book_progress`, `book_manifest`, `book_batch`) i kod, który:
 
 - przy otwarciu książki i przy wejściu w nowy batch woła `book_progress` z numerem ostatnio przeczytanego zdania,

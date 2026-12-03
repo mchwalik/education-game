@@ -5,6 +5,9 @@ import { batchOf, expandRange, parseSid, plan, readBatches } from './plan';
 
 /** Logika wspólna dla trasy REST (/v1/...) i narzędzi MCP. */
 
+/** Batche zlecane, gdy książka nie ma jeszcze manifestu (pierwsze czytanie). */
+export const BOOTSTRAP_BATCHES = [1, 2];
+
 export class ServiceError extends Error {
   constructor(
     public code: string,
@@ -137,7 +140,22 @@ export class Service {
     }
     const token = this.token();
     // świeży manifest (krótki cache), bo od niego zależy, co jest pending
-    const m = await this.manifestText(num);
+    let m: { body: string; etag: string | null };
+    try {
+      m = await this.manifestText(num);
+    } catch (e) {
+      // Nowa książka: manifestu jeszcze nie ma. Zlecamy batche 1-2 (BOOTSTRAP_BATCHES) — pipeline w trybie
+      // batchy sam zakłada manifest. Blokada i limity jak zwykle (DO), więc ponowne wywołania nie dublują.
+      if (e instanceof ServiceError && e.code === 'manifest_not_found')
+        return this.dispatchPending(
+          num,
+          0,
+          { window: BOOTSTRAP_BATCHES, pending: BOOTSTRAP_BATCHES, processing: [] },
+          token,
+          true,
+        );
+      throw e;
+    }
     let parsed: unknown;
     try {
       parsed = JSON.parse(m.body);
@@ -163,6 +181,17 @@ export class Service {
         'Tego zdania nie ma w żadnym batchu manifestu.',
       );
     const p = plan(batches, k, this.cfg.lookahead);
+    return this.dispatchPending(num, k, p, token, false);
+  }
+
+  /** Rezerwuje w Durable Object (blokada + limity) batche `p.pending` i uruchamia dla nich workflow. */
+  private async dispatchPending(
+    num: string,
+    k: number,
+    p: { window: number[]; pending: number[]; processing: number[] },
+    token: string,
+    bootstrap: boolean,
+  ): Promise<ProgressResult> {
     const now = this.deps.now();
     const r = await this.coord().reserve(num, p.pending, {
       now,
@@ -198,6 +227,7 @@ export class Service {
       runs,
       failed,
       usage: r.usage,
+      ...(bootstrap ? { bootstrap: true } : {}),
     };
     if (failed.length && !requested.length) {
       throw new ServiceError(
@@ -226,4 +256,6 @@ export interface ProgressResult {
   runs: { range: string; run_id: string | null }[];
   failed: { range: string; error: string }[];
   usage: DailyUsage;
+  /** true = manifestu nie było; zlecono batche startowe (pipeline założy manifest) */
+  bootstrap?: boolean;
 }
