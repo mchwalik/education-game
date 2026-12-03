@@ -23,7 +23,9 @@ def test_job_setup_and_secrets():
     for name in ("ANTHROPIC_API_KEY", "PIPELINE_TOKEN", "API_BASE_URL", "CF_ACCESS_CLIENT_ID", "CF_ACCESS_CLIENT_SECRET"):
         assert f"secrets.{name}" in text
     py = [s for s in job["steps"] if str(s.get("uses", "")).startswith("actions/setup-python")][0]
-    assert py["with"]["python-version"] == "3.13" and py["with"]["cache"] == "pip"
+    assert py["with"]["python-version"] == "3.13"
+    # zależności w zapamiętanym środowisku (~/.venv-eg) zamiast cache pip
+    assert any("venv-eg" in str(s.get("with", {}).get("path", "")) for s in job["steps"])
     # ta sama wersja Pythona co w CI repozytorium
     ci = yaml.safe_load((WF.parent / "ci.yml").read_text(encoding="utf-8"))
     ci_py = [s for s in ci["jobs"]["pipeline"]["steps"] if str(s.get("uses", "")).startswith("actions/setup-python")][0]
