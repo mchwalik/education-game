@@ -14,7 +14,7 @@ Stan na **03.12.2026**. Teksty są gotowe do wklejenia w Play Console; wszystkie
 | Kategoria                     | **Education** („Edukacja”) — w opisie kategorii Play: _exam preparations, study-aids, vocabulary, educational games, language learning_. Alternatywa: Books and Reference (czytniki, słowniki) — nie rekomenduję, bo sednem jest nauka języka |
 | Tagi (maks. 5)                | nauka języków, angielski (dobór z listy podpowiedzi Play w konsoli — lista tagów jest dynamiczna)                                                                                                                                             |
 | Język domyślny                | polski (pl-PL); wersję angielską (en-US) można dodać później — teksty poniżej są tylko po polsku                                                                                                                                              |
-| E-mail kontaktowy             | **wymagany** w sklepie — do uzupełnienia przez Marcina (ten sam co w `privacy.html`, gdzie stoi `marcin.chwalik@gmail.com`)                                                                                                                   |
+| E-mail kontaktowy             | **wymagany** w sklepie — `marcin.chwalik@gmail.com` (ten sam co w `privacy.html`)                                                                                                                                                             |
 | Strona / polityka prywatności | `https://<host>/privacy.html` (polityka musi być **w sklepie i w aplikacji** — jest ekran „Offline i internet” z linkiem)                                                                                                                     |
 
 ## 2. Teksty sklepu
@@ -28,7 +28,7 @@ Angielski z klasycznych książek: czytanie, tłumaczenia i gry, także offline
 Zgodne z wytycznymi Play dla krótkiego opisu: bez emoji, bez wezwań do działania („pobierz teraz”), bez superlatywów i ranking-słów, bez
 kropki na końcu jednego zdania, bez WIELKICH LITER dla wyróżnienia.
 
-### Pełny opis (limit 4000 znaków; tu 2424) — wariant przyjęty 03.12.2026: bez nazwy „Project Gutenberg”; tekst 1:1 z wersją wpisaną do Play Console
+### Pełny opis (limit 4000 znaków; tu 2453) — wariant przyjęty 03.12.2026: bez nazwy „Project Gutenberg”; tekst 1:1 z wersją wpisaną do Play Console
 
 ```
 Education game to aplikacja do nauki angielskiego przez czytanie prawdziwych książek. Wybierasz lekturę z biblioteki, czytasz ją po angielsku fragment po fragmencie, a to, czego nie rozumiesz, sprawdzasz jednym dotknięciem: znaczenie słowa, tłumaczenie zdania na polski, odsłuch całego wiersza.
@@ -50,7 +50,7 @@ Prywatność
 
 • Bez kont i logowania.
 • Bez reklam i bez narzędzi analitycznych.
-• Postępy, kolekcja i pobrane książki są zapisane tylko w Twoim telefonie; aplikacja pozwala wykonać eksport i import kopii zapasowej, bo odinstalowanie aplikacji usuwa dane.
+• Postępy, kolekcja i pobrane książki są zapisane tylko w Twoim telefonie; aplikacja pozwala wykonać eksport i import kopii zapasowej, bo wyczyszczenie danych aplikacji lub witryny usuwa je bezpowrotnie.
 • Do serwera trafiają tylko zapytania potrzebne do działania aplikacji (katalog, pobieranie części książek, wyszukiwanie, postęp czytania, zamówienie lektury) wraz z losowym identyfikatorem urządzenia; serwer widzi też adres IP. Identyfikator i adres IP służą wyłącznie do egzekwowania limitów i ochrony przed nadużyciami. Nie udostępniamy ich nikomu. Na serwerze zapisujemy tylko ich nieodwracalne skróty (SHA-256 z solą) i usuwamy je automatycznie po 2–3 dobach (UTC).
 
 Aplikacja jest bezpłatna. Interfejs jest po polsku, a czytane książki są po angielsku.
@@ -154,7 +154,7 @@ Wszystkie zapytania `/p/v1/*` niosą nagłówek `X-EG-Device` (`apps/play/src/eg
 
 | Deklaracja                                          | Odpowiedź                                                                                                                  |
 | --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| Polityka prywatności                                | URL `https://<host>/privacy.html` (+ link w aplikacji); e-mail kontaktowy do uzupełnienia                                  |
+| Polityka prywatności                                | URL `https://<host>/privacy.html` (+ link w aplikacji); e-mail kontaktowy `marcin.chwalik@gmail.com`                       |
 | Reklamy                                             | **Nie**, aplikacja nie zawiera reklam                                                                                      |
 | Dostęp do aplikacji                                 | Cała treść dostępna bez logowania (brak danych dostępowych dla recenzentów)                                                |
 | Grupa docelowa i treść                              | sekcja 4                                                                                                                   |
