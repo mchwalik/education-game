@@ -442,3 +442,15 @@ def test_gap_distractor_equal_to_answer_form_is_dropped(sents):
     apply_games(data, [s], 1, st, {s.sentence_id: s})
     words = [o["w"].lower() for o in st.games["gap"][0]["opts"]]
     assert words.count("saw") == 1 and len(set(words)) == len(words) == 4
+
+
+def test_substitution_equal_to_orig_is_dropped(sents):
+    # 03.12.2026, książka 45 batch 3: sub == orig (niezwalidowany element) -> kontrakt game_token_mismatch odrzucał cały batch
+    from eg_pipeline.enrich import BookState, apply_games
+    s = sents[2]
+    i = next(k for k, t in enumerate(s.tokens) if t.lem == "see")
+    orig = s.tokens[i].t
+    data = {"substitution": [{"sentence_id": s.sentence_id, "token_index": i, "sub": orig.upper(), "bad": False}]}
+    st = BookState()
+    apply_games(data, [s], 1, st, {s.sentence_id: s})
+    assert st.games["substitution"] == [] and any("sub == orig" in w for w in st.warnings)

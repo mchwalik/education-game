@@ -696,6 +696,11 @@ def apply_games(data: dict, cands: list[ASentence], chapter: int, state: BookSta
             continue
         t = s.tokens[i]
         sub = str(it["sub"]).strip()
+        if sub.lower() == _core(t.t):
+            # kontrakt (eg_contracts: game_token_mismatch) zabrania sub == orig nawet w elemencie niezwalidowanym —
+            # taki element psuł cały batch (książka 45, batch 3, 03.12.2026)
+            state.warnings.append(f"c{chapter}: odrzucony element substitution (sub == orig {sub!r})")
+            continue
         state.games["substitution"].append(
             apply_validator("substitution", {
                 "sentence_id": s.sentence_id, "token_index": i, "lemma": t.lem, "pos": LEMMA_POS[t.upos],
