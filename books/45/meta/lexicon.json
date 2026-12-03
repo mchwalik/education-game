@@ -1,0 +1,4560 @@
+{
+"version": 1,
+"entries": {
+"able|ADJ": {
+"gl": "zdolny; w stanie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"about|ADV": {
+"gl": "o; około",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"above|ADV": {
+"gl": "nad; powyżej",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"account|VERB": {
+"gl": "liczyć; tłumaczyć",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"ache|NOUN": {
+"gl": "ból; bolenie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"adopt|VERB": {
+"gl": "adoptować; przyjąć",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"afar|ADV": {
+"gl": "z daleka; w oddali",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"afraid|ADJ": {
+"gl": "przestraszony; obawiający się",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"afterlight|NOUN": {
+"gl": "poświata; blask",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"after|ADV": {
+"gl": "po; potem",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"again|ADV": {
+"gl": "znowu; ponownie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"age|NOUN": {
+"gl": "wiek; epoka",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"ago|ADV": {
+"gl": "temu",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"ahead|ADV": {
+"gl": "przed; naprzód",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"air|NOUN": {
+"gl": "powietrze; wyraz",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"aisle|NOUN": {
+"gl": "przejście; nawa",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"alabaster|NOUN": {
+"gl": "alabaster; alabastrowy",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"alive|ADJ": {
+"gl": "żywy; ożywiony",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"all|ADV": {
+"gl": "całkiem; zupełnie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"all|PRON": {
+"gl": "wszystko; wszyscy",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"almost|ADV": {
+"gl": "prawie; niemal",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"along|ADV": {
+"gl": "wzdłuż; naprzód",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"already|ADV": {
+"gl": "już",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"also|ADV": {
+"gl": "także; również",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"always|ADV": {
+"gl": "zawsze",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"amber|NOUN": {
+"gl": "bursztynowy",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"angelically|ADV": {
+"gl": "anielsko",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"another|PRON": {
+"gl": "inny; kolejny",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"answer|VERB": {
+"gl": "odpowiadać; odpowiedzieć",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"anybody|PRON": {
+"gl": "ktokolwiek",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"anyhow|ADV": {
+"gl": "jakkolwiek; tak czy inaczej",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"anything|PRON": {
+"gl": "cokolwiek",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"anywhere|ADV": {
+"gl": "gdziekolwiek",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"any|PRON": {
+"gl": "jakikolwiek; jakiś",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"apple|NOUN": {
+"gl": "jabłko",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"approach|VERB": {
+"gl": "zbliżać się; podchodzić",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"arch|VERB": {
+"gl": "wyginać; wygięty",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"arm|NOUN": {
+"gl": "ramię; ręka",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"around|ADV": {
+"gl": "wokół; dookoła",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"arrive|VERB": {
+"gl": "przybywać; przyjeżdżać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"ashamed|ADJ": {
+"gl": "zawstydzony",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"ask|VERB": {
+"gl": "pytać; zapytać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"assist|VERB": {
+"gl": "pomagać; asystować",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"astonishing|ADJ": {
+"gl": "zdumiewający; zadziwiający",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"asylum|NOUN": {
+"gl": "azyl; schronienie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"as|ADV": {
+"gl": "jak; jako",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"attach|VERB": {
+"gl": "przywiązywać; przyczepiać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"attitude|NOUN": {
+"gl": "postawa; stosunek",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"at|ADV": {
+"gl": "przy; w",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"awake|ADJ": {
+"gl": "budzić się; czujny",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"away|ADV": {
+"gl": "precz; dalej",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"awkwardly|ADV": {
+"gl": "niezręcznie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"background|NOUN": {
+"gl": "tło; drugi plan",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"back|ADV": {
+"gl": "z powrotem; wstecz",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"bad|ADJ": {
+"gl": "zły; gorszy",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"bag|NOUN": {
+"gl": "torba; worek",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"balsamy|ADJ": {
+"gl": "balsamiczny; pachnący",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"bank|NOUN": {
+"gl": "bank; brzeg",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"barely|ADV": {
+"gl": "ledwo; zaledwie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"bark|VERB": {
+"gl": "szczekać; warknąć",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"beard|NOUN": {
+"gl": "broda",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"beard|VERB": {
+"gl": "brodzić; stawiać czoła",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"bear|VERB": {
+"gl": "rodzić się; urodzić",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"beat|NOUN": {
+"gl": "uderzenie; takt",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"beautiful|ADJ": {
+"gl": "piękny",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"beauty|NOUN": {
+"gl": "piękno; uroda",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"bed|NOUN": {
+"gl": "łóżko",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"begin|VERB": {
+"gl": "zaczynać; rozpocząć",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"believe|VERB": {
+"gl": "wierzyć; sądzić",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"bell|NOUN": {
+"gl": "dzwon; dzwonek",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"belong|VERB": {
+"gl": "należeć; przynależeć",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"below|ADV": {
+"gl": "poniżej; pod",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"belt|NOUN": {
+"gl": "pas; pasek",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"belt|VERB": {
+"gl": "opasywać; przepasać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"bend|NOUN": {
+"gl": "zgięcie; zakręt",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"be|VERB": {
+"gl": "być; znajdować się",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"big|ADJ": {
+"gl": "duży; wielki",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"birch|NOUN": {
+"gl": "brzoza",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"bird|NOUN": {
+"gl": "ptak",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"bit|NOUN": {
+"gl": "kawałek; odrobina",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"black|ADJ": {
+"gl": "czarny",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"blankly|ADV": {
+"gl": "bez wyrazu; pusto",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"bliss|NOUN": {
+"gl": "błogość; szczęście",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"bloomi|ADJ": {
+"gl": "najbardziej kwitnący",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"bloom|NOUN": {
+"gl": "kwiat; kwitnienie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"bloom|VERB": {
+"gl": "kwitnąć; rozkwitać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"blossoming|NOUN": {
+"gl": "rozkwit; kwitnienie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"blue|ADJ": {
+"gl": "niebieski",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"boarding|NOUN": {
+"gl": "wsiadanie; pensja",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"boat|NOUN": {
+"gl": "łódź; statek",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"body|NOUN": {
+"gl": "ciało; korpus",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"bone|NOUN": {
+"gl": "kość",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"boot|NOUN": {
+"gl": "but; kozak",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"bough|NOUN": {
+"gl": "konar; gałąź",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"boy|NOUN": {
+"gl": "chłopiec",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"braid|ADJ": {
+"gl": "warkocz",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"braid|NOUN": {
+"gl": "warkocze",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"branch|NOUN": {
+"gl": "gałąź; odgałęzienie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"brand|NOUN": {
+"gl": "piętno; marka",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"break|VERB": {
+"gl": "łamać; przerywać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"breast--\"it|NOUN": {
+"gl": "pierś; serce",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"breathlessly|ADV": {
+"gl": "bez tchu",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"breath|NOUN": {
+"gl": "oddech; tchnienie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"bride|NOUN": {
+"gl": "panna młoda",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"bridge|NOUN": {
+"gl": "most; mostek",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"bring|VERB": {
+"gl": "przynosić; przyprowadzać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"brisk|ADJ": {
+"gl": "żwawy; rześki",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"broad|ADJ": {
+"gl": "szeroki",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"brook|NOUN": {
+"gl": "strumień; potok",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"brown|ADJ": {
+"gl": "brązowy",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"brow|NOUN": {
+"gl": "czoło; brew",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"brush|VERB": {
+"gl": "szczotkować; muskać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"buggy|NOUN": {
+"gl": "bryczka; dorożka",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"bush|NOUN": {
+"gl": "krzak; krzew",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"bustling|ADJ": {
+"gl": "gwarny; tętniący",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"cagey|NOUN": {
+"gl": "ostrożny; skryty",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"calf|NOUN": {
+"gl": "łydka; cielę",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"call|VERB": {
+"gl": "wołać; dzwonić",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"canopy|NOUN": {
+"gl": "baldachim; sklepienie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"carelessly|ADV": {
+"gl": "beztrosko; niedbale",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"carpet|NOUN": {
+"gl": "dywan; wykładzina",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"carry|VERB": {
+"gl": "nieść; nosić",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"case|NOUN": {
+"gl": "przypadek; walizka; sprawa",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"catch|VERB": {
+"gl": "łapać; chwytać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"cathedral|ADJ": {
+"gl": "katedralny",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"certain|ADJ": {
+"gl": "pewien; określony",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"charge|NOUN": {
+"gl": "opłata; zarzut; ładunek",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"chatter|NOUN": {
+"gl": "szczebiot; gadanina",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"cheerfully|ADV": {
+"gl": "wesoło; radośnie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"cheer|VERB": {
+"gl": "wiwatować; pocieszać; rozweselać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"cherry|NOUN": {
+"gl": "wiśnia; czereśnia",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"child|NOUN": {
+"gl": "dziecko",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"chin|NOUN": {
+"gl": "podbródek",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"choice|NOUN": {
+"gl": "wybór; wybranie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"chorus|NOUN": {
+"gl": "chór; refren",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"church|NOUN": {
+"gl": "kościół",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"clasp|VERB": {
+"gl": "ściskać; uchwycić",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"clear|ADJ": {
+"gl": "jasny; czysty; wyraźny",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"clever|ADJ": {
+"gl": "mądry; zdolny; sprytny",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"climb|VERB": {
+"gl": "wspinać się; wdrapywać się",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"clothe|NOUN": {
+"gl": "ubierać; odziewać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"color|NOUN": {
+"gl": "kolor; barwa",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"come|VERB": {
+"gl": "przychodzić; nadchodzić",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"comfortably|ADV": {
+"gl": "wygodnie; komfortowo",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"commonplace|NOUN": {
+"gl": "banał; pospolitość",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"companion|NOUN": {
+"gl": "towarzysz; kompan",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"completely|ADV": {
+"gl": "całkowicie; zupełnie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"complexion|NOUN": {
+"gl": "cera; karnacja",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"conceal|VERB": {
+"gl": "ukrywać; kryć",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"conclude|VERB": {
+"gl": "zakończyć; wnioskować",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"confess|VERB": {
+"gl": "wyznawać; przyznawać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"connection|NOUN": {
+"gl": "związek; połączenie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"conscience|NOUN": {
+"gl": "sumienie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"contain|VERB": {
+"gl": "zawierać; mieścić",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"cope|VERB": {
+"gl": "radzić sobie; dawać radę",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"corner|NOUN": {
+"gl": "róg; kąt",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"course|NOUN": {
+"gl": "kurs; bieg; przebieg",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"creature|NOUN": {
+"gl": "stworzenie; istota",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"crest|NOUN": {
+"gl": "grzbiet; grzywa; czubek",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"crocus|NOUN": {
+"gl": "krokus",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"cruel|ADJ": {
+"gl": "okrutny",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"crumple|ADJ": {
+"gl": "zmięty; pomarszczony",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"crumple|VERB": {
+"gl": "gnieść; marszczyć",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"crystal|NOUN": {
+"gl": "kryształ",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"cry|VERB": {
+"gl": "płakać; krzyczeć",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"cucumber|NOUN": {
+"gl": "ogórek",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"curious|ADJ": {
+"gl": "ciekawy",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"curve|NOUN": {
+"gl": "krzywa; łuk; zakręt",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"cut|VERB": {
+"gl": "ciąć; kroić",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"dare|VERB": {
+"gl": "śmieć; ważyć się",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"darkly|ADV": {
+"gl": "ciemno; mrocznie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"dark|ADJ": {
+"gl": "ciemny; mroczny",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"dart|VERB": {
+"gl": "rzucić się; skoczyć",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"daughter|NOUN": {
+"gl": "córka",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"day|NOUN": {
+"gl": "dzień",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"dazzlingly|ADV": {
+"gl": "olśniewająco",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"dear|ADJ": {
+"gl": "drogi; kochany",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"decidedly|ADV": {
+"gl": "zdecydowanie; wyraźnie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"decide|VERB": {
+"gl": "decydować; postanowić",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"deeply|ADV": {
+"gl": "głęboko",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"deep|ADJ": {
+"gl": "głęboki",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"defer|VERB": {
+"gl": "odkładać; zwlekać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"delightedly|ADV": {
+"gl": "z radością; radośnie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"delightful|ADJ": {
+"gl": "zachwycający; uroczy",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"demand|NOUN": {
+"gl": "żądanie; zapotrzebowanie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"den|NOUN": {
+"gl": "nora; kryjówka",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"describe|VERB": {
+"gl": "opisywać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"deserted|ADJ": {
+"gl": "opuszczony; pusty",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"detest|VERB": {
+"gl": "nienawidzić; brzydzić się",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"didn't|INTJ": {
+"gl": "nie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"die|VERB": {
+"gl": "umierać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"difference|NOUN": {
+"gl": "różnica",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"different|ADJ": {
+"gl": "inny; różny",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"difficult|ADJ": {
+"gl": "trudny",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"dimly|ADV": {
+"gl": "słabo; mgliście",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"dimple|NOUN": {
+"gl": "dołeczek",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"disappointment|NOUN": {
+"gl": "rozczarowanie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"discern|VERB": {
+"gl": "dostrzegać; rozróżniać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"distance|NOUN": {
+"gl": "odległość; dystans",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"divinely|ADV": {
+"gl": "boskо; cudownie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"dizzy|ADJ": {
+"gl": "zawrotny; oszołomiony",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"dog|NOUN": {
+"gl": "pies",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"donate|VERB": {
+"gl": "ofiarować; przekazać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"doubt|NOUN": {
+"gl": "wątpliwość; niepewność",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"do|VERB": {
+"gl": "robić; czynić",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"dreadful|ADJ": {
+"gl": "straszny; okropny",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"dread|VERB": {
+"gl": "obawiać się; bać się",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"dreamy|ADJ": {
+"gl": "marzycielski; rozmarzony",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"dream|NOUN": {
+"gl": "sen; marzenie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"dream|VERB": {
+"gl": "śnić; marzyć",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"dress|NOUN": {
+"gl": "suknia; sukienka",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"dress|VERB": {
+"gl": "ubierać; ubrać się",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"drive|NOUN": {
+"gl": "przejażdżka; podjazd",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"drive|VERB": {
+"gl": "prowadzić; jechać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"drop|VERB": {
+"gl": "upuszczać; spadać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"dumbness|NOUN": {
+"gl": "niemota; milczenie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"dumb|ADJ": {
+"gl": "niemy; głupi",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"dunno|VERB": {
+"gl": "nie wiem",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"dwell|VERB": {
+"gl": "mieszkać; zatrzymywać się",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"eager|ADJ": {
+"gl": "chętny; żarliwy",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"early|ADJ": {
+"gl": "wczesny",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"earl|NOUN": {
+"gl": "hrabia",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"earthly|ADJ": {
+"gl": "ziemski; doczesny",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"easy|ADJ": {
+"gl": "łatwy; prosty",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"eccentric|ADJ": {
+"gl": "ekscentryczny; dziwaczny",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"eight|NUM": {
+"gl": "osiem",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"either|ADV": {
+"gl": "także; również",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"elbow|NOUN": {
+"gl": "łokieć",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"eleven|NUM": {
+"gl": "jedenaście",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"elusive|ADJ": {
+"gl": "nieuchwytny; zwodniczy",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"encounter|VERB": {
+"gl": "napotykać; spotykać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"end|NOUN": {
+"gl": "koniec; cel",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"end|VERB": {
+"gl": "kończyć",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"energetically|ADV": {
+"gl": "energicznie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"energy|NOUN": {
+"gl": "energia",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"enjoy|VERB": {
+"gl": "cieszyć się; lubić",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"enough|ADJ": {
+"gl": "dość; wystarczająco",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"enough|ADV": {
+"gl": "dość; wystarczająco",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"entice|VERB": {
+"gl": "kusić; zwabiać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"ethereal|VERB": {
+"gl": "eteryczny; niebiański",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"even|ADV": {
+"gl": "nawet; choćby",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"everybody|PRON": {
+"gl": "każdy; wszyscy",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"everything|PRON": {
+"gl": "wszystko",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"ever|ADV": {
+"gl": "kiedykolwiek; zawsze",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"evident|ADJ": {
+"gl": "oczywisty; widoczny",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"exactly|ADV": {
+"gl": "dokładnie; właśnie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"exact|ADJ": {
+"gl": "dokładny; ścisły",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"exhale|VERB": {
+"gl": "wydychać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"expectation|NOUN": {
+"gl": "oczekiwanie; spodziewanie się",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"expect|VERB": {
+"gl": "spodziewać się; oczekiwać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"experience|NOUN": {
+"gl": "doświadczenie; przeżycie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"explain|VERB": {
+"gl": "wyjaśniać; tłumaczyć",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"explanation|NOUN": {
+"gl": "wyjaśnienie; objaśnienie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"expression|NOUN": {
+"gl": "wyraz; wyrażenie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"expressive|ADJ": {
+"gl": "wyrazisty; ekspresyjny",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"express|VERB": {
+"gl": "wyrażać; wyrazić",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"extend|VERB": {
+"gl": "rozciągać; rozszerzać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"extraordinary|ADJ": {
+"gl": "niezwykły; nadzwyczajny",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"extremely|ADV": {
+"gl": "niezmiernie; bardzo",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"extreme|ADJ": {
+"gl": "skrajny; ekstremalny",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"eye|NOUN": {
+"gl": "oko; oczy",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"face|NOUN": {
+"gl": "twarz; oblicze",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"fact|NOUN": {
+"gl": "fakt; rzecz",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"fade|VERB": {
+"gl": "blaknąć; gasnąć",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"fail|VERB": {
+"gl": "zawodzić; nie udać się",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"fall|VERB": {
+"gl": "upadać; spadać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"farmer|NOUN": {
+"gl": "rolnik; gospodarz",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"farmstead|NOUN": {
+"gl": "gospodarstwo; zagroda",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"far|ADV": {
+"gl": "daleko; znacznie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"fashion|NOUN": {
+"gl": "moda; sposób",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"fasten|VERB": {
+"gl": "przypinać; zapinać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"feeling|NOUN": {
+"gl": "uczucie; wrażenie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"feel|VERB": {
+"gl": "czuć; odczuwać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"few|ADJ": {
+"gl": "kilka; niewielu",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"figure|NOUN": {
+"gl": "postać; figura",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"filmy|ADJ": {
+"gl": "zwiewny; przezroczysty",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"find|VERB": {
+"gl": "znajdować; odnajdować",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"fine|ADJ": {
+"gl": "dobry; w porządku",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"firmly|ADV": {
+"gl": "mocno; stanowczo",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"first|ADJ": {
+"gl": "pierwszy; pierwotny",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"first|ADV": {
+"gl": "najpierw; po raz pierwszy",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"fir|NOUN": {
+"gl": "jodła; świerk",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"five|NUM": {
+"gl": "pięć",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"flash|VERB": {
+"gl": "błysnąć; mignąć",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"flower|NOUN": {
+"gl": "kwiat; kwiaty",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"folk|NOUN": {
+"gl": "ludzie; ludzie prości",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"follow|VERB": {
+"gl": "podążać; śledzić",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"foot|NOUN": {
+"gl": "stopa; stopy",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"forehead|NOUN": {
+"gl": "czoło",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"foreign|ADJ": {
+"gl": "obcy; zagraniczny",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"forgot|VERB": {
+"gl": "zapomniał; zapomnieć",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"forward|ADV": {
+"gl": "naprzód; do przodu",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"four|NUM": {
+"gl": "cztery",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"fragrant|ADJ": {
+"gl": "pachnący; wonny",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"freckled|ADJ": {
+"gl": "piegowaty",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"freckle|NOUN": {
+"gl": "pieprzyk; piegi",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"freckle|VERB": {
+"gl": "pokrywać piegami",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"fringe|VERB": {
+"gl": "obramować; obszyć frędzlą",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"frog|NOUN": {
+"gl": "żaba; żaby",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"front|NOUN": {
+"gl": "przód; front",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"full|ADJ": {
+"gl": "pełny; cały",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"funny|ADJ": {
+"gl": "zabawny; śmieszny",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"further|ADJ": {
+"gl": "dalszy; dodatkowy",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"garb|VERB": {
+"gl": "ubrać; odziać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"gaze|NOUN": {
+"gl": "spojrzenie; wzrok",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"gaze|VERB": {
+"gl": "patrzeć; wpatrywać się",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"generally|ADV": {
+"gl": "ogólnie; zazwyczaj",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"gently|ADV": {
+"gl": "delikatnie; łagodnie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"gesture|NOUN": {
+"gl": "gest; ruch",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"get|VERB": {
+"gl": "dostać; otrzymać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"girl|NOUN": {
+"gl": "dziewczyna; dziewczynka",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"give|VERB": {
+"gl": "dawać; oddawać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"gladder|NOUN": {
+"gl": "radość; zadowolenie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"glad|ADJ": {
+"gl": "zadowolony; rad",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"glance|NOUN": {
+"gl": "spojrzenie; rzut oka",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"glimpse|NOUN": {
+"gl": "przebłysk; spojrzenie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"glorious|ADJ": {
+"gl": "wspaniały; chwalebny",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"glory|NOUN": {
+"gl": "chwała; sława",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"glossy|ADJ": {
+"gl": "połyskliwy; błyszczący",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"glove|NOUN": {
+"gl": "rękawiczka; rękawice",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"glow|VERB": {
+"gl": "żarzyć się; promienieć",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"gobble|VERB": {
+"gl": "połykać; pochłaniać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"gold|NOUN": {
+"gl": "złoto",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"good|ADJ": {
+"gl": "dobry; porządny",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"good|NOUN": {
+"gl": "towar; dobra",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"gorgeously|ADV": {
+"gl": "przepięknie; wspaniale",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"go|VERB": {
+"gl": "iść; jechać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"grasp|VERB": {
+"gl": "chwytać; ściskać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"gravely|ADV": {
+"gl": "poważnie; surowo",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"grayness|NOUN": {
+"gl": "szarość; szarzyzna",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"gray|ADJ": {
+"gl": "szary; siwy",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"great|ADJ": {
+"gl": "wielki; świetny",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"green|ADJ": {
+"gl": "zielony",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"groan|VERB": {
+"gl": "jęknąć; stęknąć",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"ground|NOUN": {
+"gl": "ziemia; grunt",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"grove|NOUN": {
+"gl": "gaj; zagajnik",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"grow|VERB": {
+"gl": "rosnąć; rozwijać się",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"grub|NOUN": {
+"gl": "larwa; robak",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"guess|VERB": {
+"gl": "zgadywać; przypuszczać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"guidance|NOUN": {
+"gl": "wskazówka; pomoc",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"gulf|NOUN": {
+"gl": "przepaść; otchłań",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"hair|NOUN": {
+"gl": "włosy; włos",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"half|ADV": {
+"gl": "na pół; połowicznie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"hall|NOUN": {
+"gl": "sala; korytarz",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"handle|NOUN": {
+"gl": "uchwyt; rączka",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"hand|NOUN": {
+"gl": "ręka; dłoń",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"hang|VERB": {
+"gl": "wisieć; zwisać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"happen|VERB": {
+"gl": "zdarzyć się; wydarzyć się",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"happy|ADJ": {
+"gl": "szczęśliwy; wesoły",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"hardly|ADV": {
+"gl": "ledwo; prawie nie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"hard|ADJ": {
+"gl": "twardy; trudny",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"hate|VERB": {
+"gl": "nienawidzić; nie cierpieć",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"hat|NOUN": {
+"gl": "kapelusz; czapka",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"have|VERB": {
+"gl": "mieć",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"head|NOUN": {
+"gl": "głowa; łeb",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"heart|NOUN": {
+"gl": "serce",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"hear|VERB": {
+"gl": "słyszeć; usłyszeć",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"heathenish|NOUN": {
+"gl": "pogański; barbarzyński",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"heavy|ADJ": {
+"gl": "ciężki; masywny",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"helplessly|ADV": {
+"gl": "bezradnie; bezsilnie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"help|VERB": {
+"gl": "pomagać; pomóc",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"here\"--she|NOUN": {
+"gl": "tutaj",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"hereabouts|ADV": {
+"gl": "tutaj; gdzieś tu",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"here|ADV": {
+"gl": "tu; tutaj",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"high|ADJ": {
+"gl": "wysoki; najwyższy",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"hill|NOUN": {
+"gl": "wzgórze; pagórek",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"hit|VERB": {
+"gl": "uderzyć; trafić",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"hold|VERB": {
+"gl": "trzymać; utrzymać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"hollow|ADJ": {
+"gl": "pusty; wklęsły",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"homely|ADV": {
+"gl": "swojsko; prosto",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"home|ADV": {
+"gl": "do domu; w domu",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"home|NOUN": {
+"gl": "dom; ojczyzna",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"hoot|VERB": {
+"gl": "hukać; wołać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"hope|VERB": {
+"gl": "mieć nadzieję; spodziewać się",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"horizon|NOUN": {
+"gl": "horyzont; widnokrąg",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"horrible|ADJ": {
+"gl": "straszny; okropny",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"horrid|ADJ": {
+"gl": "okropny; ohydny",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"horse|NOUN": {
+"gl": "koń",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"hotel|NOUN": {
+"gl": "hotel",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"hour|NOUN": {
+"gl": "godzina",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"house|NOUN": {
+"gl": "dom; budynek",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"however|ADV": {
+"gl": "jednak; jednakże",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"hue|NOUN": {
+"gl": "odcień; barwa",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"huge|ADJ": {
+"gl": "ogromny; olbrzymi",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"hundred|NUM": {
+"gl": "sto",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"hungry|ADJ": {
+"gl": "głodny",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"ideal|NOUN": {
+"gl": "ideał",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"idea|NOUN": {
+"gl": "pomysł; idea",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"imagination|NOUN": {
+"gl": "wyobraźnia; wyobrażenie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"imaginative|ADJ": {
+"gl": "pomysłowy; pełen wyobraźni",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"imagine|VERB": {
+"gl": "wyobrażać sobie; przypuszczać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"improve|VERB": {
+"gl": "poprawiać; ulepszać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"indrawing|NOUN": {
+"gl": "wciąganie (powietrza)",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"infancy|NOUN": {
+"gl": "niemowlęctwo; wczesne dzieciństwo",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"inform|VERB": {
+"gl": "informować; zawiadamiać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"ingenuously|ADV": {
+"gl": "szczerze; bez obłudy",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"inhabit|VERB": {
+"gl": "zamieszkiwać; zasiedlać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"innocent|ADJ": {
+"gl": "niewinny; naiwny",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"intelligence|NOUN": {
+"gl": "inteligencja; rozum",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"interesting|ADJ": {
+"gl": "interesujący; ciekawy",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"interrupt|VERB": {
+"gl": "przerywać; wtrącać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"iron|NOUN": {
+"gl": "żelazo; żelazny",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"island|NOUN": {
+"gl": "wyspa",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"isn't|ADV": {
+"gl": "nie jest; nie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"jack|NOUN": {
+"gl": "scyzoryk",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"jauntily|ADV": {
+"gl": "wesoło; beztrosko",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"jog|VERB": {
+"gl": "truchtać; biec",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"jolly|ADV": {
+"gl": "wesoło; bardzo",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"just|ADV": {
+"gl": "właśnie; po prostu",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"keep|VERB": {
+"gl": "trzymać; zachować",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"kid|ADJ": {
+"gl": "dzieciak; dziecko",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"kill|VERB": {
+"gl": "zabić; uśmiercić",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"kindness|NOUN": {
+"gl": "życzliwość; dobroć",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"kind|ADV": {
+"gl": "uprzejmie; życzliwie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"kind|NOUN": {
+"gl": "rodzaj; gatunek",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"knack|NOUN": {
+"gl": "zdolność; wprawa",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"know|VERB": {
+"gl": "wiedzieć; znać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"lack|VERB": {
+"gl": "brakować; nie mieć",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"lacy|NOUN": {
+"gl": "koronka; koronkowy",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"lady|NOUN": {
+"gl": "pani; dama",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"lake|NOUN": {
+"gl": "jezioro",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"lamb|NOUN": {
+"gl": "jagnię; baranek",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"lamp|NOUN": {
+"gl": "lampa",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"landscape|NOUN": {
+"gl": "krajobraz; pejzaż",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"lane|NOUN": {
+"gl": "alejka; uliczka",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"large|ADJ": {
+"gl": "duży; wielki",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"last|ADJ": {
+"gl": "ostatni; zeszły",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"late|ADJ": {
+"gl": "późny; spóźniony",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"laugh|VERB": {
+"gl": "śmiać się",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"leaf|NOUN": {
+"gl": "liść",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"lean|VERB": {
+"gl": "opierać się; pochylać się",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"leave|VERB": {
+"gl": "opuszczać; zostawiać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"left|ADJ": {
+"gl": "lewy; pozostały",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"let|VERB": {
+"gl": "pozwalać; puszczać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"lie|VERB": {
+"gl": "leżeć; położyć się",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"lifelong|ADJ": {
+"gl": "dożywotni; trwający całe życie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"life|NOUN": {
+"gl": "życie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"lift|VERB": {
+"gl": "podnosić; unosić",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"light|NOUN": {
+"gl": "światło",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"likely|ADJ": {
+"gl": "prawdopodobnie; prawdopodobny",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"like|INTJ": {
+"gl": "jakby; na przykład",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"like|VERB": {
+"gl": "lubić; podobać się",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"linger|VERB": {
+"gl": "ociągać się; trwać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"lion|NOUN": {
+"gl": "lew",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"listen|VERB": {
+"gl": "słuchać; nasłuchiwać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"little|ADJ": {
+"gl": "mały; trochę",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"live|VERB": {
+"gl": "żyć; mieszkać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"lock|VERB": {
+"gl": "zamykać na klucz",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"long|ADJ": {
+"gl": "długi",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"long|ADV": {
+"gl": "długo",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"long|VERB": {
+"gl": "tęsknić; pragnąć",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"look|NOUN": {
+"gl": "spojrzenie; wygląd",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"look|VERB": {
+"gl": "patrzeć; wyglądać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"lot|NOUN": {
+"gl": "dużo; los",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"lovely|ADJ": {
+"gl": "piękny; uroczy",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"love|VERB": {
+"gl": "kochać; uwielbiać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"low|ADJ": {
+"gl": "niski; niższy",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"ludicrously|ADV": {
+"gl": "śmiesznie; absurdalnie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"main|ADJ": {
+"gl": "główny; najważniejszy",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"make|VERB": {
+"gl": "robić; czynić",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"many|ADJ": {
+"gl": "wiele; liczny",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"maple|NOUN": {
+"gl": "klon",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"marble|NOUN": {
+"gl": "marmur",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"mare|NOUN": {
+"gl": "klacz",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"marigold|ADJ": {
+"gl": "nagietek",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"marry|VERB": {
+"gl": "wyjść za mąż; żenić się",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"marsh|NOUN": {
+"gl": "bagno; moczar",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"matter|ADV": {
+"gl": "ważne; mieć znaczenie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"maybe|ADV": {
+"gl": "może; być może",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"meadow|NOUN": {
+"gl": "łąka",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"meaning|NOUN": {
+"gl": "znaczenie; sens",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"mean|VERB": {
+"gl": "znaczyć; oznaczać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"meet|VERB": {
+"gl": "spotykać; poznawać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"mellow|ADJ": {
+"gl": "łagodny; dojrzały",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"mental|ADJ": {
+"gl": "umysłowy; psychiczny",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"merchant|NOUN": {
+"gl": "kupiec; handlarz",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"mercy|NOUN": {
+"gl": "litość; miłosierdzie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"merry|ADJ": {
+"gl": "wesoły; karuzela",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"middle|NOUN": {
+"gl": "środek; połowa",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"midway|ADV": {
+"gl": "w połowie drogi; pośrodku",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"might|NOUN": {
+"gl": "moc; możliwość",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"mile|NOUN": {
+"gl": "mila",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"million|NUM": {
+"gl": "milion",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"mind|NOUN": {
+"gl": "umysł; rozum; pamięć",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"mind|VERB": {
+"gl": "przeszkadzać; zwracać uwagę; pilnować",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"missionary|NOUN": {
+"gl": "misjonarz",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"mistake|NOUN": {
+"gl": "błąd; pomyłka",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"misty|ADJ": {
+"gl": "mglisty; zamglony",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"mist|NOUN": {
+"gl": "mgła; zamglenie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"moment|NOUN": {
+"gl": "moment; chwila",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"month|NOUN": {
+"gl": "miesiąc",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"mood|NOUN": {
+"gl": "nastrój; humor",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"moonshine|NOUN": {
+"gl": "blask księżyca; światło księżyca",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"more|ADJ": {
+"gl": "więcej; bardziej",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"morning|NOUN": {
+"gl": "poranek; ranek",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"moss|NOUN": {
+"gl": "mech",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"most|ADJ": {
+"gl": "najbardziej; najwięcej",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"most|ADV": {
+"gl": "najbardziej; bardzo",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"mournfully|ADV": {
+"gl": "smutno-słodko; żałośnie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"mouthful|ADJ": {
+"gl": "kęs; łyk",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"mouth|NOUN": {
+"gl": "usta; ujście",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"move|VERB": {
+"gl": "poruszać; przesuwać; ruszać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"much|ADJ": {
+"gl": "dużo; wiele",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"much|ADV": {
+"gl": "bardzo; znacznie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"murder|VERB": {
+"gl": "mordować; zabijać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"mysterious|ADJ": {
+"gl": "tajemniczy; zagadkowy",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"name|NOUN": {
+"gl": "imię; nazwisko; nazwa",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"name|VERB": {
+"gl": "nazwać; wymienić",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"naming|NOUN": {
+"gl": "nadawanie nazwy; nazywanie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"nearly|ADV": {
+"gl": "prawie; niemal",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"near|ADJ": {
+"gl": "bliski; pobliski",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"neither|PRON": {
+"gl": "żaden z dwóch; ani jeden, ani drugi",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"never|ADV": {
+"gl": "nigdy",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"new|ADJ": {
+"gl": "nowy",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"next|ADV": {
+"gl": "następnie; potem",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"nice|ADJ": {
+"gl": "miły; ładny",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"night|NOUN": {
+"gl": "noc",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"nip|VERB": {
+"gl": "uszczypnąć; ukąsić",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"nobody|PRON": {
+"gl": "nikt",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"nodding|NOUN": {
+"gl": "kiwanie głową; skinienie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"nod|VERB": {
+"gl": "kiwać głową; skinąć",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"note|VERB": {
+"gl": "zauważać; odnotowywać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"notice|VERB": {
+"gl": "zauważyć; zawiadomić",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"novel|NOUN": {
+"gl": "powieść; nowela",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"now|ADV": {
+"gl": "teraz; obecnie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"no|ADV": {
+"gl": "nie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"no|INTJ": {
+"gl": "nie; nie ma mowy",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"nurse|NOUN": {
+"gl": "pielęgniarka; opiekunka",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"observer|NOUN": {
+"gl": "obserwator; świadek",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"odd|ADJ": {
+"gl": "dziwnie wyglądający; osobliwy",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"office|NOUN": {
+"gl": "biuro; urząd",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"official|NOUN": {
+"gl": "urzędnik; oficjel",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"often|ADV": {
+"gl": "często",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"of|ADV": {
+"gl": "z; od",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"oh|INTJ": {
+"gl": "och; ach",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"old|ADJ": {
+"gl": "stary; dawny",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"once|ADV": {
+"gl": "kiedyś; raz",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"one|NOUN": {
+"gl": "jeden; ktoś",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"one|NUM": {
+"gl": "jeden; jedyny",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"only|ADJ": {
+"gl": "jedyny; jedynie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"only|ADV": {
+"gl": "tylko; jedynie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"open|VERB": {
+"gl": "otwierać; otworzyć",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"opportunity|NOUN": {
+"gl": "okazja; szansa",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"orchard|NOUN": {
+"gl": "sad",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"ordeal|NOUN": {
+"gl": "ciężka próba; udręka",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"ordinary|ADJ": {
+"gl": "zwykły; przeciętny",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"orphan|NOUN": {
+"gl": "sierota",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"other|ADJ": {
+"gl": "inny; drugi",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"other|NOUN": {
+"gl": "inni; pozostali",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"outside|ADV": {
+"gl": "na zewnątrz; poza",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"out|ADV": {
+"gl": "na zewnątrz; wyłącznie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"over--|NOUN": {
+"gl": "koniec; zakończenie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"overboard|ADV": {
+"gl": "za burtę",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"over|ADV": {
+"gl": "nad; ponad; po",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"own|ADJ": {
+"gl": "własny",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"paint|VERB": {
+"gl": "malować; pomalować",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"pale|ADJ": {
+"gl": "blady; jasny",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"parent|NOUN": {
+"gl": "rodzic; rodzice",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"partially|ADV": {
+"gl": "częściowo; po części",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"particular|ADJ": {
+"gl": "szczególny; konkretny",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"partly|ADV": {
+"gl": "częściowo; po części",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"part|NOUN": {
+"gl": "część; cząstka",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"passenger|NOUN": {
+"gl": "pasażer",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"pass|VERB": {
+"gl": "przejść; minąć",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"past|ADV": {
+"gl": "minionym; za",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"pearl|NOUN": {
+"gl": "perła",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"peculiarly|ADV": {
+"gl": "osobliwie; dziwnie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"peer|VERB": {
+"gl": "wpatrywać się; przyglądać się",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"people|NOUN": {
+"gl": "ludzie; ludzkość",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"perfectly|ADV": {
+"gl": "doskonale; zupełnie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"perhaps|ADV": {
+"gl": "być może; może",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"personage|NOUN": {
+"gl": "osobistość; postać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"person|NOUN": {
+"gl": "osoba; człowiek",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"pick|NOUN": {
+"gl": "wybór; wyciąganie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"picnic|NOUN": {
+"gl": "piknik",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"piece|NOUN": {
+"gl": "kawałek; część",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"pile|NOUN": {
+"gl": "stos; kupa",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"pinch|VERB": {
+"gl": "uszczypnąć; ścisnąć",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"pity|NOUN": {
+"gl": "litość; współczucie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"pity|VERB": {
+"gl": "współczujący; litościwy",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"place|NOUN": {
+"gl": "miejsce; miejscowość",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"plain|ADV": {
+"gl": "wyraźnie; po prostu",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"plant|VERB": {
+"gl": "sadzić; zasadzić",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"platform|NOUN": {
+"gl": "peron; platforma",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"pleasanter|NOUN": {
+"gl": "przyjemniejszy; milszy",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"pleasanter|VERB": {
+"gl": "uprzyjemniać; ulepszać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"pleasant|ADJ": {
+"gl": "przyjemny; miły",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"plume|NOUN": {
+"gl": "pióro; czub",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"plump|ADJ": {
+"gl": "pulchny; tęgi",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"plum|NOUN": {
+"gl": "śliwka",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"pointed|ADJ": {
+"gl": "spiczasty; wyraźny",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"point|VERB": {
+"gl": "wskazywać; celować",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"pond|NOUN": {
+"gl": "staw; sadzawka",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"poor|ADJ": {
+"gl": "biedny; marny",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"poplar|ADJ": {
+"gl": "topola",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"possible|ADJ": {
+"gl": "możliwy",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"possibly|ADV": {
+"gl": "możliwie; być może",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"prefer|VERB": {
+"gl": "woleć; przedkładać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"preparatory|NOUN": {
+"gl": "przygotowawczy",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"presently|ADV": {
+"gl": "wkrótce; obecnie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"prettiest|ADJ": {
+"gl": "najpiękniejszy; najładniejszy",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"pretty|ADJ": {
+"gl": "ładny; piękny",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"pretty|ADV": {
+"gl": "dość; całkiem",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"prevent|VERB": {
+"gl": "zapobiegać; powstrzymywać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"probably|ADV": {
+"gl": "prawdopodobnie; chyba",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"process|NOUN": {
+"gl": "proces; przebieg",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"profound|ADJ": {
+"gl": "głęboki; dogłębny",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"promise|NOUN": {
+"gl": "obietnica; przyrzeczenie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"pronounce|VERB": {
+"gl": "wymawiać; wypowiadać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"prowl|VERB": {
+"gl": "krążyć; skradać się",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"pull|VERB": {
+"gl": "ciągnąć; szarpać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"pure|ADJ": {
+"gl": "czysty; niewinny",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"purple|ADJ": {
+"gl": "purpurowy; fioletowy",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"purple|NOUN": {
+"gl": "purpura; fiolet",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"put|VERB": {
+"gl": "kłaść; wkładać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"queer|NOUN": {
+"gl": "dziwak; dziwadło",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"quench|VERB": {
+"gl": "gasić; ugasić",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"question|NOUN": {
+"gl": "pytanie; kwestia",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"question|VERB": {
+"gl": "pytać; kwestionować",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"quickly|ADV": {
+"gl": "szybko; prędko",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"quiet|ADJ": {
+"gl": "cichy; spokojny",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"quite|ADV": {
+"gl": "całkiem; dość",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"raise|VERB": {
+"gl": "podnosić; unosić",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"rapture|NOUN": {
+"gl": "zachwyt; uniesienie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"rapturously|ADV": {
+"gl": "z zachwytem; entuzjastycznie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"rapt|ADJ": {
+"gl": "zachwycony; pochłonięty",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"rapt|NOUN": {
+"gl": "zachwycony; pochłonięty",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"rash|ADJ": {
+"gl": "pochopny; nierozważny",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"rather|ADV": {
+"gl": "raczej; dość",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"raven|NOUN": {
+"gl": "kruk; krucza",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"reach|VERB": {
+"gl": "sięgać; docierać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"read|VERB": {
+"gl": "czytać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"really|ADV": {
+"gl": "naprawdę; rzeczywiście",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"real|ADJ": {
+"gl": "prawdziwy; rzeczywisty",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"reasonable|ADJ": {
+"gl": "rozsądny; uzasadniony",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"reason|NOUN": {
+"gl": "powód; rozum",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"reckon|VERB": {
+"gl": "sądzić; uważać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"recollect|VERB": {
+"gl": "przypominać sobie; wspominać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"red|ADJ": {
+"gl": "czerwony; rudy",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"reflection|NOUN": {
+"gl": "refleksja; odbicie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"rein|NOUN": {
+"gl": "wodze; cugle",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"relapse|VERB": {
+"gl": "nawracać; wracać do choroby",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"relief|NOUN": {
+"gl": "ulga; pocieszenie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"remember|VERB": {
+"gl": "pamiętać; zapamiętać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"resignedly|ADV": {
+"gl": "z rezygnacją; ze smutkiem",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"respond|VERB": {
+"gl": "odpowiadać; reagować",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"revelation|NOUN": {
+"gl": "objawienie; odkrycie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"reverie|NOUN": {
+"gl": "marzenie; rozmarzenie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"right|ADJ": {
+"gl": "prawy; prawidłowy",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"right|ADV": {
+"gl": "prawo; dokładnie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"rigidity|NOUN": {
+"gl": "sztywność; surowość",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"ripple|VERB": {
+"gl": "falować; marszczyć się",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"rise|VERB": {
+"gl": "wstawać; wschodzić",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"river|NOUN": {
+"gl": "rzeka",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"road|NOUN": {
+"gl": "droga; szosa",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"room|NOUN": {
+"gl": "pokój; izba",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"root|NOUN": {
+"gl": "korzeń; źródło",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"rose|ADJ": {
+"gl": "różany; różowy",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"round|ADJ": {
+"gl": "okrągły; zaokrąglony",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"round|NOUN": {
+"gl": "krąg; runda",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"round|VERB": {
+"gl": "zaokrąglać; okrążać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"royally|ADV": {
+"gl": "królewsko; wspaniale",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"rumble|ADJ": {
+"gl": "szum; łoskot",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"ruminate|VERB": {
+"gl": "rozmyślać; rozważać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"run|VERB": {
+"gl": "biec; uciekać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"rustle|VERB": {
+"gl": "szeleścić; szumieć",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"ruther|VERB": {
+"gl": "ruther",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"safely|ADV": {
+"gl": "bezpiecznie; szczęśliwie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"sailor|NOUN": {
+"gl": "marynarz; żeglarz",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"sake|NOUN": {
+"gl": "dobro; względy",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"same|ADJ": {
+"gl": "taki sam; ten sam",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"sand|NOUN": {
+"gl": "piasek; wydma",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"satisfy|VERB": {
+"gl": "zaspokajać; satysfakcjonować",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"say|VERB": {
+"gl": "mówić; powiedzieć",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"scatter|VERB": {
+"gl": "rozpraszać; rozsypywać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"schoolmaster|ADJ": {
+"gl": "nauczyciel szkolny; kierownik szkoły",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"schoolmaster|NOUN": {
+"gl": "nauczyciel; kierownik szkoły",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"scope|NOUN": {
+"gl": "zakres; pole",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"scrawny|ADJ": {
+"gl": "chudy; wychudzony",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"seasick|ADJ": {
+"gl": "chory na morską chorobę; cierpiący na chorobę morską",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"secretly|ADV": {
+"gl": "potajemnie; skrycie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"seem|VERB": {
+"gl": "wydawać się; zdawać się",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"see|VERB": {
+"gl": "widzieć; zobaczyć",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"sell|VERB": {
+"gl": "sprzedawać; zbywać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"sensible|ADJ": {
+"gl": "rozsądny; mądry",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"set|VERB": {
+"gl": "stawiać; ustawiać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"several|ADJ": {
+"gl": "kilka; parę",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"shabby|ADJ": {
+"gl": "zniszczony; obdrapany",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"shading|NOUN": {
+"gl": "odcień; cieniowanie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"shadow|NOUN": {
+"gl": "cień; mrok",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"shifting|ADJ": {
+"gl": "zmienny; ruchomy",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"shine|VERB": {
+"gl": "świecić; lśnić",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"shingle|NOUN": {
+"gl": "żwir; kamyki",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"shin|VERB": {
+"gl": "lśniący; błyszczący",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"short|ADJ": {
+"gl": "krótki; niski",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"shoulder|NOUN": {
+"gl": "ramię; bark",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"shrink|VERB": {
+"gl": "kurczyć się; cofać się",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"shuffle|VERB": {
+"gl": "przesuwać się; tasować",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"shut|VERB": {
+"gl": "zamykać; zatrzaskiwać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"shyly|ADV": {
+"gl": "nieśmiało; wstydliwie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"shy|VERB": {
+"gl": "nieśmiały; płochliwy",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"sickening|NOUN": {
+"gl": "przykry; odrażający",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"sick|ADJ": {
+"gl": "chory; mdły",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"sidewise|NOUN": {
+"gl": "bokiem; ukośnie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"side|NOUN": {
+"gl": "bok; strona",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"sidle|VERB": {
+"gl": "skradać się; przemykać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"sight|NOUN": {
+"gl": "wzrok; widok",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"sigh|NOUN": {
+"gl": "westchnienie; wzdych",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"sign|NOUN": {
+"gl": "znak; sygnał",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"silence|NOUN": {
+"gl": "cisza; milczenie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"silkily|ADV": {
+"gl": "jedwabiście; gładko",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"silk|NOUN": {
+"gl": "jedwab",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"simply|ADV": {
+"gl": "po prostu; zwyczajnie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"sing|VERB": {
+"gl": "śpiewać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"sister|NOUN": {
+"gl": "siostra",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"situation|NOUN": {
+"gl": "sytuacja; położenie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"sit|VERB": {
+"gl": "siedzieć",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"sixty|NUM": {
+"gl": "sześćdziesiąt",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"size|NOUN": {
+"gl": "rozmiar; wielkość",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"skinniness|NOUN": {
+"gl": "chudość; chudzina",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"sky|NOUN": {
+"gl": "niebo",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"slap|VERB": {
+"gl": "klepać; uderzać otwartą ręką",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"sleep|NOUN": {
+"gl": "sen",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"sleep|VERB": {
+"gl": "spać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"slim|ADJ": {
+"gl": "szczupły; smukły",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"slope|NOUN": {
+"gl": "zbocze; pochyłość",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"slop|VERB": {
+"gl": "pochylać się; opadać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"slow|ADJ": {
+"gl": "wolny; powolny",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"small|ADJ": {
+"gl": "mały",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"smile|VERB": {
+"gl": "uśmiechać się",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"snowy|ADJ": {
+"gl": "śnieżny; zaśnieżony",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"snug|ADJ": {
+"gl": "przytulny; wygodny",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"society|NOUN": {
+"gl": "społeczeństwo; towarzystwo",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"soft|ADJ": {
+"gl": "miękki; łagodny",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"soil|NOUN": {
+"gl": "gleba; ziemia",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"somebody|PRON": {
+"gl": "ktoś",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"something|PRON": {
+"gl": "coś",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"sometime|ADV": {
+"gl": "kiedyś; pewnego razu",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"soon|ADV": {
+"gl": "wkrótce; niedługo",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"sorrel|NOUN": {
+"gl": "szczaw",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"sorrow|NOUN": {
+"gl": "smutek; żal",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"sorry|ADJ": {
+"gl": "przepraszam; żałujący",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"soul|NOUN": {
+"gl": "dusza",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"southwest|NOUN": {
+"gl": "południowy zachód",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"so|ADV": {
+"gl": "tak; więc",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"spade|VERB": {
+"gl": "łopata; kopać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"span|VERB": {
+"gl": "rozciągać się; obejmować",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"spar|VERB": {
+"gl": "oszczędzać; darować",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"speak|VERB": {
+"gl": "mówić",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"spire|NOUN": {
+"gl": "iglica; wieża",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"spiritual|ADJ": {
+"gl": "duchowy",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"spirit|NOUN": {
+"gl": "duch; duch; nastrój",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"splendidly|ADV": {
+"gl": "wspaniale; świetnie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"splendid|VERB": {
+"gl": "wspaniały; świetny",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"splendor|NOUN": {
+"gl": "przepych; wspaniałość",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"stainless|ADJ": {
+"gl": "nierdzewny",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"stand|VERB": {
+"gl": "stać; wstawać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"starry|ADJ": {
+"gl": "gwiaździsty",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"star|NOUN": {
+"gl": "gwiazda",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"stationmaster|NOUN": {
+"gl": "zawiadowca stacji",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"station|NOUN": {
+"gl": "stacja",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"stay|VERB": {
+"gl": "zostawać; pozostawać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"steal|VERB": {
+"gl": "kraść",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"steep|ADJ": {
+"gl": "stromy",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"still|ADV": {
+"gl": "jeszcze; wciąż",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"stir|VERB": {
+"gl": "poruszać; mieszać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"stoop|VERB": {
+"gl": "schylać się; pochylać się",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"stop|VERB": {
+"gl": "zatrzymywać; przestać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"strange|ADJ": {
+"gl": "dziwny; obcy",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"stray|ADJ": {
+"gl": "zabłąkany; bezpański",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"stretch|NOUN": {
+"gl": "przestrzeń; odcinek",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"strike|VERB": {
+"gl": "uderzać; trafiać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"suddenly|ADV": {
+"gl": "nagle",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"suit|VERB": {
+"gl": "pasować; odpowiadać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"summer|NOUN": {
+"gl": "lato",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"sundry|ADJ": {
+"gl": "różny; rozmaity",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"sunset|NOUN": {
+"gl": "zachód słońca",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"sun|NOUN": {
+"gl": "słońce",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"supper|NOUN": {
+"gl": "kolacja",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"suppose|VERB": {
+"gl": "przypuszczać; sądzić",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"sure|ADJ": {
+"gl": "pewny; pewien",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"surprise|NOUN": {
+"gl": "zaskoczenie; niespodzianka",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"surround|VERB": {
+"gl": "otaczać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"sweet|ADJ": {
+"gl": "słodki; miły",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"take|VERB": {
+"gl": "brać; zabierać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"talkative|ADJ": {
+"gl": "gadatliwy; rozmowny",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"talk|VERB": {
+"gl": "rozmawiać; mówić",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"tell|VERB": {
+"gl": "mówić; opowiadać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"tense|ADJ": {
+"gl": "napięty; zdenerwowany",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"that|ADV": {
+"gl": "ten; który",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"that|PRON": {
+"gl": "ten; tamten",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"then|ADV": {
+"gl": "wtedy; potem",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"there|ADV": {
+"gl": "tam",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"there|PRON": {
+"gl": "tam",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"the|PRON": {
+"gl": "ten",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"thick|ADJ": {
+"gl": "gruby; gęsty",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"thing|NOUN": {
+"gl": "rzecz; sprawa",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"thinking|NOUN": {
+"gl": "myślenie; rozmyślanie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"think|VERB": {
+"gl": "myśleć; sądzić",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"thin|ADJ": {
+"gl": "cienki; szczupły",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"though|ADV": {
+"gl": "chociaż; choć",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"thousand|NUM": {
+"gl": "tysiąc",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"three|NUM": {
+"gl": "trzy",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"thrill|NOUN": {
+"gl": "dreszcz; podniecenie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"through|ADV": {
+"gl": "przez; poprzez",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"ticket|NOUN": {
+"gl": "bilet",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"tie|VERB": {
+"gl": "wiązać; zawiązywać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"tightly|ADV": {
+"gl": "ciasno; mocno",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"tight|ADJ": {
+"gl": "ciasny; napięty",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"tight|ADV": {
+"gl": "ciasno; mocno",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"time|NOUN": {
+"gl": "czas",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"timidly|ADV": {
+"gl": "nieśmiało",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"tinting|NOUN": {
+"gl": "cieniowanie; odcienie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"tint|NOUN": {
+"gl": "odcień; barwa",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"tip|NOUN": {
+"gl": "chodzenie na palcach",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"tired|ADJ": {
+"gl": "zmęczony",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"today|NOUN": {
+"gl": "dzisiaj; dziś",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"toe|NOUN": {
+"gl": "palec u nogi",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"together|ADV": {
+"gl": "razem; wspólnie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"tongue|NOUN": {
+"gl": "język",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"too|ADV": {
+"gl": "zbyt; też",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"touch|VERB": {
+"gl": "dotykać; dotknąć",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"track|NOUN": {
+"gl": "ślad; tor",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"train|NOUN": {
+"gl": "pociąg",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"translucent|ADJ": {
+"gl": "przezroczysty; półprzezroczysty",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"tree|NOUN": {
+"gl": "drzewo",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"tress|NOUN": {
+"gl": "lok; kosmyk",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"trip|NOUN": {
+"gl": "podróż; wycieczka",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"troop|VERB": {
+"gl": "maszerować; ciągnąć",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"trouble|NOUN": {
+"gl": "kłopot; problem",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"true|ADJ": {
+"gl": "prawdziwy; prawdziwie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"truly|ADV": {
+"gl": "naprawdę; szczerze",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"tumble|VERB": {
+"gl": "upadać; przewracać się",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"turn|VERB": {
+"gl": "obracać; skręcać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"twenty|NUM": {
+"gl": "dwadzieścia",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"twilight|NOUN": {
+"gl": "zmierzch",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"twitch|VERB": {
+"gl": "drgać; szarpnąć",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"two|NUM": {
+"gl": "dwa",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"type|NOUN": {
+"gl": "typ; rodzaj",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"ugly|ADJ": {
+"gl": "brzydki",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"uncomfortable|ADJ": {
+"gl": "niewygodny; nieprzyjemny",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"understand|VERB": {
+"gl": "rozumieć; pojmować",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"uneasily|ADV": {
+"gl": "niespokojnie; niepewnie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"unfortunate|ADJ": {
+"gl": "nieszczęśliwy; niefortunny",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"ungainly|ADJ": {
+"gl": "niezgrabny; kanciasty",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"up|ADV": {
+"gl": "w górę; do góry",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"use|VERB": {
+"gl": "używać; wykorzystywać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"usual|ADJ": {
+"gl": "zwykły; zwyczajny",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"valley|NOUN": {
+"gl": "dolina",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"vantage|NOUN": {
+"gl": "korzystne położenie; przewaga",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"veil|NOUN": {
+"gl": "welon; zasłona",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"venture|VERB": {
+"gl": "ośmielić się; zaryzykować",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"very|ADV": {
+"gl": "bardzo; naprawdę",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"village|NOUN": {
+"gl": "wieś; wioska",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"violet|NOUN": {
+"gl": "fiołek",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"vision|NOUN": {
+"gl": "wizja; widzenie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"visitation|NOUN": {
+"gl": "nawiedzenie; wizyta",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"vivacity|NOUN": {
+"gl": "żywość; ożywienie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"voice|NOUN": {
+"gl": "głos",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"waif|NOUN": {
+"gl": "sierota; włóczęga",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"waiting|NOUN": {
+"gl": "czekanie; oczekiwanie",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"wait|VERB": {
+"gl": "czekać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"walk|VERB": {
+"gl": "chodzić; spacerować",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"want|VERB": {
+"gl": "chcieć; pragnąć",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"watch|NOUN": {
+"gl": "zegarek; wachta",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"watch|VERB": {
+"gl": "obserwować; patrzeć",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"water|NOUN": {
+"gl": "woda; wody",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"wavering|ADJ": {
+"gl": "wahający się; niezdecydowany",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"way|NOUN": {
+"gl": "droga; sposób",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"wear|VERB": {
+"gl": "nosić; zużywać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"weeny|NOUN": {
+"gl": "maleńki; drobniutki",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"well|ADV": {
+"gl": "dobrze; lepiej",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"well|INTJ": {
+"gl": "no; cóż",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"west|NOUN": {
+"gl": "zachód",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"whatever|PRON": {
+"gl": "cokolwiek; jakikolwiek",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"what|PRON": {
+"gl": "co; cokolwiek",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"which|PRON": {
+"gl": "który; jaki",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"while|NOUN": {
+"gl": "czas; chwila",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"whisper|VERB": {
+"gl": "szeptać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"whistle|VERB": {
+"gl": "gwizdać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"whitewashed|ADJ": {
+"gl": "pobielony; wybielony",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"white|ADJ": {
+"gl": "biały",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"whom|PRON": {
+"gl": "komu; kogo",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"who|PRON": {
+"gl": "kto; który",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"wicked|ADJ": {
+"gl": "zły; występny",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"wide|ADV": {
+"gl": "szeroko rozłożony; rozległy",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"wild|ADJ": {
+"gl": "dziki; szalony",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"willing|ADJ": {
+"gl": "chętny; gotowy",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"wincey|NOUN": {
+"gl": "wincey; tkanina bawełniana",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"winding|ADJ": {
+"gl": "kręty; zakręcony",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"window|NOUN": {
+"gl": "okno",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"wing|NOUN": {
+"gl": "skrzydło",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"winter|NOUN": {
+"gl": "zima",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"wish|VERB": {
+"gl": "życzyć; pragnąć",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"wistful|ADJ": {
+"gl": "tęsknotliwy; zamyślony",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"witch|NOUN": {
+"gl": "wiedźma; czarownica",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"woman|NOUN": {
+"gl": "kobieta",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"wonderful|ADJ": {
+"gl": "wspaniały; cudowny",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"wonder|VERB": {
+"gl": "zastanawiać się; dziwić się",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"wood|NOUN": {
+"gl": "las; lasy",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"word|NOUN": {
+"gl": "słowo",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"work|VERB": {
+"gl": "pracować; działać",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"worldly|ADJ": {
+"gl": "światowy; doczesny",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"world|NOUN": {
+"gl": "świat",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"worth|ADJ": {
+"gl": "wart; godny",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"yard|NOUN": {
+"gl": "podwórko; ogród",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"year|NOUN": {
+"gl": "rok",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"yellowish|ADJ": {
+"gl": "żółtawy; szarożółty",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"yes|INTJ": {
+"gl": "tak",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"yet|ADV": {
+"gl": "jeszcze; już",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+},
+"youth|NOUN": {
+"gl": "młodość",
+"model": "claude-haiku-5-5",
+"prompt_version": "enrich-lite-v1"
+}
+}
+}
