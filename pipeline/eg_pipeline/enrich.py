@@ -259,13 +259,30 @@ def _apply_sentence(s: ASentence, e: dict, state: BookState) -> None:
         a, b = int(p["a"]), int(p["b"])
         if 0 <= a < len(s.tokens) and s.tokens[a].prt and s.tokens[a].prt["b"] == b:
             s.tokens[a].prt["gl"] = str(p["gl"]).strip()  # ten sam słownik jest też w tokenie cząstki
+    # Kontrakt (phrase_occurrence / phrase_index): token należy do co najwyżej JEDNEJ frazy, a każdy token wystąpienia
+    # ma `ph` tej frazy. Model potrafi oddać frazy nachodzące na siebie (np. „make up one's mind” i „make up”) —
+    # wtedy zostaje dłuższa (przy równej długości: wcześniejsza w odpowiedzi), a pozostałe trafiają do ostrzeżeń.
+    cand = []
     for p in e.get("phrases", []):
         raw_label = str(p["label"])
         label = re.sub(r"\s+", " ", _PUNCT.sub("", raw_label).strip().lower())  # etykieta bez interpunkcji
         if not label or ":" in raw_label or "#" in raw_label:
             state.warnings.append(f"{s.sentence_id}: odrzucona fraza {label!r}")
             continue
-        a, b = int(p["a"]), int(p["b"])
+        cand.append((p, label, int(p["a"]), int(p["b"])))
+    taken = {i for i, t in enumerate(s.tokens) if t.ph is not None}
+    keep = set()
+    for ci in sorted(range(len(cand)), key=lambda k: (-(cand[k][3] - cand[k][2]), k)):
+        _p, label, a, b = cand[ci]
+        span = set(range(a, b + 1))
+        if span & taken:
+            state.warnings.append(f"{s.sentence_id}: odrzucona fraza {label!r} (nachodzi na inną frazę w zdaniu)")
+            continue
+        taken |= span
+        keep.add(ci)
+    for ci, (p, label, a, b) in enumerate(cand):
+        if ci not in keep:
+            continue
         key = label  # D1: klucz frazy = sam tekst (lemma_key = `en:phrase:<klucz>` powstaje po stronie aplikacji)
         idx = state.phrase_index.get(key)
         surface = " ".join(_plain(t.t) for t in s.tokens[a : b + 1]).strip(_EDGE)
@@ -282,8 +299,7 @@ def _apply_sentence(s: ASentence, e: dict, state: BookState) -> None:
                 occ["ctx"] = str(p["ctx"]).strip()
             ph["occurrences"].append(occ)
         for t in s.tokens[a : b + 1]:
-            if t.ph is None:
-                t.ph = idx
+            t.ph = idx  # zakres jest rozłączny z innymi frazami (wyżej), więc nic nie nadpisujemy
 
 
 CONTEXT_BEFORE = 2  # ile zdań poprzedzających porcję idzie w żądaniu jako kontekst (spójność rejestru i nazw między porcjami)

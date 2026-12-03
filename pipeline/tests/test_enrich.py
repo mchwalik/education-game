@@ -358,3 +358,41 @@ def test_bad_word_index_is_skipped_not_fatal(sents):
     got = parse(None, {"sentences": [{"id": s.sentence_id, "pl": "x", "words": [{"i": func_i, "gl": "a", "ctx": "a"}, {"i": 999, "gl": "b", "ctx": "b"}],
                                       "pairs": [], "phrases": [{"a": 0, "b": 999, "label": "z", "gl": "z", "ctx": "z"}]}]})
     assert got[s.sentence_id]["words"] == [] and got[s.sentence_id]["phrases"] == []
+
+
+# --- przebieg Sonnet 03.12.2026 (47054209378): „phrase_occurrence /phrases/51/occurrences/0: token 41 nie ma ph=51” -------
+def _assert_phrase_contract(s, st):
+    """Jak eg_contracts.phrase_occurrence: każdy token każdego wystąpienia ma `ph` swojej frazy."""
+    for pi, ph in enumerate(st.phrases):
+        for o in ph["occurrences"]:
+            if o["sentence_id"] == s.sentence_id:
+                assert all(s.tokens[ti].ph == pi for ti in range(o["a"], o["b"] + 1)), (pi, o)
+
+
+def test_overlapping_phrases_keep_contract(sents):
+    from eg_pipeline.enrich import BookState, _apply_sentence
+    s = sents[1]  # "She would never give up the old fight."
+    gi = next(i for i, t in enumerate(s.tokens) if t.t == "give")
+    st = BookState()
+    e = {"id": s.sentence_id, "pl": s.text, "words": [], "pairs": [],
+         "phrases": [{"a": gi, "b": gi + 1, "label": "give up", "gl": "poddać się", "ctx": "x"},           # krótsza, pierwsza
+                     {"a": gi, "b": gi + 4, "label": "give up the fight", "gl": "poddać się", "ctx": "x"},  # dłuższa, nachodzi
+                     {"a": gi + 1, "b": gi + 2, "label": "up the", "gl": "x", "ctx": "x"}]}                 # nachodzi na obie
+    _apply_sentence(s, e, st)
+    assert [p["label"] for p in st.phrases] == ["give up the fight"]  # zostaje dłuższa; frazy bez wystąpienia nie powstają
+    _assert_phrase_contract(s, st)
+    assert sum("nachodzi na inną frazę" in w for w in st.warnings) == 2
+
+
+def test_overlap_with_phrase_from_earlier_split_part_keeps_contract(sents):
+    """To samo zdanie przetworzone drugi raz (np. scalanie po podziale uciętej porcji) nie psuje wcześniejszych wystąpień."""
+    from eg_pipeline.enrich import BookState, _apply_sentence
+    s = sents[2]  # "Matthew looked on and saw nothing at all."
+    n = len(s.tokens)
+    st = BookState()
+    _apply_sentence(s, {"id": s.sentence_id, "pl": s.text, "words": [], "pairs": [],
+                        "phrases": [{"a": n - 3, "b": n - 1, "label": "nothing at all", "gl": "zupełnie nic", "ctx": "x"}]}, st)
+    _apply_sentence(s, {"id": s.sentence_id, "pl": s.text, "words": [], "pairs": [],
+                        "phrases": [{"a": n - 2, "b": n - 1, "label": "at all", "gl": "wcale", "ctx": "x"}]}, st)
+    assert [p["label"] for p in st.phrases] == ["nothing at all"]
+    _assert_phrase_contract(s, st)
