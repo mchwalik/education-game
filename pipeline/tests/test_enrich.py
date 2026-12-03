@@ -429,3 +429,16 @@ def test_truncation_diagnostics_through_split_with_sync_client(sents, capsys):
     assert first["words_keys"] == 1 and first["id_keys"] == 1 and first["tail"].endswith('"gl": "ab')
     lines = [ln for ln in capsys.readouterr().err.splitlines() if ln.startswith("[llm] ucięta")]
     assert len(lines) == n
+
+
+def test_gap_distractor_equal_to_answer_form_is_dropped(sents):
+    # 03.12.2026, Haiku rozdz. 2: dystraktor = forma odpowiedzi („Saw” przy odpowiedzi „saw”) -> kontrakt gap_options odrzucał paczkę
+    from eg_pipeline.enrich import BookState, apply_games
+    from eg_pipeline.validate import validate_chapter_package  # noqa: F401 (kontrakt liczy to samo co asercja niżej)
+    s = sents[2]
+    i = next(k for k, t in enumerate(s.tokens) if t.lem == "see")
+    data = {"gap": [{"sentence_id": s.sentence_id, "token_index": i, "distractors": ["Saw", "ate", "ATE", "ran", "sang"]}]}
+    st = BookState()
+    apply_games(data, [s], 1, st, {s.sentence_id: s})
+    words = [o["w"].lower() for o in st.games["gap"][0]["opts"]]
+    assert words.count("saw") == 1 and len(set(words)) == len(words) == 4
