@@ -396,17 +396,21 @@ def _parse_sentences_lite(chunk: list[ASentence]):
     return parse
 
 
-def _before_map(sents: list[ASentence]) -> dict[str, list[str]]:
-    """sentence_id -> teksty (bez markerów kursywy) do CONTEXT_BEFORE zdań poprzedzających je w rozdziale."""
-    texts = [s.text.replace("_", "") for s in sents]
-    return {s.sentence_id: texts[max(0, i - CONTEXT_BEFORE) : i] for i, s in enumerate(sents)}
+def _before_map(sents: list[ASentence], lead: list[str] | None = None) -> dict[str, list[str]]:
+    """sentence_id -> teksty (bez markerów kursywy) do CONTEXT_BEFORE zdań poprzedzających je w rozdziale.
+    `lead` = zdania poprzedzające pierwsze zdanie listy (tryb batchy: ostatnie zdania poprzedniego batcha)."""
+    lead = [t.replace("_", "") for t in (lead or [])][-CONTEXT_BEFORE:] if CONTEXT_BEFORE else []
+    texts = lead + [s.text.replace("_", "") for s in sents]
+    k = len(lead)
+    return {s.sentence_id: texts[max(0, k + i - CONTEXT_BEFORE) : k + i] for i, s in enumerate(sents)}
 
 
 def build_sentence_requests(sents: list[ASentence], chapter: int, cfg: LLMConfig,
-                            chunks_out: dict | None = None, befores: dict | None = None) -> tuple[list[LLMRequest], dict]:
+                            chunks_out: dict | None = None, befores: dict | None = None,
+                            lead: list[str] | None = None) -> tuple[list[LLMRequest], dict]:
     n = max(1, cfg.sentences_per_request)
     chunks = [sents[i : i + n] for i in range(0, len(sents), n)]
-    bmap = _before_map(sents)
+    bmap = _before_map(sents, lead)
     if befores is not None:
         befores.update(bmap)
     requests, parsers = [], {}
@@ -603,9 +607,10 @@ def _pre_post(s: ASentence, i: int) -> tuple[str, str]:
     return _plain(pre + sepi + lead), _plain(trail + post)
 
 
-def build_games_request(sents: list[ASentence], chapter: int, cfg: LLMConfig):
-    """(żądanie, parser, kandydaci) albo None, gdy rozdział nie ma kandydatów do gier. Żądanie NIE zależy od wyników zdań."""
-    cands = pick_candidates(sents, cfg.games_per_chapter)
+def build_games_request(sents: list[ASentence], chapter: int, cfg: LLMConfig, count: int | None = None):
+    """(żądanie, parser, kandydaci) albo None, gdy rozdział nie ma kandydatów do gier. Żądanie NIE zależy od wyników zdań.
+    `count` = liczba kandydatów (domyślnie cfg.games_per_chapter; tryb batchy: przydział fragmentu rozdziału)."""
+    cands = pick_candidates(sents, cfg.games_per_chapter if count is None else count)
     if not cands:
         return None
     # pula dystraktorów: losowa (deterministyczna dla rozdziału), NIE alfabetyczna — `sorted(...)[:60]` dawało same słowa na a/b
@@ -746,6 +751,9 @@ class ChapterJob:
     sents: list[ASentence]
     state: BookState
     by_id: dict
+    # tryb batchy (fragment rozdziału): zdania poprzedzające fragment jako kontekst pierwszej porcji oraz liczba kandydatów gier
+    lead: list[str] | None = None
+    games: int | None = None
 
 
 def enrich_wave(jobs: list[ChapterJob], llm: LLMClient, cfg: LLMConfig, cache: ResponseCache | None = None, nlp=None,
@@ -770,8 +778,8 @@ def enrich_wave(jobs: list[ChapterJob], llm: LLMClient, cfg: LLMConfig, cache: R
         requests += lreqs
         parsers.update(lparsers)
     for job in jobs:
-        sreqs, sparsers = build_sentence_requests(job.sents, job.chapter, cfg, chunks, befores)
-        built = build_games_request(job.sents, job.chapter, cfg)
+        sreqs, sparsers = build_sentence_requests(job.sents, job.chapter, cfg, chunks, befores, job.lead)
+        built = build_games_request(job.sents, job.chapter, cfg, job.games)
         requests += sreqs
         parsers.update(sparsers)
         if built:

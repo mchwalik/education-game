@@ -28,6 +28,9 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--upload", action="store_true", help="wyślij do API (API_BASE_URL, PIPELINE_TOKEN)")
     r.add_argument("--llm-mode", choices=["sync", "batch"], help="nadpisuje EG_LLM_MODE")
     r.add_argument("--source-file", type=Path, help="lokalny plik tekstu zamiast pobierania (testy offline)")
+    r.add_argument("--batches", help="tryb batchy (kontrakt batchy): zakres numerów batchy, np. 3-4 albo 1,5-6 -> batches/NNN.json")
+    r.add_argument("--branch-sink", action="store_true",
+                   help="tryb batchy: manifest/batche/słownik na gałąź repo przez Contents API (GH_TOKEN, REPO, TARGET_BRANCH, BASE_SHA)")
     sub.add_parser("models", help="pobierz modele stanza (tokenizer) do pamięci podręcznej")
     v = sub.add_parser("verify", help="porównanie liczb (zdania/akapity/rozdziały) z kanonicznymi")
     v.add_argument("--book", type=int, required=True)
@@ -54,6 +57,28 @@ def main(argv: list[str] | None = None) -> int:
     cfg = LLMConfig()
     if args.llm_mode:
         cfg.mode = args.llm_mode
+    if args.batches is not None or args.branch_sink:
+        if args.upload:
+            print("BŁĄD: --upload (API Workera) nie obsługuje trybu batchy; wyniki idą na gałąź (--branch-sink)", file=sys.stderr)
+            return 2
+        if args.chapters or args.from_chapter or args.reimport:
+            print("BŁĄD: --batches wyklucza --chapters / --from-chapter / --reimport", file=sys.stderr)
+            return 2
+        from .batch_run import run_batches
+        from .ghbranch import GitHubBranch
+
+        try:
+            res = run_batches(args.book, out_dir=args.out, batches_spec=args.batches, mock=args.mock, source_file=args.source_file,
+                              llm_cfg=cfg, ignore_canonical=args.ignore_canonical, cache_dir=args.cache_dir,
+                              sink=GitHubBranch.from_env() if args.branch_sink else None)
+        except RunIncomplete as e:
+            print(f"WZNOWIENIE: {e}", file=sys.stderr)
+            return EXIT_INCOMPLETE
+        except Exception as e:  # noqa: BLE001
+            print(f"BŁĄD: {type(e).__name__}: {e}", file=sys.stderr)
+            return 1
+        print(json.dumps(res.report, ensure_ascii=False, indent=2))
+        return 0
     try:
         res = run(
             args.book, out_dir=args.out, mock=args.mock, chapters_spec=args.chapters, upload=args.upload,
