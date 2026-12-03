@@ -14,9 +14,9 @@ on:
   workflow_dispatch:
     inputs:
       host:
-        description: 'Host Workera bez https:// (np. eg-batches.konto.workers.dev); puste = zmienna repozytorium EG_ANDROID_HOST'
+        description: 'Host Workera bez https:// (domyślnie eg-batches.eg-marcin.workers.dev); puste = zmienna repozytorium EG_ANDROID_HOST'
         required: false
-        default: ''
+        default: 'eg-batches.eg-marcin.workers.dev'
       version_code:
         description: 'versionCode (liczba całkowita, musi rosnąć przy każdym uploadzie do Play); puste = numer przebiegu'
         required: false

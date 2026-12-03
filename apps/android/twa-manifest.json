@@ -1,6 +1,6 @@
 {
   "packageId": "pl.educationgame.app",
-  "host": "__HOST__",
+  "host": "eg-batches.eg-marcin.workers.dev",
   "name": "Education game",
   "launcherName": "Education game",
   "display": "standalone",
@@ -14,8 +14,8 @@
   "backgroundColor": "#f6f4ef",
   "enableNotifications": false,
   "startUrl": "/",
-  "iconUrl": "https://__HOST__/icons/icon-512.png",
-  "maskableIconUrl": "https://__HOST__/icons/maskable-512.png",
+  "iconUrl": "https://eg-batches.eg-marcin.workers.dev/icons/icon-512.png",
+  "maskableIconUrl": "https://eg-batches.eg-marcin.workers.dev/icons/maskable-512.png",
   "splashScreenFadeOutDuration": 300,
   "signingKey": {
     "path": "./android.keystore",
@@ -25,7 +25,7 @@
   "appVersion": "1.0.0",
   "shortcuts": [],
   "generatorApp": "bubblewrap-cli",
-  "webManifestUrl": "https://__HOST__/manifest.webmanifest",
+  "webManifestUrl": "https://eg-batches.eg-marcin.workers.dev/manifest.webmanifest",
   "fallbackType": "customtabs",
   "features": {},
   "alphaDependencies": {
@@ -34,7 +34,7 @@
   "enableSiteSettingsShortcut": false,
   "isChromeOSOnly": false,
   "isMetaQuest": false,
-  "fullScopeUrl": "https://__HOST__/",
+  "fullScopeUrl": "https://eg-batches.eg-marcin.workers.dev/",
   "minSdkVersion": 24,
   "additionalTrustedOrigins": [],
   "retainedBundles": []

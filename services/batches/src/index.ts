@@ -57,6 +57,12 @@ export function createHandler(deps: Partial<Deps> = {}) {
     const origin = req.headers.get('origin');
     const svc = new Service(env, d);
 
+    // ---------- strona główna PWA ----------
+    // Przy html_handling="none" Workers Static Assets nie mapuje "/" na index.html (JSON 404) — robimy to tu.
+    if (url.pathname === '/' && (req.method === 'GET' || req.method === 'HEAD') && env.ASSETS) {
+      return env.ASSETS.fetch(new Request(new URL('/index.html', url), req));
+    }
+
     // ---------- MCP ----------
     if (url.pathname.startsWith('/mcp/') || url.pathname === '/mcp') {
       const secret = url.pathname.slice('/mcp/'.length);

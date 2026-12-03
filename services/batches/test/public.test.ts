@@ -488,3 +488,23 @@ describe('/p/v1 — retencja i skróty identyfikatorów', () => {
     expect(await c.titleRows(dev)).toBe(1); // tylko dzisiejszy
   });
 });
+
+describe('strona główna PWA (Static Assets, html_handling=none)', () => {
+  it('GET / oddaje /index.html z ASSETS, a inne ścieżki nie są przechwytywane', async () => {
+    const seen: string[] = [];
+    const ASSETS = {
+      fetch: async (r: Request) => {
+        seen.push(new URL(r.url).pathname);
+        return new Response('<!doctype html>', { headers: { 'content-type': 'text/html' } });
+      },
+    } as unknown as Fetcher;
+    const t = setup({ ASSETS });
+    const r = await t.call(new Request(`${REST}/`));
+    expect(r.status).toBe(200);
+    expect(r.headers.get('content-type')).toContain('text/html');
+    expect(seen).toEqual(['/index.html']);
+    const other = await t.call(new Request(`${REST}/nie-ma-takiej`));
+    expect(other.status).toBe(404);
+    expect(seen).toEqual(['/index.html']);
+  });
+});

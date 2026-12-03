@@ -10,7 +10,7 @@ które może zrobić tylko Marcin (konto Play, klucz upload, sekrety) oraz hosta
 
 | Plik                                  | Rola                                                                                                                                                                                                 |
 | ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `twa-manifest.json`                   | Konfiguracja Bubblewrap (źródło prawdy): `pl.educationgame.app`, nazwa „Education game”, kolory z aplikacji, `fallbackType: customtabs`, host `__HOST__`                                             |
+| `twa-manifest.json`                   | Konfiguracja Bubblewrap (źródło prawdy): `pl.educationgame.app`, nazwa „Education game”, kolory z aplikacji, `fallbackType: customtabs`, host `eg-batches.eg-marcin.workers.dev`                     |
 | `bubblewrap-version.txt`              | Przypięta wersja CLI Bubblewrap (obecnie `1.28.1`) — czyta ją skrypt i workflow                                                                                                                      |
 | `scripts/generate.mjs`                | Generuje projekt Gradle bez pytań (`bubblewrap update`); host i wersję podajesz parametrami; ikony i manifest PWA bierze z `apps/play/src`                                                           |
 | `scripts/setup-android-secrets.sh`    | Ustawia 4 sekrety podpisu w GitHub (wartości tylko przez stdin, nic nie wypisuje)                                                                                                                    |
@@ -45,7 +45,7 @@ Legenda: **[Marcin]** — wymaga Twojej tożsamości, karty, telefonu lub haseł
 
 1. **`applicationId`**: `pl.educationgame.app` czy inny? Po publikacji nie do zmiany. Jeśli zmieniasz — powiedz, poprawię `twa-manifest.json`, `assetlinks.json` i listing.
 2. **Aplikacja bezpłatna na zawsze** (zgodnie z decyzją z 03.12.2026) — pamiętaj, że Play nie pozwala później przełączyć jej na płatną.
-3. **Host**: adres Workera `eg-batches` po wdrożeniu (np. `eg-batches.<konto>.workers.dev` albo własna domena). Domena stała = łatwiej (zmiana hosta = nowy build i nowy `assetlinks.json`).
+3. **Host**: adres Workera `eg-batches` po wdrożeniu (np. `eg-batches.eg-marcin.workers.dev` albo własna domena). Domena stała = łatwiej (zmiana hosta = nowy build i nowy `assetlinks.json`).
 
 ### 1. Konto Google Play Developer [Marcin]
 
@@ -90,7 +90,7 @@ Skrypt (wzorowany na `docs/setup-secrets.sh`) pyta o hasło (ukryte), sprawdza, 
 Wypisuje tylko odcisk SHA-256 certyfikatu upload (jest publiczny; przyda się do porównania). Opcje: `--keystore`, `--alias`, `--repo`, `--rotate`, `--dry-run`. Weryfikacja: `gh secret list`.
 
 Opcjonalnie zmienna repozytorium z hostem (żeby nie wpisywać go przy każdym buildzie):
-`gh variable set EG_ANDROID_HOST --body "eg-batches.<konto>.workers.dev"`.
+`gh variable set EG_ANDROID_HOST --body "eg-batches.eg-marcin.workers.dev"`.
 
 ### 5. Wdrożenie Workera i workflow na `main` [Marcin — zgoda; Claude — przygotowanie]
 
@@ -100,7 +100,7 @@ Opcjonalnie zmienna repozytorium z hostem (żeby nie wpisywać go przy każdym b
 ### 6. Build podpisanego AAB [Marcin uruchamia; Claude może pomóc z diagnozą]
 
 ```bash
-gh workflow run android.yml -f host=eg-batches.<konto>.workers.dev -f version_name=1.0.0
+gh workflow run android.yml -f host=eg-batches.eg-marcin.workers.dev -f version_name=1.0.0
 gh run watch                                   # postęp
 gh run download <ID_PRZEBIEGU> -n education-game-aab-<versionCode>   # plik eg-release.aab
 ```
@@ -150,7 +150,7 @@ Production → Create new release → ten AAB (lub nowszy) → rollout. Każda a
 ## Budowanie lokalnie (opcjonalnie, Mac)
 
 ```bash
-node apps/android/scripts/generate.mjs --host eg-batches.<konto>.workers.dev   # → apps/android/dist/project
+node apps/android/scripts/generate.mjs --host eg-batches.eg-marcin.workers.dev   # → apps/android/dist/project
 cd apps/android/dist/project
 export ANDROID_HOME=$HOME/Library/Android/sdk      # JDK 17 w JAVA_HOME
 ./gradlew bundleRelease                             # → app/build/outputs/bundle/release/app-release.aab
@@ -168,7 +168,7 @@ Podpis: tak jak w workflow (`jarsigner … -storepass:env … -signedjar`). Nie 
 
 ## Otwarte kwestie
 
-1. Host Workera (`__HOST__`) — do ustalenia po wdrożeniu; `generate.mjs` i workflow go wymagają.
+1. Host Workera: `eg-batches.eg-marcin.workers.dev` (wdrożony; zapisany w `twa-manifest.json`, domyślnie w workflow i w README).
 2. `applicationId` do potwierdzenia przez Marcina przed pierwszym uploadem.
 3. Czy `dist/project/` ma być w repo: Bubblewrap ostrzega, że nadpisuje ten katalog, a host jest w nim „wypalony” — dlatego jest generowany (workflow, skrypt) i ignorowany. Po ustaleniu stałego hosta można go zacommitować, jeśli wolisz.
 4. Test zamknięty: konto osobiste vs organizacji (D-U-N-S) — decyzja Marcina; patrz tabela.

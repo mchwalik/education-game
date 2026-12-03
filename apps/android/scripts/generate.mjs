@@ -2,12 +2,12 @@
 // Generuje projekt Gradle (Trusted Web Activity) z apps/android/twa-manifest.json bez żadnych pytań.
 //
 // Użycie (z katalogu głównego repozytorium):
-//   node apps/android/scripts/generate.mjs --host eg-batches.<konto>.workers.dev \
+//   node apps/android/scripts/generate.mjs --host eg-batches.eg-marcin.workers.dev \
 //        [--version-code 7] [--version-name 1.0.0] [--out apps/android/dist/project] [--web-root apps/play/src]
 //   albo zmienna EG_HOST zamiast --host.
 //
 // Co robi:
-//   1. podstawia host w kopii twa-manifest.json (w repo zostaje placeholder __HOST__),
+//   1. podstawia host w kopii twa-manifest.json (placeholder __HOST__ w szablonie, jeśli występuje; w repo jest już docelowy host),
 //   2. ikony i manifest PWA bierze Z REPOZYTORIUM (apps/play/src: /icons/*.png, /manifest.webmanifest) przez chwilowy
 //      serwer na 127.0.0.1 — Bubblewrap pobiera je po URL-u, a generacja nie zależy od tego, czy Worker jest wdrożony,
 //   3. uruchamia `bubblewrap update --skipVersionUpgrade` (CLI w wersji z bubblewrap-version.txt), które odtwarza
@@ -53,7 +53,7 @@ export function normalizeHost(raw) {
     .toLowerCase();
   if (!host || host.includes(PLACEHOLDER.toLowerCase())) {
     throw new Error(
-      'Podaj host Workera: --host <domena> (np. eg-batches.<konto>.workers.dev) albo EG_HOST.',
+      'Podaj host Workera: --host <domena> (np. eg-batches.eg-marcin.workers.dev) albo EG_HOST.',
     );
   }
   if (!/^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(host)) {

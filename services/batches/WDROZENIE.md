@@ -67,7 +67,7 @@ claude.ai ani kliknąć zgody w aplikacji.
 1. Wejdź na https://dash.cloudflare.com/sign-up i załóż konto (e-mail + hasło), potwierdź e-mail.
 2. Karta płatnicza **nie** jest potrzebna dla tego Workera (nie używamy R2 ani planu płatnego).
 3. W panelu wejdź w **Workers & Pages**. Przy pierwszym wejściu Cloudflare może poprosić o wybór nazwy subdomeny
-   `workers.dev` (np. `marcin-eg`). Worker będzie potem pod adresem `https://eg-batches.<twoja-subdomena>.workers.dev`.
+   `workers.dev` (np. `marcin-eg`). Worker będzie potem pod adresem `https://eg-batches.eg-marcin.workers.dev`.
    Subdomenę można zmienić później (Workers & Pages → Your subdomain → Change).
 
 ## Krok 2. Token GitHub (tylko do tego jednego repozytorium)
@@ -130,7 +130,7 @@ npx wrangler login
 
 # 3.4 pierwsze wdrożenie (tworzy Workera i jego Durable Object)
 npx wrangler deploy
-#    -> na końcu wypisze adres, np. https://eg-batches.marcin-eg.workers.dev  (zapisz go)
+#    -> na końcu wypisze adres, np. https://eg-batches.eg-marcin.workers.dev  (zapisz go)
 
 # 3.5 sekrety — każde polecenie poprosi o wartość (wklej i Enter); nic nie trafia do plików
 npx wrangler secret put GITHUB_TOKEN        # token z kroku 2
@@ -148,7 +148,7 @@ i klikasz „Allow” w przeglądarce, resztę Claude wykona sam. Kroku 3.5 z to
 ### Sprawdzenie (darmowe)
 
 ```bash
-ADRES=https://eg-batches.<twoja-subdomena>.workers.dev
+ADRES=https://eg-batches.eg-marcin.workers.dev
 curl $ADRES/v1/health
 #   {"ok":true,"service":"eg-batches",...}
 curl -H "Authorization: Bearer <REST_TOKEN>" $ADRES/v1/books/45/manifest | head -c 300
@@ -159,7 +159,7 @@ curl -H "Authorization: Bearer <REST_TOKEN>" $ADRES/v1/books/45/manifest | head 
 
 1. claude.ai → **Settings** → **Connectors** → **Add custom connector** (dostępne w planie Max).
 2. **Name:** `Education game batches` (dokładnie ta nazwa — aplikacja szuka konektora po nazwie).
-3. **URL:** `https://eg-batches.<twoja-subdomena>.workers.dev/mcp/<MCP_PATH_SECRET>`
+3. **URL:** `https://eg-batches.eg-marcin.workers.dev/mcp/<MCP_PATH_SECRET>`
 4. Logowanie: **No sign-in** (bez logowania). Adres zawiera tajny ciąg, a Worker dodatkowo przyjmuje połączenia tylko
    z adresów serwerów Anthropic.
 5. Zapisz. Konektor powinien pokazać 4 narzędzia: `book_progress`, `book_manifest`, `book_batch`, `book_status`.

@@ -4,7 +4,7 @@
 name = "eg-batches"
 main = "src/index.ts"
 compatibility_date = "2026-12-01"
-# Adres https://eg-batches.<subdomena-konta>.workers.dev - bez własnej domeny.
+# Adres https://eg-batches.eg-marcin.workers.dev - bez własnej domeny.
 workers_dev = true
 
 # Workers Static Assets (04.12.2026): PWA z apps/play/dist serwuje TEN SAM Worker (ten sam origin, bez CORS).
