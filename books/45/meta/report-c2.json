@@ -1,0 +1,126 @@
+{
+  "pipeline_version": "0.1.0",
+  "book_id": "gutenberg:45",
+  "job_id": null,
+  "mock": false,
+  "chapters_requested": [
+    2
+  ],
+  "chapters_total": 38,
+  "chapters_processed": [
+    2
+  ],
+  "chapters_skipped_ready": [],
+  "chapters_ready": [
+    2
+  ],
+  "counts": {
+    "sentences": 342,
+    "paragraphs_processed": 77,
+    "phrases": 48,
+    "games": {
+      "gap": 8,
+      "scramble": 30,
+      "definition": 8,
+      "substitution": 8
+    }
+  },
+  "chapter_bytes": {
+    "count": 1,
+    "min": 873633,
+    "median": 873633,
+    "max": 873633,
+    "total": 873633,
+    "manifest": 4562,
+    "by_chapter": {
+      "2": 873633
+    }
+  },
+  "schema_validation": {
+    "status": "ok",
+    "errors": []
+  },
+  "timing": {
+    "totals_s": {
+      "fetch": 1.456,
+      "clean": 0.032,
+      "load_models": 2.695,
+      "segment": 10.049,
+      "package": 0.016,
+      "validate": 0.303,
+      "annotate": 0.416,
+      "enrich": 730.758
+    },
+    "calls": {
+      "fetch": 1,
+      "clean": 1,
+      "load_models": 1,
+      "segment": 2,
+      "package": 3,
+      "validate": 3,
+      "annotate": 1,
+      "enrich": 1
+    },
+    "per_chapter_s": {
+      "2": {
+        "segment": 0.0,
+        "annotate": 0.416,
+        "package": 0.016,
+        "validate": 0.266
+      }
+    },
+    "wall_total_s": 746.915
+  },
+  "llm": {
+    "requests": 110,
+    "failed": 40,
+    "input_tokens": 274601,
+    "output_tokens": 663122,
+    "cache_read_tokens": 140700,
+    "cache_write_tokens": 6109,
+    "total_tokens": 1084532,
+    "by_stage": {
+      "enrich_sentences": {
+        "requests": 109,
+        "input_tokens": 271328,
+        "output_tokens": 656296
+      },
+      "enrich_games": {
+        "requests": 1,
+        "input_tokens": 3273,
+        "output_tokens": 6826
+      }
+    },
+    "mode": "sync",
+    "estimated_cost": 7.2098,
+    "cost_note": "ceny z EG_PRICE_*",
+    "cost_unit": "waluta cen z konfiguracji (EG_PRICE_*)"
+  },
+  "budget": {
+    "limit_tokens": 20000000,
+    "used_tokens": 937723
+  },
+  "model": {
+    "name": "claude-haiku-5-5",
+    "version": "claude-haiku-5-5"
+  },
+  "prompt_version": "enrich-v2",
+  "warnings": [
+    "g45:c02:s0012: ctx 'właśnie' słowa 'just' nie występuje dosłownie w tłumaczeniu",
+    "g45:c02:s0060: ctx 'cieszę się' słowa 'glad' nie występuje dosłownie w tłumaczeniu",
+    "g45:c02:s0094: ctx 'wyobrazić sobie' słowa 'imagine' nie występuje dosłownie w tłumaczeniu",
+    "g45:c02:s0100: ctx 'wyobrazić' słowa 'imagine' nie występuje dosłownie w tłumaczeniu",
+    "g45:c02:s0135: ctx 'uważał' słowa 'thought' nie występuje dosłownie w tłumaczeniu",
+    "g45:c02:s0244: ctx 'kończą się' słowa 'end' nie występuje dosłownie w tłumaczeniu",
+    "g45:c02:s0246: ctx 'się zdarza' słowa 'case' nie występuje dosłownie w tłumaczeniu",
+    "g45:c02:s0308: pusty glos słowa 'Oh'",
+    "c2: luka g45:c02:s0001 odrzucona przez walidator",
+    "c2: luka g45:c02:s0084 odrzucona przez walidator"
+  ],
+  "cache": {
+    "hits": 0,
+    "writes": 70,
+    "truncated_hits": 0,
+    "dir": "out/book/llm-cache"
+  }
+}
