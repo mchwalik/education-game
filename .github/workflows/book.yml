@@ -47,6 +47,10 @@ on:
         description: 'Zdań na zapytanie do modelu (puste = zmienna EG_SENTENCES_PER_REQUEST), np. 4 do porównań'
         required: false
         default: ''
+      thinking:
+        description: 'Myślenie modelu: off|default (puste = zmienna EG_LLM_THINKING; ta pusta = off)'
+        required: false
+        default: ''
       upload:
         description: 'Wyślij wynik do API (wymaga sekretów API_BASE_URL i PIPELINE_TOKEN; za Access także CF_ACCESS_*)'
         type: boolean
@@ -171,7 +175,7 @@ jobs:
       EG_SENTENCES_PER_REQUEST: ${{ inputs.sentences_per_request || vars.EG_SENTENCES_PER_REQUEST }}
       EG_LLM_MAX_TOKENS: ${{ vars.EG_LLM_MAX_TOKENS }}
       # myślenie modelu: puste = off (najniższe ustawienie modelu); default = adaptacyjne myślenie API; effort puste = domyślny modelu
-      EG_LLM_THINKING: ${{ vars.EG_LLM_THINKING }}
+      EG_LLM_THINKING: ${{ inputs.thinking || vars.EG_LLM_THINKING }}
       EG_LLM_EFFORT: ${{ vars.EG_LLM_EFFORT }}
       EG_GAMES_PER_CHAPTER: ${{ vars.EG_GAMES_PER_CHAPTER }}
       EG_TOKEN_BUDGET: ${{ vars.EG_TOKEN_BUDGET }}
