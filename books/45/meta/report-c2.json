@@ -17,7 +17,7 @@
   "counts": {
     "sentences": 342,
     "paragraphs_processed": 77,
-    "phrases": 82,
+    "phrases": 74,
     "games": {
       "gap": 7,
       "scramble": 30,
@@ -27,13 +27,13 @@
   },
   "chapter_bytes": {
     "count": 1,
-    "min": 877933,
-    "median": 877933,
-    "max": 877933,
-    "total": 877933,
+    "min": 876053,
+    "median": 876053,
+    "max": 876053,
+    "total": 876053,
     "manifest": 4564,
     "by_chapter": {
-      "2": 877933
+      "2": 876053
     }
   },
   "schema_validation": {
@@ -42,14 +42,14 @@
   },
   "timing": {
     "totals_s": {
-      "fetch": 0.354,
-      "clean": 0.032,
-      "load_models": 2.649,
-      "segment": 9.367,
-      "package": 0.018,
-      "validate": 0.289,
-      "annotate": 0.404,
-      "enrich": 266.68
+      "fetch": 0.328,
+      "clean": 0.036,
+      "load_models": 3.23,
+      "segment": 10.751,
+      "package": 0.02,
+      "validate": 0.327,
+      "annotate": 0.447,
+      "enrich": 220.464
     },
     "calls": {
       "fetch": 1,
@@ -64,41 +64,41 @@
     "per_chapter_s": {
       "2": {
         "segment": 0.0,
-        "annotate": 0.404,
-        "package": 0.017,
-        "validate": 0.254
+        "annotate": 0.447,
+        "package": 0.02,
+        "validate": 0.288
       }
     },
-    "wall_total_s": 282.12
+    "wall_total_s": 237.97
   },
   "llm": {
-    "requests": 42,
-    "failed": 6,
-    "input_tokens": 157188,
-    "output_tokens": 158556,
-    "cache_read_tokens": 50329,
-    "cache_write_tokens": 5360,
-    "total_tokens": 371433,
+    "requests": 30,
+    "failed": 0,
+    "input_tokens": 119847,
+    "output_tokens": 132493,
+    "cache_read_tokens": 39609,
+    "cache_write_tokens": 0,
+    "total_tokens": 291949,
     "by_stage": {
       "enrich_sentences": {
-        "requests": 41,
-        "input_tokens": 153915,
-        "output_tokens": 153093
+        "requests": 29,
+        "input_tokens": 116574,
+        "output_tokens": 127029
       },
       "enrich_games": {
         "requests": 1,
         "input_tokens": 3273,
-        "output_tokens": 5463
+        "output_tokens": 5464
       }
     },
     "mode": "sync",
-    "estimated_cost": 1.9184,
+    "estimated_cost": 1.5686,
     "cost_note": "ceny z EG_PRICE_*",
     "cost_unit": "waluta cen z konfiguracji (EG_PRICE_*)"
   },
   "budget": {
     "limit_tokens": 20000000,
-    "used_tokens": 315744
+    "used_tokens": 252340
   },
   "model": {
     "name": "claude-sonnet-5-5",
@@ -106,17 +106,15 @@
   },
   "prompt_version": "enrich-v2",
   "warnings": [
-    "g45:c02:s0042: ctx 'cieszę się' słowa 'glad' nie występuje dosłownie w tłumaczeniu",
-    "g45:c02:s0322: ctx 'domyślić się' słowa 'tell' nie występuje dosłownie w tłumaczeniu",
     "g45:c02:s0334: ctx 'która' słowa 'who' nie występuje dosłownie w tłumaczeniu",
     "c2: brak gry definition dla g45:c02:s0256",
     "c2: brak gry substitution dla g45:c02:s0256",
     "c2: brak gry gap dla g45:c02:s0256",
-    "c2: luka g45:c02:s0166 odrzucona przez walidator"
+    "c2: luka g45:c02:s0001 odrzucona przez walidator"
   ],
   "cache": {
     "hits": 0,
-    "writes": 36,
+    "writes": 30,
     "truncated_hits": 0,
     "dir": "out/book/llm-cache"
   }
