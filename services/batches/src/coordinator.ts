@@ -87,6 +87,85 @@ export type CatalogRow = {
   checked: number;
 };
 
+export type NoteStatus = 'nowa' | 'zrobione';
+
+export interface NoteInput {
+  id: string;
+  created_at: string;
+  screen_id: string;
+  screen_name: string;
+  text: string;
+  /** obiekt kontekstu jako tekst JSON (≤ 4 KB) */
+  context: string;
+  app_version: string;
+  /** data URL zrzutu ekranu albo null */
+  shot: string | null;
+}
+
+export type NoteAdd =
+  | { ok: true; created: boolean; id: string; number: string }
+  | { ok: false; code: 'not_owner' }
+  | { ok: false; code: 'notes_rate_limited'; retryAfter: number };
+
+export type NoteRow = {
+  seq: number;
+  id: string;
+  received_at: number;
+  created_at: string;
+  screen_id: string;
+  screen_name: string;
+  text: string;
+  context: string;
+  app_version: string;
+  shot: string | null;
+  status: NoteStatus;
+  done_at: number | null;
+};
+
+/** Uwaga (bez zrzutu) w postaci dla narzędzi MCP. */
+export interface NoteView {
+  number: string;
+  id: string;
+  created_at: string;
+  received_at: string;
+  screen: { id: string; name: string };
+  text: string;
+  context: unknown;
+  app_version: string;
+  status: NoteStatus;
+  done_at: string | null;
+  has_shot: boolean;
+}
+
+/** Uwagi „zrobione” są usuwane po tylu dobach od zmiany statusu (uwagi „nowa” nie wygasają). */
+export const NOTES_DONE_RETENTION_DAYS = 90;
+
+export function noteNumber(seq: number): string {
+  return `U-P${String(seq).padStart(3, '0')}`;
+}
+
+export function noteView(r: NoteRow): NoteView {
+  let context: unknown = {};
+  try {
+    context = JSON.parse(r.context);
+  } catch {
+    /* zapisany zawsze jako JSON — awaryjnie pusty obiekt */
+  }
+  return {
+    number: noteNumber(r.seq),
+    id: r.id,
+    created_at: r.created_at,
+    received_at: new Date(r.received_at).toISOString(),
+    screen: { id: r.screen_id, name: r.screen_name },
+    text: r.text,
+    context,
+    app_version: r.app_version,
+    status: r.status,
+    done_at: r.done_at === null ? null : new Date(r.done_at).toISOString(),
+    has_shot: !!r.shot,
+  };
+}
+
 /** Ile pełnych dób UTC wstecz (poza bieżącą) trzymamy wpisy z identyfikatorem urządzenia i IP. */
 export const TITLES_RETENTION_DAYS = 2;
 
@@ -116,6 +195,14 @@ export class Coordinator extends DurableObject {
       CREATE TABLE IF NOT EXISTS catalog (
         book TEXT PRIMARY KEY, title TEXT NOT NULL, author TEXT NOT NULL, ready INTEGER NOT NULL,
         total INTEGER NOT NULL, pct REAL NOT NULL, checked INTEGER NOT NULL);
+      -- uwagi głosowe właściciela (03.12.2026): numer U-P<seq>, bez retencji 4 dób; usuwane NOTES_DONE_RETENTION_DAYS
+      -- po statusie „zrobione”. notes_meta: owner = skrót SHA-256 urządzenia właściciela (TOFU), seq = licznik numerów.
+      CREATE TABLE IF NOT EXISTS notes (
+        seq INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, received_at INTEGER NOT NULL, created_at TEXT NOT NULL,
+        screen_id TEXT NOT NULL, screen_name TEXT NOT NULL, text TEXT NOT NULL, context TEXT NOT NULL,
+        app_version TEXT NOT NULL, shot TEXT, status TEXT NOT NULL DEFAULT 'nowa', done_at INTEGER);
+      CREATE INDEX IF NOT EXISTS notes_received ON notes (received_at);
+      CREATE TABLE IF NOT EXISTS notes_meta (k TEXT PRIMARY KEY, v TEXT NOT NULL);
     `);
     // migracja 03.12.2026: liczba prób (auto-ponowienie nieudanego przebiegu) i czas ostatniego sprawdzenia runu
     for (const col of [
@@ -461,8 +548,142 @@ export class Coordinator extends DurableObject {
 
   async alarm(): Promise<void> {
     this.purgeTitles(Date.now());
+    this.notesPurge(Date.now());
     const left = this.sql.exec<{ c: number }>('SELECT COUNT(*) AS c FROM titles').one().c;
-    if (left > 0) await this.ctx.storage.setAlarm(Date.now() + 86_400_000);
+    const done = this.sql
+      .exec<{ c: number }>("SELECT COUNT(*) AS c FROM notes WHERE status = 'zrobione'")
+      .one().c;
+    if (left > 0 || done > 0) await this.ctx.storage.setAlarm(Date.now() + 86_400_000);
+  }
+
+  // ---------- uwagi głosowe właściciela (/p/v1/notes + narzędzia MCP notes_*) ----------
+
+  private meta(k: string): string | null {
+    return (
+      this.sql.exec<{ v: string }>('SELECT v FROM notes_meta WHERE k = ?', k).toArray()[0]?.v ??
+      null
+    );
+  }
+  private setMeta(k: string, v: string): void {
+    this.sql.exec(
+      'INSERT INTO notes_meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v',
+      k,
+      v,
+    );
+  }
+
+  /** Czy urządzenie (skrót) jest właścicielem i czy właściciel w ogóle jest ustalony. */
+  notesOwner(device: string | null): { owner: boolean; claimed: boolean } {
+    const o = this.meta('owner');
+    return { owner: o !== null && device !== null && o === device, claimed: o !== null };
+  }
+
+  /** Zwalnia właściciela: następne urządzenie wysyłające uwagę zostanie nowym właścicielem (TOFU). */
+  notesResetOwner(): { was_claimed: boolean } {
+    const was = this.meta('owner') !== null;
+    this.sql.exec("DELETE FROM notes_meta WHERE k = 'owner'");
+    return { was_claimed: was };
+  }
+
+  /**
+   * Zapis uwagi — synchronicznie, więc dwa równoczesne POST nie zajmą właściciela dwa razy ani nie zdublują id.
+   * Kolejność: właściciel (TOFU: pierwszy zapis zajmuje) -> idempotencja po id -> limit na godzinę -> zapis.
+   */
+  notesAdd(device: string, n: NoteInput, now: number, perHour: number): NoteAdd {
+    const owner = this.meta('owner');
+    if (owner !== null && owner !== device) return { ok: false, code: 'not_owner' };
+    const dup = this.sql
+      .exec<{ seq: number }>('SELECT seq FROM notes WHERE id = ?', n.id)
+      .toArray()[0];
+    if (dup) {
+      if (owner === null) this.setMeta('owner', device);
+      return { ok: true, created: false, id: n.id, number: noteNumber(dup.seq) };
+    }
+    const hour = this.sql
+      .exec<{ c: number; first: number | null }>(
+        'SELECT COUNT(*) AS c, MIN(received_at) AS first FROM notes WHERE received_at > ? AND received_at <= ?',
+        now - 3_600_000,
+        now,
+      )
+      .one();
+    if (perHour <= 0 || hour.c >= perHour)
+      return {
+        ok: false,
+        code: 'notes_rate_limited',
+        retryAfter: Math.max(1, Math.ceil(((hour.first ?? now) + 3_600_000 - now) / 1000)),
+      };
+    if (owner === null) this.setMeta('owner', device);
+    const seq = Number(this.meta('seq') ?? '0') + 1;
+    this.setMeta('seq', String(seq));
+    this.sql.exec(
+      `INSERT INTO notes (seq, id, received_at, created_at, screen_id, screen_name, text, context, app_version,
+       shot, status, done_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'nowa', NULL)`,
+      seq,
+      n.id,
+      now,
+      n.created_at,
+      n.screen_id,
+      n.screen_name,
+      n.text,
+      n.context,
+      n.app_version,
+      n.shot,
+    );
+    this.notesPurge(now);
+    return { ok: true, created: true, id: n.id, number: noteNumber(seq) };
+  }
+
+  /** Lista uwag (bez zrzutów), od najstarszej. */
+  notesList(status: NoteStatus | 'wszystkie', limit: number, now: number): NoteView[] {
+    this.notesPurge(now);
+    const cols =
+      'seq, id, received_at, created_at, screen_id, screen_name, text, context, app_version, ' +
+      'CASE WHEN shot IS NULL THEN NULL ELSE 1 END AS shot, status, done_at';
+    const rows =
+      status === 'wszystkie'
+        ? this.sql.exec<NoteRow>(`SELECT ${cols} FROM notes ORDER BY seq LIMIT ?`, limit)
+        : this.sql.exec<NoteRow>(
+            `SELECT ${cols} FROM notes WHERE status = ? ORDER BY seq LIMIT ?`,
+            status,
+            limit,
+          );
+    return rows.toArray().map(noteView);
+  }
+
+  notesCount(): { nowa: number; zrobione: number } {
+    const c = (st: string) =>
+      this.sql.exec<{ c: number }>('SELECT COUNT(*) AS c FROM notes WHERE status = ?', st).one().c;
+    return { nowa: c('nowa'), zrobione: c('zrobione') };
+  }
+
+  /** Pełny rekord (ze zrzutem) po numerze (seq) albo id. */
+  notesGet(key: { seq?: number; id?: string }): NoteRow | null {
+    const r =
+      key.seq !== undefined
+        ? this.sql.exec<NoteRow>('SELECT * FROM notes WHERE seq = ?', key.seq)
+        : this.sql.exec<NoteRow>('SELECT * FROM notes WHERE id = ?', key.id ?? '');
+    return r.toArray()[0] ?? null;
+  }
+
+  notesSetStatus(
+    key: { seq?: number; id?: string },
+    status: NoteStatus,
+    now: number,
+  ): NoteRow | null {
+    const r = this.notesGet(key);
+    if (!r) return null;
+    const done = status === 'zrobione' ? (r.status === 'zrobione' ? r.done_at : now) : null;
+    this.sql.exec('UPDATE notes SET status = ?, done_at = ? WHERE seq = ?', status, done, r.seq);
+    if (status === 'zrobione') this.scheduleTitlePurge(now);
+    return { ...r, status, done_at: done };
+  }
+
+  /** Retencja: uwagi „zrobione” dłużej niż NOTES_DONE_RETENTION_DAYS dób są usuwane (razem ze zrzutem). */
+  notesPurge(now: number): void {
+    this.sql.exec(
+      "DELETE FROM notes WHERE status = 'zrobione' AND done_at IS NOT NULL AND done_at < ?",
+      now - NOTES_DONE_RETENTION_DAYS * 86_400_000,
+    );
   }
 
   /** Liczba wierszy w titles, opcjonalnie dla jednego (zahaszowanego) urządzenia — diagnostyka / testy retencji. */

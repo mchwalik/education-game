@@ -81,6 +81,8 @@ PUBLIC_NEW_TITLES_PER_DEVICE_PER_DAY = "1"
 PUBLIC_NEW_TITLES_PER_IP_PER_DAY = "3"
 PUBLIC_MAX_NEW_TITLES_PER_DAY = "10"
 PUBLIC_RATE_PER_IP_PER_MIN = "60"
+# Uwagi głosowe właściciela (POST /p/v1/notes, narzędzia MCP notes_*): najwyżej tyle uwag na godzinę.
+NOTES_PER_HOUR = "30"
 # CORS dla tras REST /v1/* (originy po przecinku). Artefakt claude.ai i tak nie może wołać obcych hostów (CSP),
 # więc domyślnie pusto = brak CORS.
 ALLOWED_ORIGINS = ""
