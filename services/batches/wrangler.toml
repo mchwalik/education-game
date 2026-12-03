@@ -43,6 +43,9 @@ ALLOWED_BOOKS = "45"
 # Od 03.12.2026 (decyzja Marcina): dowolna książka po walidacji (lustro GITenberg, angielski, rozmiar tekstu
 # MIN_BOOK_BYTES..MAX_BOOK_BYTES). "false" = tylko ALLOWED_BOOKS. Limity kosztów niżej działają jako bezpiecznik.
 OPEN_BOOKS = "true"
+# Filtr treści nowych tytułów (src/content.ts): tematy/półki/tytuł z RDF katalogu PG albo Gutendex (fail-closed:
+# brak metadanych = odmowa) + DEFAULT_BLOCKED_BOOKS. Dodatkowe numery do zablokowania (także odczytów i katalogu):
+# PUBLIC_BLOCKED_BOOKS = "123,456"
 MIN_BOOK_BYTES = "20000"
 MAX_BOOK_BYTES = "2500000"
 # Reguła wyprzedzenia (decyzja Marcina 03.12.2026): okno 1..k+LOOKAHEAD, k = batch bieżącego zdania.
