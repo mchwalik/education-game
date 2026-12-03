@@ -15,6 +15,10 @@ workers_dev = true
 directory = "../../apps/play/dist"
 binding = "ASSETS"
 run_worker_first = ["/p/*", "/v1/*", "/mcp", "/mcp/*"]
+# Bez przekierowań /x.html -> /x (307): service worker precache'uje i serwuje dokładne adresy .html,
+# a odpowiedź „redirected” zepsułaby nawigację offline (ramka ekranów w index.html).
+html_handling = "none"
+not_found_handling = "none"
 
 # Jeden obiekt Durable Object z magazynem SQLite (jedyny dostępny w planie Free):
 # blokada przed podwójnym uruchomieniem + dzienne limity + limity zapytań.
