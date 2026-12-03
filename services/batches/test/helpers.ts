@@ -52,6 +52,8 @@ export class FakeGitHub {
   dispatchStatus = 204;
   runId = 1000;
   failNextDispatch = 0;
+  /** odpowiedzi spoza API GitHuba (GITenberg raw, Gutendex): url -> [status, body, headers] */
+  ext = new Map<string, [number, string, Record<string, string>?]>();
 
   setManifest(book: string, statuses: Status[]) {
     this.files.set(`books/${book}/manifest.json`, JSON.stringify(makeManifest(book, statuses)));
@@ -91,6 +93,9 @@ export class FakeGitHub {
         headers: { etag, 'content-type': 'application/vnd.github.raw+json' },
       });
     }
+    const x = this.ext.get(url);
+    if (x)
+      return new Response(method === 'HEAD' ? null : x[1], { status: x[0], headers: x[2] ?? {} });
     return new Response('{"message":"unexpected"}', { status: 418 });
   };
 

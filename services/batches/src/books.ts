@@ -1,0 +1,337 @@
+import type { Fetcher } from './github';
+
+/**
+ * Nowe książki (od 03.12.2026, faza 2): walidacja i wyszukiwanie zamiast sztywnej listy ALLOWED_BOOKS.
+ *
+ * Źródło prawdy = GITenberg (lustro Project Gutenberg na GitHubie) — to samo, z którego pipeline pobiera tekst
+ * (pipeline/eg_pipeline/fetch.py), więc książka, która przejdzie walidację, da się też pobrać w Actions:
+ *  - mapa numer -> repo: GITenberg_repo_list.tsv (ok. 4 MB, 72,5 tys. pozycji),
+ *  - język i tytuł: metadata.yaml w repo książki (`language: en`),
+ *  - rozmiar: nagłówek content-length pliku tekstu (drabinka <ID>.txt -> <ID>-0.txt -> <ID>-8.txt).
+ * gutenberg.org nie ma CORS i bywa w przerwie technicznej (503), dlatego nie jest używany do walidacji.
+ * Wyszukiwanie: Gutendex (tytuł + autor, JSON) z krótkim limitem czasu; gdy nie odpowiada — tytuły z mapy GITenberg.
+ */
+
+export const MAP_URL =
+  'https://raw.githubusercontent.com/gitenberg-dev/gitberg/master/gitenberg/data/GITenberg_repo_list.tsv';
+export const RAW_URL = 'https://raw.githubusercontent.com/GITenberg/{repo}/master/{file}';
+export const GUTENDEX_URL = 'https://gutendex.com/books/';
+const FILE_LADDER = ['{id}.txt', '{id}-0.txt', '{id}-8.txt'];
+const UA = { 'user-agent': 'eg-batches-worker' };
+
+export interface BookInfo {
+  num: string;
+  repo: string;
+  title: string;
+  author: string;
+  language: string;
+  bytes: number | null;
+}
+
+export interface BookCheck {
+  ok: boolean;
+  reason?:
+    | 'not_in_gitenberg'
+    | 'not_english'
+    | 'too_small'
+    | 'too_large'
+    | 'no_text'
+    | 'source_unavailable';
+  info?: BookInfo;
+}
+
+export interface Limits {
+  minBytes: number;
+  maxBytes: number;
+}
+
+/* ---- mapa numer -> repo (w pamięci izolatu, odświeżana co dobę) ----
+ * Plik ma ok. 4 MB / 72,5 tys. wierszy. Plan Free Workers ma limit CPU ~10 ms na zapytanie, dlatego NIE budujemy
+ * z niego Map (dziesiątki ms CPU), tylko trzymamy surowy tekst i szukamy natywnym indexOf (pojedyncze ms).
+ * Pobranie idzie przez cache brzegowy Cloudflare (cf.cacheTtl), więc nowy izolat zwykle nie ciągnie pliku z GitHuba. */
+interface RepoIndex {
+  at: number;
+  text: string;
+  lower: string | null;
+}
+let mapCache: RepoIndex | null = null;
+const MAP_TTL_MS = 86_400_000;
+
+export function clearBookCaches(): void {
+  mapCache = null;
+  checks.clear();
+}
+
+/** Pełne parsowanie (tylko testy/diagnostyka — w Workerze używamy lookupRepo na surowym tekście). */
+export function parseRepoList(tsv: string): Map<string, string> {
+  const m = new Map<string, string>();
+  for (const line of tsv.split('\n')) {
+    const tab = line.indexOf('\t');
+    if (tab < 1) continue;
+    const num = line.slice(0, tab).trim();
+    const repo = line.slice(tab + 1).trim();
+    if (/^[1-9]\d{0,6}$/.test(num) && /^[A-Za-z0-9._-]+$/.test(repo)) m.set(num, repo);
+  }
+  return m;
+}
+
+/** Repo GITenberga dla numeru albo null — indexOf po "\n<num>\t" (bez budowania mapy). */
+export function lookupRepo(text: string, num: string): string | null {
+  const key = `${num}\t`;
+  let i = 0;
+  if (!text.startsWith(key)) {
+    i = text.indexOf(`\n${key}`);
+    if (i < 0) return null;
+    i += 1;
+  }
+  const start = i + key.length;
+  let end = text.indexOf('\n', start);
+  if (end < 0) end = text.length;
+  const repo = text.slice(start, end).trim();
+  return /^[A-Za-z0-9._-]+$/.test(repo) ? repo : null;
+}
+
+const cacheOpts = (ttl: number) =>
+  ({ cf: { cacheTtl: ttl, cacheEverything: true } }) as RequestInit;
+
+async function repoIndex(fetcher: Fetcher, now: number): Promise<RepoIndex> {
+  if (mapCache && now - mapCache.at < MAP_TTL_MS) return mapCache;
+  const r = await fetcher(MAP_URL, { headers: UA, ...cacheOpts(86_400) });
+  if (!r.ok) throw new Error(`map_http_${r.status}`);
+  const text = await r.text();
+  if (text.length < 1000 && text.split('\n').length < 100) throw new Error('map_too_small');
+  mapCache = { at: now, text, lower: null };
+  return mapCache;
+}
+
+export async function repoOf(num: string, fetcher: Fetcher, now: number): Promise<string | null> {
+  return lookupRepo((await repoIndex(fetcher, now)).text, num);
+}
+
+/** Proste pola z metadata.yaml GITenberga (bez parsera YAML: title, language, pierwszy agent_name twórcy). */
+export function parseMetadata(yaml: string): { title: string; language: string; author: string } {
+  const field = (re: RegExp) => (re.exec(yaml)?.[1] ?? '').trim().replace(/^['"]|['"]$/g, '');
+  let language = field(/^language:[ \t]*(\S.*)$/m);
+  if (!language) {
+    // lista: language:\n- en
+    const m = /^language:\s*\n\s*-\s*(\S+)/m.exec(yaml);
+    language = m ? m[1]! : '';
+  }
+  const author = field(/^[ \t]*agent_name:[ \t]*(\S.*)$/m);
+  return { title: field(/^title:[ \t]*(\S.*)$/m), language: language.toLowerCase(), author };
+}
+
+const checks = new Map<string, { at: number; res: BookCheck }>();
+const CHECK_TTL_MS = 6 * 3_600_000;
+
+/** Czy książkę można przygotować: jest w GITenbergu, po angielsku, rozmiar tekstu w granicach. */
+export async function checkBook(
+  num: string,
+  fetcher: Fetcher,
+  now: number,
+  limits: Limits,
+): Promise<BookCheck> {
+  const c = checks.get(num);
+  if (c && now - c.at < CHECK_TTL_MS) return c.res;
+  let res: BookCheck;
+  try {
+    res = await checkBookUncached(num, fetcher, now, limits);
+  } catch {
+    // awaria źródła nie jest zapamiętywana (kolejna próba zapyta ponownie)
+    return { ok: false, reason: 'source_unavailable' };
+  }
+  checks.set(num, { at: now, res });
+  if (checks.size > 500) checks.delete(checks.keys().next().value!);
+  return res;
+}
+
+async function checkBookUncached(
+  num: string,
+  fetcher: Fetcher,
+  now: number,
+  limits: Limits,
+): Promise<BookCheck> {
+  const repo = await repoOf(num, fetcher, now);
+  if (!repo) return { ok: false, reason: 'not_in_gitenberg' };
+  const meta = await fetcher(RAW_URL.replace('{repo}', repo).replace('{file}', 'metadata.yaml'), {
+    headers: UA,
+  });
+  if (!meta.ok && meta.status !== 404) throw new Error(`meta_http_${meta.status}`);
+  const md = meta.ok ? parseMetadata(await meta.text()) : { title: '', language: '', author: '' };
+  const info: BookInfo = {
+    num,
+    repo,
+    title: md.title || repo.replace(/_\d+$/, '').replace(/-/g, ' '),
+    author: md.author,
+    language: md.language,
+    bytes: null,
+  };
+  if (md.language && md.language !== 'en') return { ok: false, reason: 'not_english', info };
+  for (const f of FILE_LADDER) {
+    const url = RAW_URL.replace('{repo}', repo).replace('{file}', f.replace('{id}', num));
+    const h = await fetcher(url, { method: 'HEAD', headers: UA });
+    if (h.status === 404) continue;
+    if (!h.ok) throw new Error(`text_http_${h.status}`);
+    const len = Number(h.headers.get('content-length'));
+    info.bytes = Number.isFinite(len) && len > 0 ? len : null;
+    if (info.bytes !== null && info.bytes < limits.minBytes)
+      return { ok: false, reason: 'too_small', info };
+    if (info.bytes !== null && info.bytes > limits.maxBytes)
+      return { ok: false, reason: 'too_large', info };
+    // brak metadanych języka: dopuszczamy (pipeline i tak zatrzyma się na tekście nieangielskim przy segmentacji)
+    return { ok: true, info };
+  }
+  return { ok: false, reason: 'no_text', info };
+}
+
+export interface SearchHit {
+  num: string;
+  title: string;
+  author: string;
+  /** kod języka (en); null = źródło nie podało */
+  language: string | null;
+  /** liczba pobrań z gutenberg.org (Gutendex); null w trybie zapasowym */
+  downloads: number | null;
+  /** czy pipeline może pobrać tekst (książka jest w lustrze GITenberg); false = book_add ją odrzuci */
+  available: boolean;
+}
+
+export interface SearchResult {
+  source: 'gutendex' | 'gitenberg';
+  hits: SearchHit[];
+}
+
+function words(s: string): string[] {
+  return s
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .split(/[^a-z0-9]+/)
+    .filter((w) => w.length > 1 && !['the', 'and', 'of', 'an'].includes(w));
+}
+
+const repoTitle = (repo: string) => repo.replace(/_\d+$/, '').replace(/-+/g, ' ').trim();
+
+async function gutendex(q: string, fetcher: Fetcher, timeoutMs: number, max: number) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), timeoutMs);
+  try {
+    const r = await fetcher(`${GUTENDEX_URL}?languages=en&search=${encodeURIComponent(q)}`, {
+      headers: { ...UA, accept: 'application/json' },
+      signal: ctl.signal,
+      ...cacheOpts(86_400),
+    });
+    if (!r.ok) return null;
+    const j = (await r.json()) as {
+      results?: {
+        id: number;
+        title: string;
+        authors?: { name: string }[];
+        languages?: string[];
+        download_count?: number;
+        media_type?: string;
+      }[];
+    };
+    if (!Array.isArray(j.results)) return null;
+    return j.results
+      .filter((b) => (b.media_type ?? 'Text') === 'Text' && (b.languages ?? ['en']).includes('en'))
+      .slice(0, max);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+/**
+ * Wyszukiwanie po tytule/autorze (tylko angielskie teksty).
+ * 1) Gutendex (tytuł + autor, język, pobrania) z limitem czasu — w grudniu 2026 odpowiadał nawet ~70 s, a
+ *    gutenberg.org bywał w przerwie (503), więc
+ * 2) zapas: tytuły z mapy GITenberg (indexOf po surowym tekście) + metadata.yaml najlepszych trafień
+ *    (autor, język; nieangielskie odrzucone). Autor jest szukany tylko w Gutendex (mapa ma same tytuły).
+ * Mapa GITenberg jest pobierana równolegle — z niej pole `available` (czy pipeline pobierze tekst).
+ */
+export async function searchBooks(
+  query: string,
+  fetcher: Fetcher,
+  now: number,
+  timeoutMs = 6000,
+  max = 20,
+): Promise<SearchResult> {
+  const q = query.trim().slice(0, 120);
+  const [gx, idx] = await Promise.all([
+    gutendex(q, fetcher, timeoutMs, max),
+    repoIndex(fetcher, now).catch(() => null),
+  ]);
+  if (gx) {
+    return {
+      source: 'gutendex',
+      hits: gx.map((b) => ({
+        num: String(b.id),
+        title: String(b.title ?? ''),
+        author: (b.authors ?? []).map((a) => a.name).join('; '),
+        language: 'en',
+        downloads: typeof b.download_count === 'number' ? b.download_count : null,
+        // mapa niedostępna = nie wiemy; book_add i tak sprawdzi
+        available: idx ? lookupRepo(idx.text, String(b.id)) !== null : true,
+      })),
+    };
+  }
+  if (!idx) throw new Error('no_source');
+  const ws = words(q);
+  if (!ws.length) return { source: 'gitenberg', hits: [] };
+  if (idx.lower === null) idx.lower = idx.text.toLowerCase();
+  const lower = idx.lower;
+  // najdłuższe słowo jako kotwica natywnego indexOf, reszta sprawdzana tylko w trafionych wierszach
+  const anchor = [...ws].sort((a, b) => b.length - a.length)[0]!;
+  const found: { num: string; repo: string }[] = [];
+  let pos = 0;
+  while (found.length < max * 3) {
+    const i = lower.indexOf(anchor, pos);
+    if (i < 0) break;
+    const ls = lower.lastIndexOf('\n', i) + 1;
+    let le = lower.indexOf('\n', i);
+    if (le < 0) le = lower.length;
+    pos = le;
+    const line = idx.text.slice(ls, le);
+    const tab = line.indexOf('\t');
+    if (tab < 1 || i - ls <= tab) continue; // kotwica w numerze, nie w tytule
+    const repo = line.slice(tab + 1).trim();
+    const tw = words(repoTitle(repo));
+    if (ws.every((w) => tw.some((x) => x.startsWith(w))))
+      found.push({ num: line.slice(0, tab).trim(), repo });
+  }
+  // krótsze tytuły = zwykle dokładniejsze trafienie; potem niższy numer (klasyka)
+  found.sort((a, b) => a.repo.length - b.repo.length || Number(a.num) - Number(b.num));
+  const top = found.slice(0, Math.min(max, 10));
+  const metas = await Promise.all(
+    top.map(async (f) => {
+      try {
+        const r = await fetcher(
+          RAW_URL.replace('{repo}', f.repo).replace('{file}', 'metadata.yaml'),
+          {
+            headers: UA,
+            ...cacheOpts(604_800),
+          },
+        );
+        return r.ok ? parseMetadata(await r.text()) : null;
+      } catch {
+        return null;
+      }
+    }),
+  );
+  const hits: SearchHit[] = [];
+  top.forEach((f, i) => {
+    const m = metas[i];
+    if (m?.language && m.language !== 'en') return;
+    hits.push({
+      num: f.num,
+      title: m?.title || repoTitle(f.repo),
+      author: m?.author ?? '',
+      language: m?.language || null,
+      downloads: null,
+      available: true,
+    });
+  });
+  return { source: 'gitenberg', hits };
+}

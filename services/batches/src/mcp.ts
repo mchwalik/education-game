@@ -83,6 +83,41 @@ export const TOOLS = [
     annotations: { readOnlyHint: true, openWorldHint: true },
   },
   {
+    name: 'book_search',
+    title: 'Szukaj książki',
+    description:
+      'Szuka angielskich książek Project Gutenberg po tytule lub autorze (Gutendex; gdy nie odpowiada — tytuły z lustra GITenberg). ' +
+      'Zwraca {query, source, hits: [{num, title, author, language, downloads, available}]}; available=false = book_add odrzuci.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        query: { type: 'string', minLength: 2, maxLength: 120, description: 'Tytuł albo autor.' },
+      },
+      required: ['query'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, openWorldHint: true },
+  },
+  {
+    name: 'book_add',
+    title: 'Dodaj książkę',
+    description:
+      'Dodaje książkę do przygotowania: sprawdza ją (lustro GITenberg, angielski, rozmiar) i zleca batche startowe 1–2 ' +
+      '(płatne przetwarzanie, w ramach dziennych limitów). Powtórzenie niczego nie uruchamia drugi raz.',
+    inputSchema: {
+      type: 'object',
+      properties: { book: bookProp },
+      required: ['book'],
+      additionalProperties: false,
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: true,
+    },
+  },
+  {
     name: 'book_status',
     title: 'Stan uruchomień i limitów',
     description:
@@ -151,7 +186,7 @@ export async function handleRpc(msg: unknown, svc: Service): Promise<object | nu
         capabilities: { tools: { listChanged: false } },
         serverInfo: SERVER_INFO,
         instructions:
-          'Serwer kolejkowania batchy książek Education game. Narzędzia: book_progress, book_manifest, book_batch, book_status.',
+          'Serwer kolejkowania batchy książek Education game. Narzędzia: book_search, book_add, book_progress, book_manifest, book_batch, book_status.',
       });
     }
     case 'ping':
@@ -177,6 +212,8 @@ export async function handleRpc(msg: unknown, svc: Service): Promise<object | nu
 }
 
 async function callTool(name: string, args: Record<string, unknown>, svc: Service) {
+  if (name === 'book_search')
+    return toolOk({ query: args.query, ...(await svc.search(args.query)) });
   const num = svc.book(args.book);
   switch (name) {
     case 'book_progress': {
@@ -209,6 +246,9 @@ async function callTool(name: string, args: Record<string, unknown>, svc: Servic
         total_chars: b.body.length,
         chunk: b.body.slice(off, end),
       });
+    }
+    case 'book_add': {
+      return toolOk({ ...(await svc.add(num)) });
     }
     case 'book_status': {
       return toolOk({ book_id: `gutenberg:${num}`, ...(await svc.snapshot(num)) });

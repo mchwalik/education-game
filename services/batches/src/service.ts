@@ -2,6 +2,7 @@ import { config, type AppEnv, type Config } from './env';
 import type { Coordinator, DailyUsage } from './coordinator';
 import { dispatchBatches, getFile, GitHubError, invalidate, type Fetcher } from './github';
 import { batchOf, expandRange, parseSid, plan, readBatches } from './plan';
+import { checkBook, searchBooks, type BookCheck } from './books';
 
 /** Logika wspólna dla trasy REST (/v1/...) i narzędzi MCP. */
 
@@ -50,9 +51,63 @@ export class Service {
           ? String(raw)
           : '';
     if (!BOOK_RE.test(s)) throw new ServiceError('bad_book', 400, 'Niepoprawny numer książki.');
-    if (!this.cfg.allowedBooks.has(s))
+    // od 03.12.2026: OPEN_BOOKS="true" — książki spoza listy przechodzą walidację (GITenberg) przy pierwszym
+    // zleceniu przetwarzania (bootstrap / book_add); odczyty manifestu i batchy są bezpieczne (404, gdy brak)
+    if (!this.cfg.allowedBooks.has(s) && !this.cfg.openBooks)
       throw new ServiceError('book_not_allowed', 403, 'Ta książka nie jest na liście dozwolonych.');
     return s;
+  }
+
+  /** Walidacja nowej książki (pomijana dla ALLOWED_BOOKS); błąd = ServiceError 403/502 z powodem. */
+  async validateNewBook(num: string): Promise<BookCheck> {
+    if (this.cfg.allowedBooks.has(num)) return { ok: true };
+    if (!this.cfg.openBooks)
+      throw new ServiceError('book_not_allowed', 403, 'Ta książka nie jest na liście dozwolonych.');
+    const c = await checkBook(num, this.deps.fetch, this.deps.now(), {
+      minBytes: this.cfg.minBookBytes,
+      maxBytes: this.cfg.maxBookBytes,
+    });
+    if (c.ok) return c;
+    if (c.reason === 'source_unavailable')
+      throw new ServiceError(
+        'source_unavailable',
+        502,
+        'Katalog książek (GITenberg) nie odpowiada — spróbuj za chwilę.',
+      );
+    const msg: Record<string, string> = {
+      not_in_gitenberg: 'Tej książki nie ma w lustrze GITenberg (pipeline nie pobierze tekstu).',
+      not_english: 'To nie jest książka po angielsku.',
+      too_small: 'Tekst jest za krótki.',
+      too_large: 'Tekst jest za długi (limit MAX_BOOK_BYTES).',
+      no_text: 'Brak pliku tekstowego tej książki.',
+    };
+    throw new ServiceError(
+      `book_${c.reason}`,
+      403,
+      msg[c.reason ?? ''] ?? 'Książka odrzucona.',
+      c.info,
+    );
+  }
+
+  /** book_add: walidacja + zlecenie batchy startowych (1–2) albo okna od początku, gdy manifest już jest. */
+  async add(num: string) {
+    const c = await this.validateNewBook(num);
+    const r = await this.progress(num, null, true);
+    return { ...r, ...(c.info ? { info: c.info } : {}) };
+  }
+
+  async search(query: unknown) {
+    if (typeof query !== 'string' || query.trim().length < 2)
+      throw new ServiceError('bad_query', 400, 'Podaj co najmniej 2 znaki tytułu albo autora.');
+    try {
+      return await searchBooks(query, this.deps.fetch, this.deps.now());
+    } catch {
+      throw new ServiceError(
+        'source_unavailable',
+        502,
+        'Wyszukiwarka książek nie odpowiada — spróbuj za chwilę.',
+      );
+    }
   }
 
   private token(): string {
@@ -125,7 +180,7 @@ export class Service {
    * Oblicza okno 1…k+2, wybiera batche pending, rezerwuje je w Durable Object (blokada + limity dzienne)
    * i uruchamia workflow tylko dla nich. Ponowne wywołanie z tym samym postępem niczego nie uruchamia.
    */
-  async progress(num: string, sentenceId: unknown): Promise<ProgressResult> {
+  async progress(num: string, sentenceId: unknown, validated = false): Promise<ProgressResult> {
     let sid = null;
     if (sentenceId !== null && sentenceId !== undefined && sentenceId !== '') {
       sid = parseSid(sentenceId);
@@ -146,7 +201,8 @@ export class Service {
     } catch (e) {
       // Nowa książka: manifestu jeszcze nie ma. Zlecamy batche 1-2 (BOOTSTRAP_BATCHES) — pipeline w trybie
       // batchy sam zakłada manifest. Blokada i limity jak zwykle (DO), więc ponowne wywołania nie dublują.
-      if (e instanceof ServiceError && e.code === 'manifest_not_found')
+      if (e instanceof ServiceError && e.code === 'manifest_not_found') {
+        if (!validated) await this.validateNewBook(num);
         return this.dispatchPending(
           num,
           0,
@@ -154,6 +210,7 @@ export class Service {
           token,
           true,
         );
+      }
       throw e;
     }
     let parsed: unknown;

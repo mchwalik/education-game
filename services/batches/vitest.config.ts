@@ -16,6 +16,8 @@ export default defineConfig({
           MCP_PATH_SECRET: 'test-mcp-path-secret-0123456789',
           REST_TOKEN: 'test-rest-token',
           ALLOWED_BOOKS: '45',
+          OPEN_BOOKS: 'false',
+          LOOKAHEAD: '2',
           ALLOWED_ORIGINS: 'https://app.example.test',
           MAX_BATCHES_PER_DAY: '6',
           MAX_DISPATCHES_PER_DAY: '5',

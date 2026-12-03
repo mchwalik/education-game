@@ -25,10 +25,16 @@ GITHUB_BOOKS_REF = "books"
 # BEZPIECZNIK KOSZTÓW: "true" = workflow z atrapą modelu (0 USD, nic nie trafia na gałąź books) - do pierwszego testu.
 # Prawdziwe, płatne przetwarzanie dopiero po zmianie na "false" i ponownym `npx wrangler deploy`.
 DISPATCH_MOCK = "false"
-# Dozwolone książki (numery Project Gutenberg po przecinku). Pusta lista = nic nie wolno uruchomić.
+# Książki dozwolone BEZ walidacji (numery Project Gutenberg po przecinku).
 ALLOWED_BOOKS = "45"
-# Reguła wyprzedzenia z kontraktu: batche 1..k+2.
-LOOKAHEAD = "2"
+# Od 03.12.2026 (decyzja Marcina): dowolna książka po walidacji (lustro GITenberg, angielski, rozmiar tekstu
+# MIN_BOOK_BYTES..MAX_BOOK_BYTES). "false" = tylko ALLOWED_BOOKS. Limity kosztów niżej działają jako bezpiecznik.
+OPEN_BOOKS = "true"
+MIN_BOOK_BYTES = "20000"
+MAX_BOOK_BYTES = "2500000"
+# Reguła wyprzedzenia (decyzja Marcina 03.12.2026): okno 1..k+LOOKAHEAD, k = batch bieżącego zdania.
+# LOOKAHEAD=1: czytelnik skończył batch k (bieżące zdanie w k+1) -> rusza k+2; jeden batch zapasu.
+LOOKAHEAD = "1"
 # Limity kosztów (nasze decyzje, nie limity Cloudflare). Doba liczona w UTC.
 MAX_BATCHES_PER_CALL = "3"
 MAX_BATCHES_PER_DAY = "20"

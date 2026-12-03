@@ -1,7 +1,7 @@
 # @eg/batches — Worker uruchamiający kolejne batche książki
 
 Mały Cloudflare Worker (`eg-batches`) dla aplikacji-artefaktu Education game. Aplikacja zgłasza, dokąd czytelnik doczytał,
-a Worker sam uruchamia w GitHub Actions przetwarzanie brakujących batchy (reguła z kontraktu: batche `1…k+2`).
+a Worker sam uruchamia w GitHub Actions przetwarzanie brakujących batchy (reguła: okno `1…k+LOOKAHEAD`, produkcyjnie LOOKAHEAD=1 — po skończeniu batcha k rusza k+2).
 Klucz GitHub jest tylko w sekrecie Workera, nigdy w aplikacji. Instrukcja wdrożenia dla właściciela: [WDROZENIE.md](WDROZENIE.md).
 
 Stan: kod i testy gotowe (44 testy, atrapa GitHuba). Na konto Cloudflare nic nie jest wdrożone.
@@ -51,6 +51,8 @@ nic nie trafia na gałąź `books`). Prawdziwe, płatne przetwarzanie dopiero po
 | `book_progress` | `{book: "45", sentence_id: "g45:c03:s0120"}` | `{k, window, requested, in_progress, deferred, limited, runs, failed, usage}` — jak REST `progress`                 |
 | `book_manifest` | `{book}`                                     | `{book_id, etag, manifest}`                                                                                         |
 | `book_batch`    | `{book, n, offset?}`                         | `{book_id, batch, etag, offset, next_offset, total_chars, chunk}` — kawałki po 256 Ki znaków; skleić i `JSON.parse` |
+| `book_search`   | `{query}` (tytuł/autor, 2–120 znaków)          | `{query, source: "gutendex"\|"gitenberg", hits:[{num, title, author, language, downloads, available}]}`             |
+| `book_add`      | `{book}`                                     | walidacja (GITenberg, angielski, rozmiar) + batche startowe 1–2 (płatne); jak `book_progress` + `info`; idempotentne |
 | `book_status`   | `{book}`                                     | diagnostyka: wysłane batche (`dispatching`/`dispatched`, czas, run_id) i dzisiejsze zużycie limitów                 |
 
 Transport: Streamable HTTP bez sesji, odpowiedź JSON (wersje 2025-11-25, 2025-06-18, 2025-03-26). Błąd narzędzia = `isError: true`
@@ -72,8 +74,9 @@ Autoryzacja REST: `Authorization: Bearer <REST_TOKEN>` (brak sekretu = `503`). C
 - MCP: sekret w ścieżce (min. 24 znaki, porównanie w stałym czasie, zły = 404), filtr adresów IP (`MCP_ALLOWED_CIDRS`, domyślnie
   zakresy Anthropic), odrzucenie obcego nagłówka `Origin` (wymóg specyfikacji MCP), opcjonalnie `MCP_BEARER` (gdy claude.ai
   pokaże sekcję „Request headers” — funkcja w becie).
-- Lista dozwolonych książek `ALLOWED_BOOKS` (pusta = nic). Numer zdania musi należeć do batcha z manifestu tej książki.
-- Uruchamiane są wyłącznie batche `pending` z okna `1…k+2`, najwcześniejsze najpierw, najwyżej `MAX_BATCHES_PER_CALL` (3) naraz.
+- `ALLOWED_BOOKS` = książki bez walidacji; przy `OPEN_BOOKS="true"` inne po walidacji (lustro GITenberg, `language: en`,
+  tekst `MIN_BOOK_BYTES`…`MAX_BOOK_BYTES`), sprawdzanej przy pierwszym zleceniu (book_add / book_progress bez manifestu). Numer zdania musi należeć do batcha z manifestu tej książki.
+- Uruchamiane są wyłącznie batche `pending` z okna `1…k+LOOKAHEAD`, najwcześniejsze najpierw, najwyżej `MAX_BATCHES_PER_CALL` (3) naraz.
   Nie da się podać własnego zakresu, modelu, gałęzi ani trybu.
 - Blokada przed podwójnym uruchomieniem: Durable Object (wywołania przetwarzane po kolei) — batch wysłany nie jest wysyłany
   ponownie przez `LOCK_TTL_SECONDS` (30 min), nawet przy równoległych zgłoszeniach. Po tym czasie, jeśli manifest wciąż mówi

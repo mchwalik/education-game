@@ -24,7 +24,10 @@ export interface AppEnv {
   GITHUB_BOOKS_REF?: string; // gałąź wyników, np. books
   /** "true" = workflow dostaje mock=true (atrapa modelu, 0 USD) — do pierwszego testu łańcucha. Domyślnie w wrangler.toml: true. */
   DISPATCH_MOCK?: string;
-  ALLOWED_BOOKS?: string; // numery po przecinku, np. "45"
+  ALLOWED_BOOKS?: string; // numery po przecinku, np. "45" — dozwolone bez walidacji
+  OPEN_BOOKS?: string; // "true" = inne książki po walidacji (GITenberg, angielski, rozmiar)
+  MIN_BOOK_BYTES?: string;
+  MAX_BOOK_BYTES?: string;
   LOOKAHEAD?: string; // reguła wyprzedzenia: k + LOOKAHEAD (kontrakt: 2)
   MAX_BATCHES_PER_CALL?: string;
   MAX_BATCHES_PER_DAY?: string;
@@ -62,6 +65,10 @@ export interface Config {
   booksRef: string;
   dispatchMock: boolean;
   allowedBooks: Set<string>;
+  /** true = książki spoza ALLOWED_BOOKS dozwolone po walidacji (GITenberg, angielski, rozmiar) */
+  openBooks: boolean;
+  minBookBytes: number;
+  maxBookBytes: number;
   lookahead: number;
   maxBatchesPerCall: number;
   maxBatchesPerDay: number;
@@ -88,6 +95,9 @@ export function config(env: AppEnv): Config {
     // fail safe: tylko dokładnie "false" włącza prawdziwe (płatne) przebiegi
     dispatchMock: (env.DISPATCH_MOCK ?? 'true').trim().toLowerCase() !== 'false',
     allowedBooks: new Set(list(env.ALLOWED_BOOKS)),
+    openBooks: (env.OPEN_BOOKS ?? 'false').trim().toLowerCase() === 'true',
+    minBookBytes: num(env.MIN_BOOK_BYTES, 20_000),
+    maxBookBytes: num(env.MAX_BOOK_BYTES, 2_500_000),
     lookahead: num(env.LOOKAHEAD, 2),
     maxBatchesPerCall: num(env.MAX_BATCHES_PER_CALL, 3),
     maxBatchesPerDay: num(env.MAX_BATCHES_PER_DAY, 12),
