@@ -34,14 +34,32 @@ def _run(tmp_path, synth_file, segmenter, nlp, cfg, **kw):
 
 
 def test_prompt_versions():
-    assert PROMPT_VERSION == "enrich-v2"  # prompt full bez zmian
+    assert PROMPT_VERSION == "enrich-v3.3" and PROMPT_VERSION_LITE == "enrich-lite-v3"
     assert prompt_version("full") == PROMPT_VERSION
     assert prompt_version("lite") == PROMPT_VERSION_LITE != PROMPT_VERSION
     assert '"task": "sentences_lite"' in SYSTEM_SENTENCES_LITE
 
 
+def test_lite_v3_shares_v33_rules_with_full():
+    """enrich-lite-v3: reguły tłumaczenia i fraz z enrich-v3.3 — te same stałe w obu promptach."""
+    from eg_pipeline import prompts as P
+
+    lite, full = P.SYSTEM_SENTENCES_LITE, P.SYSTEM_SENTENCES
+    for const in (P._RULES_PL, P._PHRASES_ALWAYS, P._PHRASES_INFLECTED, P._PHRASES_BANNED, P._PHRASE_LABEL):
+        assert const in lite and const in full
+    for needle in ('"wie pan"/"widzi pan"', '"Mrs." -> "pani", "Mr." -> "pan", "Miss" -> "panna"', "LOWER CASE",
+                   "NEVER keep quotation marks", 'EACH of them that is direct speech starts with "— "',
+                   '"felt sorry" ->\n  "feel sorry"', '"in this case", "just as"', "question tags", "at least 2 words"):
+        assert needle in lite, needle
+    # zakazy zawężone jak w v3.3: bez starych przykładów lite-v2
+    for gone in ('"very much"', '"because of"', '"in the middle"', '"be glad to see"', "never skip them"):
+        assert gone not in lite, gone
+
+
 def test_config_mode(monkeypatch):
     monkeypatch.delenv("EG_ENRICH_MODE", raising=False)
+    assert LLMConfig().enrich_mode == "lite"  # domyślnie lite (decyzja Marcina 03.12.2026)
+    monkeypatch.setenv("EG_ENRICH_MODE", "FULL")
     assert LLMConfig().enrich_mode == "full"
     monkeypatch.setenv("EG_ENRICH_MODE", "LITE")
     assert LLMConfig().enrich_mode == "lite"
@@ -149,7 +167,9 @@ def test_thinking_param_from_docs(monkeypatch):
     assert thinking_param("claude-opus-5-5", "off") is None  # nie da się wyłączyć
     assert thinking_param("claude-haiku-5-5", "default") is None
     monkeypatch.delenv("EG_LLM_THINKING", raising=False)
-    assert _lite_cfg().thinking_effective == "off" and LLMConfig().thinking_effective == "default"
+    # po scaleniu z feat/prompt-v3: myślenie domyślnie off w obu trybach
+    assert _lite_cfg().thinking_effective == "off" and LLMConfig(enrich_mode="full").thinking_effective == "off"
+    assert LLMConfig(thinking="default").thinking_effective == "default"
 
 
 def test_sync_client_sends_thinking(monkeypatch):

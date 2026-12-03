@@ -381,3 +381,94 @@ def test_no_truncation_gives_zeroes():
     c.complete([LLMRequest("x", "s", json.dumps({"task": "sentences", "sentences": []}), 10)])
     rep = c.usage.report(cfg(), c.mode, True)
     assert (rep["truncated_count"], rep["truncated_output_tokens"], rep["truncated"]) == (0, 0, [])
+
+
+# --- diagnostyka surowych odpowiedzi (raw-samples.json) ---------------------------------------------------------------
+def test_raw_samples_capture_block_types_stop_reason_usage_and_cap():
+    from eg_pipeline.llm import RAW_SAMPLES_MAX
+
+    think = NS(content=[NS(type="thinking", thinking="hmm " * 10), NS(type="text", text='{"a":1}')],
+               usage=NS(input_tokens=3, output_tokens=4, cache_read_input_tokens=0, cache_creation_input_tokens=0),
+               model="m-1", stop_reason="end_turn")
+    replies = [think] + [msg('{\n  "b": 2\n}', o=7) for _ in range(RAW_SAMPLES_MAX + 2)]
+    c = AnthropicSyncClient(cfg(), client=NS(messages=FakeMessages(replies)))
+    c.complete([LLMRequest(f"r{i}", "s", "u", 100) for i in range(RAW_SAMPLES_MAX + 3)])
+    raw = c.usage.raw_samples
+    assert len(raw) == RAW_SAMPLES_MAX
+    assert raw[0]["content_types"] == ["thinking", "text"] and raw[0]["content"][0]["chars"] == 40
+    assert raw[0]["content"][1]["text"] == '{"a":1}' and raw[0]["stop_reason"] == "end_turn"
+    assert raw[0]["usage"]["output_tokens"] == 4 and raw[0]["chars_per_output_token"] == round(7 / 4, 3)
+    assert raw[1]["text_newlines"] == 2 and raw[1]["stage"] == "enrich"
+    json.dumps(raw)  # serializowalne do raw-samples.json
+
+
+# --- myślenie (EG_LLM_THINKING / EG_LLM_EFFORT) ------------------------------------------------------------------------
+from eg_pipeline.llm import settings_tag, thinking_params  # noqa: E402
+from eg_pipeline.cache import ResponseCache  # noqa: E402
+
+
+@pytest.mark.parametrize("model,mode,effort,expected", [
+    ("claude-sonnet-5-5", "off", None, {"thinking": {"type": "between_tools"}}),
+    ("claude-haiku-5-5", "off", None, {"thinking": {"type": "disabled"}}),
+    ("claude-opus-5-5", "off", None, {}),  # nie da się wyłączyć: pole pomijane
+    ("claude-opus-5-5", "off", "low", {"output_config": {"effort": "low"}}),
+    ("claude-sonnet-5-5", "default", None, {}),
+    ("claude-sonnet-5-5", "off", "medium", {"thinking": {"type": "between_tools"}, "output_config": {"effort": "medium"}}),
+    ("claude-sonnet-5-5", "default", "max", {"output_config": {"effort": "max"}}),
+])
+def test_thinking_params_per_model(model, mode, effort, expected):
+    assert thinking_params(LLMConfig(model=model, thinking=mode, effort=effort)) == expected
+
+
+def test_thinking_params_rejects_bad_values_and_off_with_xhigh():
+    with pytest.raises(LLMError, match="EG_LLM_THINKING"):
+        thinking_params(LLMConfig(model="claude-sonnet-5-5", thinking="on"))
+    with pytest.raises(LLMError, match="EG_LLM_EFFORT"):
+        thinking_params(LLMConfig(model="claude-sonnet-5-5", effort="huge"))
+    with pytest.raises(LLMError, match="high lub niższego"):
+        thinking_params(LLMConfig(model="claude-haiku-5-5", thinking="off", effort="xhigh"))
+
+
+def test_config_default_thinking_off_from_env(monkeypatch):
+    monkeypatch.delenv("EG_LLM_THINKING", raising=False)
+    monkeypatch.delenv("EG_LLM_EFFORT", raising=False)
+    c = LLMConfig()
+    assert c.thinking == "off" and c.effort is None
+    monkeypatch.setenv("EG_LLM_THINKING", "Default")
+    monkeypatch.setenv("EG_LLM_EFFORT", "LOW")
+    c = LLMConfig()
+    assert c.thinking == "default" and c.effort == "low"
+
+
+def test_sync_and_batch_send_thinking_and_count_thinking_usage():
+    m = msg('{"a":1}', o=50)
+    m.content = [NS(type="thinking", thinking="", signature="x"), *m.content]
+    m.usage.output_tokens_details = NS(thinking_tokens=30)
+    fake = NS(messages=FakeMessages([m, msg("{}")]))
+    c = AnthropicSyncClient(LLMConfig(model="claude-sonnet-5-5", token_budget=10_000_000, sync_concurrency=1), client=fake)
+    a, _b = c.complete([LLMRequest("a", "s", "u", 9), LLMRequest("b", "s", "u", 9)])
+    assert fake.messages.calls[0]["thinking"] == {"type": "between_tools"} and "output_config" not in fake.messages.calls[0]
+    assert a.text == '{"a":1}' and a.thinking_tokens == 30 and a.thinking_blocks == 1
+    rep = c.usage.report(c.cfg, "sync", False)
+    assert (rep["thinking_tokens"], rep["thinking_blocks"], rep["responses_with_thinking"]) == (30, 1, 1)
+    assert rep["thinking_settings"] == "thinking=between_tools;effort=-"
+    # równolegle też wysyła parametr
+    fake2 = NS(messages=FakeMessages([msg("{}"), msg("{}")]))
+    c2 = AnthropicSyncClient(LLMConfig(model="claude-haiku-5-5", token_budget=10_000_000, sync_concurrency=4, effort="low"), client=fake2)
+    c2.complete([LLMRequest("a", "s", "u", 9), LLMRequest("b", "s", "u", 9)])
+    assert all(k["thinking"] == {"type": "disabled"} and k["output_config"] == {"effort": "low"} for k in fake2.messages.calls)
+    # batch: w params
+    fb = FakeBatches(["ended"], [entry("a", "{}")])
+    b = AnthropicBatchClient(LLMConfig(model="claude-sonnet-5-5", token_budget=10_000_000), client=NS(messages=NS(batches=fb)),
+                             sleep=lambda s: None)
+    b.complete([LLMRequest("a", "S", "U", 5)])
+    assert fb.created[0]["params"]["thinking"] == {"type": "between_tools"}
+
+
+def test_cache_key_depends_on_thinking_settings(tmp_path):
+    rq = LLMRequest("a", "S", "U", 5)
+    off = settings_tag(LLMConfig(model="claude-sonnet-5-5", thinking="off"))
+    dflt = settings_tag(LLMConfig(model="claude-sonnet-5-5", thinking="default"))
+    low = settings_tag(LLMConfig(model="claude-sonnet-5-5", thinking="off", effort="low"))
+    keys = {ResponseCache(tmp_path, "claude-sonnet-5-5", salt=f"v|{t}").key(rq) for t in (off, dflt, low)}
+    assert len(keys) == 3

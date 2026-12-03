@@ -69,6 +69,8 @@ nagłówki, ponowienia, zgłoszenie błędu; CLI).
 | `EG_LLM_MODE` | `sync` (Messages API) albo `batch` (Message Batches API) | `sync` lokalnie, `batch` w workflow |
 | `EG_SENTENCES_PER_REQUEST` | zdań na żądanie | 12 |
 | `EG_LLM_MAX_TOKENS` | limit odpowiedzi na żądanie | 8000 |
+| `EG_LLM_THINKING` | `off` = najniższe myślenie, jakie model przyjmuje (Sonnet 5.5: `thinking: {type: between_tools}`; Haiku 5.5 / starsze: `{type: disabled}`; Opus 5.5 nie pozwala wyłączyć — pole pomijane); `default` = bez pola `thinking` (adaptacyjne myślenie). Wchodzi do klucza cache. Źródło: platform.claude.com/docs/en/build-with-claude/thinking | off |
+| `EG_LLM_EFFORT` | `output_config.effort`: low/medium/high/xhigh/max; puste = domyślny poziom modelu. Przy `off` tylko ≤ high. Wchodzi do klucza cache | (puste) |
 | `EG_GAMES_PER_CHAPTER` | zdań-kandydatów do gier na rozdział | 8 |
 | `EG_TOKEN_BUDGET` | twardy limit tokenów (wejście+wyjście) na przebieg; **WYMAGANY w prawdziwym przebiegu** (bez niego odmowa startu, jak przy `EG_LLM_MODEL`); w `--mock` niepotrzebny | brak (wartość wybiera Marcin) |
 | `EG_CHAPTERS_PER_WAVE` | ile rozdziałów w jednym wywołaniu modelu (fala); tryb batch: jedna partia na falę | batch: wszystkie wybrane; sync: 1 |
@@ -78,8 +80,8 @@ nagłówki, ponowienia, zgłoszenie błędu; CLI).
 | `EG_PRICE_CACHE_READ_PER_MTOK`, `EG_PRICE_CACHE_WRITE_PER_MTOK` | ceny za milion tokenów promptu czytanych z / zapisywanych do cache promptów API; wymagane tylko, gdy przebieg miał takie tokeny | brak (przy niezerowych tokenach cache) → `estimated_cost: null` |
 | `EG_BATCH_DISCOUNT` | zniżka Batch API w szacunku kosztu | 0.5 (z dokumentacji, patrz niżej) |
 | `EG_BATCH_POLL_SECONDS`, `EG_BATCH_TIMEOUT_SECONDS` | odpytywanie partii | 30 s, 7200 s |
-| `EG_ENRICH_MODE` | `full` (prompt `enrich-v2`: pl + `gl`/`ctx` każdego słowa + frazy) albo `lite` („wariant A”, prompt `enrich-lite-v1`: model zwraca tylko pl + pary + frazy; `ctx` liczy `align.py`, `gl` etap „lexicon” raz na lemat+UPOS); w workflow także pole formularza `enrich_mode` | `full` |
-| `EG_LLM_THINKING` | myślenie modelu: `default` (bez pola `thinking`; modele 5.5 myślą adaptacyjnie, płatne tokeny wyjścia) albo `off` (najniższe ustawienie wg dokumentacji: Sonnet 5.5 `between_tools`, Haiku 5.5 / Sonnet 5 / Opus 5 `disabled`; Opus 5.5 — nie da się wyłączyć) | puste: `off` w trybie lite, `default` w full |
+| `EG_ENRICH_MODE` | `lite` („wariant A”, prompt `enrich-lite-v3`: model zwraca tylko pl + pary + frazy; `ctx` liczy `align.py`, `gl` etap „lexicon” raz na lemat+UPOS) albo `full` (prompt `enrich-v3.3`: pl + `gl`/`ctx` każdego słowa + frazy); reguły tłumaczenia i fraz wspólne dla obu (stałe w `prompts.py`); w workflow także pole formularza `enrich_mode`. Produkcja (decyzja Marcina 03.12.2026): lite + Sonnet 5.5, myślenie `off`, `EG_LLM_MAX_TOKENS=16000` | `lite` |
+| `EG_ALIGN_MODEL`, `EG_ALIGN_LAYER`, `EG_ALIGN_METHOD`, `EG_ALIGN_THRESHOLD`, `EG_ALIGN_FALLBACK`, `EG_ALIGN_THREADS` | tryb lite: model i ustawienia dopasowania EN-PL (`align.py`); `EG_ALIGN_THREADS` = `torch.set_num_threads` (0 = bez zmian); model w cache `~/.cache/huggingface` workflow | `aneuraz/awesome-align-with-co`, 8, `softmax`, `1e-6`, wyłączony, 1 |
 | `EG_LEXICON_PER_REQUEST` | tryb lite: lematów na jedno zapytanie etapu „lexicon” | 120 |
 | `EG_LEXICON_PATH` | tryb lite: plik słownika glos (`lemat\|UPOS` → `gl`), wspólny dla rozdziałów; workflow pobiera go z gałęzi docelowej (`books/<num>/meta/lexicon.json`) i po rozdziale dopisuje nowe wpisy | `<out>/lexicon.json` |
 | `ANTHROPIC_API_KEY` | klucz API — czyta go pakiet `anthropic`; nigdy w kodzie ani logach | — |

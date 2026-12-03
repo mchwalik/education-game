@@ -16,7 +16,8 @@ albo None (słowa nie-treściowe zawsze None; None także gdy brak wiarygodnego 
 
 Zmienne środowiskowe: EG_ALIGN_MODEL (nazwa modelu HF), EG_ALIGN_LAYER (warstwa, domyślnie 8),
 EG_ALIGN_METHOD (softmax | argmax | itermax), EG_ALIGN_THRESHOLD (próg softmax, domyślnie 1e-6),
-EG_ALIGN_FALLBACK (minimalny cosinus dla słów bez dopasowania; domyślnie wyłączony).
+EG_ALIGN_FALLBACK (minimalny cosinus dla słów bez dopasowania; domyślnie wyłączony),
+EG_ALIGN_THREADS (torch.set_num_threads dla align; domyślnie 1, 0 = ustawienie torch bez zmian).
 """
 
 from __future__ import annotations
@@ -61,6 +62,11 @@ class HFEmbedder:
         from transformers.utils import logging as hf_logging
 
         self.torch = torch
+        # align liczy krótkie zdania na CPU z wątków puli zapytań (EG_SYNC_CONCURRENCY): wielowątkowy torch na każdym z nich
+        # przeciąża rdzenie runnera — jeden wątek obliczeń na wywołanie (EG_ALIGN_THREADS, domyślnie 1; 0 = bez zmian)
+        threads = int(os.environ.get("EG_ALIGN_THREADS", "1") or 1)
+        if threads > 0:
+            torch.set_num_threads(threads)
         self.tok = AutoTokenizer.from_pretrained(model)
         level = hf_logging.get_verbosity()
         hf_logging.set_verbosity_error()  # raport o głowicach MLM/pooler nieużywanych przy osadzeniach — szum w logu
@@ -205,10 +211,11 @@ def get_aligner() -> Aligner:
     global _default
     with _lock:
         if _default is None:
-            model = os.environ.get("EG_ALIGN_MODEL", ALIGN_MODEL)
-            layer = int(os.environ.get("EG_ALIGN_LAYER", ALIGN_LAYER))
-            method = os.environ.get("EG_ALIGN_METHOD", ALIGN_METHOD)
-            thr = float(os.environ.get("EG_ALIGN_THRESHOLD", ALIGN_THRESHOLD))
+            # puste zmienne (np. nieustawione zmienne repozytorium w workflow) = wartości domyślne
+            model = os.environ.get("EG_ALIGN_MODEL") or ALIGN_MODEL
+            layer = int(os.environ.get("EG_ALIGN_LAYER") or ALIGN_LAYER)
+            method = os.environ.get("EG_ALIGN_METHOD") or ALIGN_METHOD
+            thr = float(os.environ.get("EG_ALIGN_THRESHOLD") or ALIGN_THRESHOLD)
             fb = os.environ.get("EG_ALIGN_FALLBACK", "")
             _default = Aligner(HFEmbedder(model, layer), method=method, threshold=thr, fallback=float(fb) if fb else None)
         return _default

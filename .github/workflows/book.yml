@@ -48,10 +48,14 @@ on:
         required: false
         default: ''
       enrich_mode:
-        description: 'Tryb wzbogacenia: full (pl + gl/ctx każdego słowa) albo lite (wariant A: pl + frazy; ctx z align, gl ze słownika lematów)'
+        description: 'Tryb wzbogacenia: lite (domyślny; wariant A: pl + frazy; ctx z align, gl ze słownika lematów) albo full (pl + gl/ctx każdego słowa)'
         type: choice
-        options: [full, lite]
-        default: full
+        options: [lite, full]
+        default: lite
+      thinking:
+        description: 'Myślenie modelu: off|default (puste = zmienna EG_LLM_THINKING; ta pusta = off)'
+        required: false
+        default: ''
       upload:
         description: 'Wyślij wynik do API (wymaga sekretów API_BASE_URL i PIPELINE_TOKEN; za Access także CF_ACCESS_*)'
         type: boolean
@@ -175,12 +179,22 @@ jobs:
       TARGET_BRANCH: ${{ inputs.target_branch || 'books' }}
       EG_SENTENCES_PER_REQUEST: ${{ inputs.sentences_per_request || vars.EG_SENTENCES_PER_REQUEST }}
       EG_LLM_MAX_TOKENS: ${{ vars.EG_LLM_MAX_TOKENS }}
+      # myślenie modelu: puste = off (najniższe ustawienie modelu); default = adaptacyjne myślenie API; effort puste = domyślny modelu
+      EG_LLM_THINKING: ${{ inputs.thinking || vars.EG_LLM_THINKING }}
+      EG_LLM_EFFORT: ${{ vars.EG_LLM_EFFORT }}
       EG_GAMES_PER_CHAPTER: ${{ vars.EG_GAMES_PER_CHAPTER }}
-      # tryb wzbogacenia: pole formularza > zmienna repozytorium > full (repository_dispatch nie ma pól formularza)
-      EG_ENRICH_MODE: ${{ inputs.enrich_mode || vars.EG_ENRICH_MODE || 'full' }}
+      # tryb wzbogacenia: pole formularza > zmienna repozytorium > lite (decyzja Marcina 03.12.2026; repository_dispatch nie
+      # ma pól formularza)
+      EG_ENRICH_MODE: ${{ inputs.enrich_mode || vars.EG_ENRICH_MODE || 'lite' }}
       EG_LEXICON_PER_REQUEST: ${{ vars.EG_LEXICON_PER_REQUEST }}
-      # myślenie modelu: puste = off w trybie lite, default w full (pipeline/README.md)
-      EG_LLM_THINKING: ${{ vars.EG_LLM_THINKING }}
+      # model dopasowania słów EN-PL (align.py, tryb lite); pusty = domyślny z align.py — także w kluczu cache Hugging Face
+      EG_ALIGN_MODEL: ${{ vars.EG_ALIGN_MODEL || 'aneuraz/awesome-align-with-co' }}
+      # pozostałe ustawienia align: puste = wartości domyślne z align.py (warstwa 8, softmax, próg 1e-6, bez fallbacku, 1 wątek torch)
+      EG_ALIGN_LAYER: ${{ vars.EG_ALIGN_LAYER }}
+      EG_ALIGN_METHOD: ${{ vars.EG_ALIGN_METHOD }}
+      EG_ALIGN_THRESHOLD: ${{ vars.EG_ALIGN_THRESHOLD }}
+      EG_ALIGN_FALLBACK: ${{ vars.EG_ALIGN_FALLBACK }}
+      EG_ALIGN_THREADS: ${{ vars.EG_ALIGN_THREADS }}
       # słownik glos trybu lite (ścieżka względem katalogu pipeline); na gałęzi docelowej: books/<num>/meta/lexicon.json
       EG_LEXICON_PATH: ${{ vars.EG_LEXICON_PATH || 'out/book/lexicon.json' }}
       INPUT_FRESH: ${{ inputs.fresh }}
@@ -235,11 +249,15 @@ jobs:
           path: ~/.cache/stanza
           key: stanza-en-tokenize-${{ runner.os }}-stanza1.15.1
 
-      - name: Cache modelu gry 4 (Hugging Face)
+      # ~/.cache/huggingface: model gry 4 (EG_FIT_MODEL) i model align (EG_ALIGN_MODEL, ok. 0,7 GB) — razem ok. 1,1 GB;
+      # oba w kluczu, więc zmiana któregokolwiek tworzy nowy wpis (stary nie podmienia się sam, bo cache jest niezmienny)
+      - name: Cache modeli Hugging Face (gra 4 + align)
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/huggingface
-          key: huggingface-${{ runner.os }}-${{ env.EG_FIT_MODEL }}
+          key: huggingface-${{ runner.os }}-${{ env.EG_FIT_MODEL }}-${{ env.EG_ALIGN_MODEL }}
+          restore-keys: |
+            huggingface-${{ runner.os }}-${{ env.EG_FIT_MODEL }}-
 
       - name: Model stanza (tylko gdy brak w cache)
         if: steps.stanza-cache.outputs.cache-hit != 'true'
@@ -247,6 +265,7 @@ jobs:
 
       - name: Testy (atrapa, bez sieci poza instalacją; tylko w jobie pierwszego rozdziału)
         if: matrix.chapter == fromJSON(needs.params.outputs.chapters)[0]
+        # EG_LLM_THINKING/EG_LLM_EFFORT z env zadania nie wpływają na testy (izolacja: autouse w tests/conftest.py)
         run: python -m pytest
 
       - name: Przywróć cache odpowiedzi modelu
@@ -439,5 +458,6 @@ jobs:
             pipeline/out/book/manifest.json
             pipeline/out/book/chapters/*.json
             pipeline/out/book/report.json
+            pipeline/out/book/raw-samples.json
           if-no-files-found: ignore
           retention-days: 7

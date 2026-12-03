@@ -148,12 +148,18 @@ def run(
     error_event_id = uuid7()
     job_id = job_id_from_env()
     cache_path = Path(cache_dir) if cache_dir else out_dir / "llm-cache"
-    PROMPT_VERSION = prompt_version(cfg.enrich_mode)  # full: enrich-v2 (bez zmian), lite: enrich-lite-v1
+    PROMPT_VERSION = prompt_version(cfg.enrich_mode)  # full: enrich-v3.3, lite: enrich-lite-v3
     lexicon: Lexicon | None = None
     lexicon_path = Path(cfg.lexicon_path) if cfg.lexicon_path else out_dir / "lexicon.json"
     if cfg.enrich_mode == "lite":
         lexicon = Lexicon.load(lexicon_path)
         log(f"[lexicon] {lexicon_path}: {len(lexicon)} znanych glos (lemat|UPOS)")
+
+    def write_raw_samples() -> None:
+        """Próbka surowych odpowiedzi modelu (diagnostyka kosztu wyjścia) — osobny plik, trafia do artefaktu przebiegu."""
+        samples = getattr(getattr(client, "usage", None), "raw_samples", None) if client is not None else None
+        if samples:
+            (out_dir / "raw-samples.json").write_text(json.dumps(samples, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
 
     def partial_report(extra: dict) -> dict:
         rep = {"book_id": book_id, "job_id": job_id, "mock": mock, "chapters_ready": sorted(ready), "chapters_processed": processed,
@@ -175,7 +181,9 @@ def run(
         if (cfg.run_deadline_seconds or 0) > 0 and not mock:
             client.deadline = time.monotonic() + cfg.run_deadline_seconds  # type: ignore[attr-defined]
         if use_cache if use_cache is not None else not mock:
-            cache = ResponseCache(cache_path, client.model_name, salt=PROMPT_VERSION)
+            # sól = wersja promptu + ustawienia myślenia/effort: odpowiedzi z różnych ustawień się nie mieszają
+            tag = getattr(client, "settings_tag", "") or ""
+            cache = ResponseCache(cache_path, client.model_name, salt=PROMPT_VERSION + (f"|{tag}" if tag else ""))
         with timer.stage("fetch"):
             if source_file:
                 fetched = None
@@ -353,6 +361,7 @@ def run(
         if cache is not None:
             report["cache"] = {"hits": cache.hits, "writes": cache.writes, "truncated_hits": cache.truncated_hits, "dir": str(cache.dir)}
         (out_dir / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+        write_raw_samples()
         return RunResult(manifest, report, out_dir)
     except Exception as e:
         incomplete = isinstance(e, ResumableStop)
@@ -366,6 +375,10 @@ def run(
                                  "--from-chapter N pomija wcześniejsze"}})
         msg = (("PRZERWANO DO WZNOWIENIA: " if incomplete else "") + f"{type(e).__name__}: {e}")[:500]
         (out_dir / "report.json").write_text(json.dumps(partial_report(extra), ensure_ascii=False, indent=2), encoding="utf-8")
+        try:
+            write_raw_samples()
+        except Exception:  # noqa: BLE001
+            pass
         if api:
             try:
                 api.post_status(book_id, "error", job_id=job_id, message=msg, event_id=error_event_id)

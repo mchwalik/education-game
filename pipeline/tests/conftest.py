@@ -5,6 +5,16 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+
+@pytest.fixture(autouse=True)
+def _llm_thinking_env_isolated(monkeypatch):
+    """Testy zakładają domyślne ustawienia myślenia (LLMConfig czyta EG_LLM_THINKING/EG_LLM_EFFORT ze środowiska);
+    zmienne z CI (wejście workflow, zmienne repo) ani z powłoki nie mogą zmieniać ich wyniku. Testy, które ich
+    potrzebują, ustawiają je same przez monkeypatch.setenv."""
+    monkeypatch.delenv("EG_LLM_THINKING", raising=False)
+    monkeypatch.delenv("EG_LLM_EFFORT", raising=False)
+
+
 SYNTH = """The Project Gutenberg EBook of Tiny Tale, by A. Writer\r
 \r
 Title: Tiny Tale\r
@@ -88,6 +98,11 @@ def _bez_cen_z_otoczenia(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _tryb_wzbogacenia_z_testu(monkeypatch):
-    """Workflow ustawia EG_ENRICH_MODE / EG_LLM_THINKING / EG_LEXICON_* z formularza (np. lite) — testy wybierają tryb same."""
-    for n in ("EG_ENRICH_MODE", "EG_LLM_THINKING", "EG_LEXICON_PATH", "EG_LEXICON_PER_REQUEST"):
+    """Workflow ustawia EG_ENRICH_MODE / EG_LEXICON_* z formularza (np. lite) — testy wybierają tryb same
+    (EG_LLM_THINKING / EG_LLM_EFFORT czyści _llm_thinking_env_isolated)."""
+    for n in ("EG_LEXICON_PATH", "EG_LEXICON_PER_REQUEST"):
         monkeypatch.delenv(n, raising=False)
+    # Domyślny tryb produkcji to lite (decyzja Marcina 03.12.2026), ale większość testów (enrich/resume/upload) sprawdza
+    # format odpowiedzi trybu full — dlatego w testach domyślnie full; testy trybu lite ustawiają go jawnie (test_lite.py),
+    # a test_config_mode sprawdza prawdziwą wartość domyślną (bez zmiennej).
+    monkeypatch.setenv("EG_ENRICH_MODE", "full")

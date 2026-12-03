@@ -46,6 +46,52 @@ class StopWithPartial(LLMError):
 TRUNCATED_ERROR = "odpowiedź ucięta (max_tokens)"
 TRUNCATED_LIST_MAX = 50  # ile uciętych odpowiedzi opisać szczegółowo w report.json (liczniki obejmują wszystkie)
 TRUNCATED_TAIL_CHARS = 300
+RAW_SAMPLES_MAX = 5  # ile surowych odpowiedzi API (tekst + bloki content + stop_reason + usage) zapisać do out/book/raw-samples.json
+RAW_BLOCK_PREVIEW_CHARS = 2000  # bloki inne niż text (np. thinking) — tylko długość i początek treści
+
+
+def _dump(obj: Any) -> Any:
+    """Obiekt SDK (pydantic) → dict; inne obiekty → słownik publicznych atrybutów prostych typów."""
+    if obj is None or isinstance(obj, (str, int, float, bool, list, dict)):
+        return obj
+    md = getattr(obj, "model_dump", None)
+    if callable(md):
+        try:
+            return md()
+        except Exception:  # noqa: BLE001
+            pass
+    return {k: v for k, v in vars(obj).items() if not k.startswith("_") and isinstance(v, (str, int, float, bool, type(None)))} \
+        if hasattr(obj, "__dict__") else str(obj)
+
+
+def raw_sample(custom_id: str, stage: str, message: Any) -> dict:
+    """Diagnostyka jednej surowej odpowiedzi: typy i długości bloków `content`, pełny tekst bloków text, stop_reason, usage.
+    Cel: sprawdzić, czy JSON jest zwarty i czy tokeny wyjścia nie idą na bloki niewidoczne po `_text_of` (np. thinking)."""
+    blocks = []
+    for b in getattr(message, "content", None) or []:
+        typ = getattr(b, "type", "") or type(b).__name__
+        if typ == "text":
+            t = getattr(b, "text", "") or ""
+            blocks.append({"type": typ, "chars": len(t), "text": t})
+        else:
+            body = getattr(b, "thinking", None) or getattr(b, "data", None) or getattr(b, "text", None) or ""
+            body = body if isinstance(body, str) else json.dumps(_dump(body), ensure_ascii=False, default=str)
+            blocks.append({"type": typ, "chars": len(body), "preview": body[:RAW_BLOCK_PREVIEW_CHARS]})
+    text = _text_of(message)
+    usage = _dump(getattr(message, "usage", None))
+    out_tok = (usage or {}).get("output_tokens") if isinstance(usage, dict) else None
+    return {
+        "custom_id": custom_id,
+        "stage": stage,
+        "model": getattr(message, "model", ""),
+        "stop_reason": getattr(message, "stop_reason", ""),
+        "content_types": [b["type"] for b in blocks],
+        "content": blocks,
+        "usage": usage,
+        "text_chars": len(text),
+        "text_newlines": text.count("\n"),
+        "chars_per_output_token": round(len(text) / out_tok, 3) if out_tok else None,
+    }
 
 
 def _is_truncated(r: "LLMResponse") -> bool:
@@ -139,6 +185,69 @@ def request_key(model: str, rq: "LLMRequest", salt: str = "") -> str:
     return h.hexdigest()
 
 
+THINKING_MODES = ("off", "default")
+EFFORT_LEVELS = ("low", "medium", "high", "xhigh", "max")
+# Jedna implementacja wyłączania myślenia (scalone feat/variant-a i feat/prompt-v3). Wartości z dokumentacji „Building with
+# extended thinking” (https://platform.claude.com/docs/en/build-with-claude/thinking, pobrane 03.12.2026 curl-em):
+# Sonnet 5.5 odrzuca {"type": "disabled"} (400) — jego najniższe ustawienie to {"type": "between_tools"} (bez narzędzi odpowiedź
+# zawiera tylko tekst); Haiku 5.5, Sonnet 5, Opus 5 i starsze przyjmują {"type": "disabled"} przy effort high lub niższym;
+# Opus 5.5 / Fable / Mythos odrzucają "disabled" („Thinking can't be turned off on these models”) — pole pomijane,
+# ograniczać można tylko przez EG_LLM_EFFORT.
+THINKING_OFF = {
+    "claude-sonnet-5-5": {"type": "between_tools"},
+    "claude-haiku-5-5": {"type": "disabled"},
+    "claude-sonnet-5": {"type": "disabled"},
+    "claude-opus-5": {"type": "disabled"},
+    "claude-opus-5-5": None,
+}
+_THINKING_ALWAYS_ON = ("claude-opus-5-5", "claude-fable-", "claude-mythos-")
+
+
+def thinking_param(model: str, setting: str) -> dict | None:
+    """Pole `thinking` żądania albo None (bez pola). `default` -> None; `off` -> najniższe ustawienie modelu
+    (Opus 5.5 / Fable / Mythos -> None, bo nie da się wyłączyć; model spoza tabeli -> {"type": "disabled"})."""
+    if setting != "off":
+        return None
+    m = (model or "").lower()
+    if m.startswith(_THINKING_ALWAYS_ON):
+        return None
+    for prefix in sorted(THINKING_OFF, key=len, reverse=True):  # najdłuższy prefiks: claude-sonnet-5-5 przed claude-sonnet-5
+        if m == prefix or m.startswith(prefix + "-"):
+            v = THINKING_OFF[prefix]
+            return dict(v) if v else None
+    return {"type": "disabled"}
+
+
+def thinking_params(cfg: LLMConfig) -> dict:
+    """Dodatkowe parametry Messages API / Batch API (`params`) sterujące myśleniem: `thinking` i `output_config.effort`.
+    Źródło: https://platform.claude.com/docs/en/build-with-claude/thinking (tabela „Model | No thinking field | … | disabled”)
+    oraz https://platform.claude.com/docs/en/build-with-claude/effort. „off” i „between_tools”/„disabled” działają tylko
+    przy effort high lub niższym — xhigh/max z off to błąd konfiguracji (API zwróciłoby 400 dla każdego żądania)."""
+    mode = (getattr(cfg, "thinking", None) or "off").lower()
+    effort = getattr(cfg, "effort", None) or None
+    if mode not in THINKING_MODES:
+        raise LLMError(f"nieznane EG_LLM_THINKING: {mode!r} (off|default)")
+    if effort is not None and effort not in EFFORT_LEVELS:
+        raise LLMError(f"nieznane EG_LLM_EFFORT: {effort!r} ({'|'.join(EFFORT_LEVELS)})")
+    out: dict = {}
+    t = thinking_param(cfg.model, mode)
+    if t is not None:
+        if effort in ("xhigh", "max"):
+            raise LLMError(f"EG_LLM_THINKING=off wymaga EG_LLM_EFFORT high lub niższego (jest {effort}) — API zwróciłoby 400")
+        out["thinking"] = t
+    if effort:
+        out["output_config"] = {"effort": effort}
+    return out
+
+
+def settings_tag(cfg: LLMConfig) -> str:
+    """Krótki opis ustawień wpływających na odpowiedź (do klucza cache i raportu), np. 'thinking=between_tools;effort=-'."""
+    p = thinking_params(cfg)
+    th = p.get("thinking", {}).get("type", "default")
+    ef = p.get("output_config", {}).get("effort", "-")
+    return f"thinking={th};effort={ef}"
+
+
 def require_budget(cfg: LLMConfig) -> int:
     """Prawdziwy przebieg wymaga jawnego limitu (jak EG_LLM_MODEL): bez niego odmawiamy startu."""
     if not cfg.token_budget or cfg.token_budget <= 0:
@@ -167,6 +276,8 @@ class LLMResponse:
     output_tokens: int = 0
     cache_read_tokens: int = 0
     cache_write_tokens: int = 0
+    thinking_tokens: int = 0  # usage.output_tokens_details.thinking_tokens (część output_tokens), jeśli API to podaje
+    thinking_blocks: int = 0  # liczba bloków content typu thinking/redacted_thinking w odpowiedzi
 
 
 @dataclass
@@ -178,9 +289,24 @@ class Usage:
     cache_read_tokens: int = 0
     cache_write_tokens: int = 0
     by_stage: dict[str, dict[str, int]] = field(default_factory=dict)
+    thinking_tokens: int = 0
+    thinking_blocks: int = 0
+    responses_with_thinking: int = 0
+    settings: str = ""  # settings_tag(cfg) — jak skonfigurowano myślenie/effort (ustawia klient)
     truncated_count: int = 0
     truncated_output_tokens: int = 0  # tokeny wyjścia uciętych odpowiedzi — zapłacone i wyrzucone (żądanie idzie do podziału)
     truncated: list[dict] = field(default_factory=list)  # szczegóły pierwszych TRUNCATED_LIST_MAX ucięć
+    raw_samples: list[dict] = field(default_factory=list)  # pierwsze RAW_SAMPLES_MAX surowe odpowiedzi (diagnostyka)
+    _raw_lock: threading.Lock = field(default_factory=threading.Lock, repr=False, compare=False)
+
+    def note_raw(self, custom_id: str, stage: str, message: Any) -> None:
+        with self._raw_lock:
+            if len(self.raw_samples) >= RAW_SAMPLES_MAX:
+                return
+            try:
+                self.raw_samples.append(raw_sample(custom_id, stage, message))
+            except Exception as e:  # noqa: BLE001 — diagnostyka nigdy nie psuje przebiegu
+                self.raw_samples.append({"custom_id": custom_id, "stage": stage, "error": f"{type(e).__name__}: {e}"[:300]})
 
     def add(self, r: LLMResponse, stage: str, rq: LLMRequest | None = None, model: str = "") -> None:
         self.requests += 1
@@ -192,6 +318,10 @@ class Usage:
         self.output_tokens += r.output_tokens
         self.cache_read_tokens += r.cache_read_tokens
         self.cache_write_tokens += r.cache_write_tokens
+        self.thinking_tokens += r.thinking_tokens
+        self.thinking_blocks += r.thinking_blocks
+        if r.thinking_blocks or r.thinking_tokens:
+            self.responses_with_thinking += 1
         s = self.by_stage.setdefault(stage, {"requests": 0, "input_tokens": 0, "output_tokens": 0})
         s["requests"] += 1
         s["input_tokens"] += r.input_tokens
@@ -243,6 +373,10 @@ class Usage:
             "cache_write_tokens": self.cache_write_tokens,
             "total_tokens": self.total + self.cache_read_tokens + self.cache_write_tokens,
             "by_stage": self.by_stage,
+            "thinking_settings": self.settings,
+            "thinking_tokens": self.thinking_tokens,
+            "thinking_blocks": self.thinking_blocks,
+            "responses_with_thinking": self.responses_with_thinking,
             "truncated_count": self.truncated_count,
             "truncated_output_tokens": self.truncated_output_tokens,
             "truncated": self.truncated,
@@ -277,35 +411,6 @@ def _check_budget(usage: Usage, cfg: LLMConfig, requests: list[LLMRequest], part
         )
 
 
-# Wyłączenie myślenia — wartości z dokumentacji „Building with extended thinking” (platform.claude.com/docs/en/build-with-claude/
-# thinking.md, pobrane 03.12.2026 curl-em): Sonnet 5.5 odrzuca {"type": "disabled"} (400), jego najniższe ustawienie to
-# {"type": "between_tools"} (wyłącza myślenie z góry; bez narzędzi odpowiedź to sam tekst); Haiku 5.5, Sonnet 5, Opus 5 przyjmują
-# {"type": "disabled"} przy effort high lub niższym (domyślny effort Haiku 5.5 = medium); Opus 5.5 nie pozwala wyłączyć myślenia.
-THINKING_OFF = {
-    "claude-sonnet-5-5": {"type": "between_tools"},
-    "claude-haiku-5-5": {"type": "disabled"},
-    "claude-sonnet-5": {"type": "disabled"},
-    "claude-opus-5": {"type": "disabled"},
-    "claude-opus-5-5": None,  # odrzuca "disabled" i "between_tools" — myślenia nie da się wyłączyć
-}
-
-
-def thinking_param(model: str, setting: str) -> dict | None:
-    """Pole `thinking` żądania albo None (bez pola). `off` dla modelu spoza tabeli (np. Opus 5.5) -> None (nie da się wyłączyć)."""
-    if setting != "off":
-        return None
-    for prefix in sorted(THINKING_OFF, key=len, reverse=True):  # najdłuższy prefiks: claude-sonnet-5-5 przed claude-sonnet-5
-        if model == prefix or model.startswith(prefix + "-"):
-            v = THINKING_OFF[prefix]
-            return dict(v) if v else None
-    return None
-
-
-def _thinking_kwargs(cfg: LLMConfig) -> dict:
-    t = thinking_param(cfg.model, cfg.thinking_effective)
-    return {"thinking": t} if t else {}
-
-
 def _system_blocks(system: str) -> list[dict]:
     # blok systemowy z cache_control (jak w przykładzie Batch API w dokumentacji)
     return [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}]
@@ -322,6 +427,9 @@ def _usage_of(message: Any) -> dict:
         "output_tokens": getattr(u, "output_tokens", 0) or 0,
         "cache_read_tokens": getattr(u, "cache_read_input_tokens", 0) or 0,
         "cache_write_tokens": getattr(u, "cache_creation_input_tokens", 0) or 0,
+        "thinking_tokens": getattr(getattr(u, "output_tokens_details", None), "thinking_tokens", 0) or 0,
+        "thinking_blocks": sum(1 for b in (getattr(message, "content", None) or [])
+                               if getattr(b, "type", "") in ("thinking", "redacted_thinking")),
     }
 
 
@@ -340,7 +448,9 @@ class AnthropicSyncClient:
         self.cfg = cfg
         self.model_name = cfg.model
         self.model_version = ""  # uzupełniane z `message.model` po pierwszej odpowiedzi
-        self.usage = Usage()
+        self._extra = thinking_params(cfg)  # thinking / output_config (EG_LLM_THINKING, EG_LLM_EFFORT)
+        self.settings_tag = settings_tag(cfg)
+        self.usage = Usage(settings=self.settings_tag)
         self.deadline: float | None = None  # time.monotonic() końca przebiegu (ustawia pipeline)
 
     RETRY_ERRORS = ("RateLimitError", "OverloadedError", "InternalServerError", "APIConnectionError", "APITimeoutError")
@@ -362,9 +472,10 @@ class AnthropicSyncClient:
                 max_tokens=rq.max_tokens,
                 system=_system_blocks(rq.system),
                 messages=[{"role": "user", "content": rq.user}],
-                **_thinking_kwargs(self.cfg),
+                **self._extra,
             )
             self.model_version = getattr(msg, "model", "") or self.model_version
+            self.usage.note_raw(rq.custom_id, rq.stage, msg)
             text = _text_of(msg)
             err = TRUNCATED_ERROR if getattr(msg, "stop_reason", "") == "max_tokens" else None
             return LLMResponse(rq.custom_id, text, err, **_usage_of(msg))
@@ -429,9 +540,10 @@ class AnthropicSyncClient:
                     max_tokens=rq.max_tokens,
                     system=_system_blocks(rq.system),
                     messages=[{"role": "user", "content": rq.user}],
-                    **_thinking_kwargs(self.cfg),
+                    **self._extra,
                 )
                 self.model_version = getattr(msg, "model", "") or self.model_version
+                self.usage.note_raw(rq.custom_id, rq.stage, msg)
                 text = _text_of(msg)
                 err = TRUNCATED_ERROR if getattr(msg, "stop_reason", "") == "max_tokens" else None
                 r = LLMResponse(rq.custom_id, text, err, **_usage_of(msg))
@@ -465,7 +577,9 @@ class AnthropicBatchClient:
         self.state_dir = Path(state_dir) if state_dir else None
         self.model_name = cfg.model
         self.model_version = ""
-        self.usage = Usage()
+        self._extra = thinking_params(cfg)
+        self.settings_tag = settings_tag(cfg)
+        self.usage = Usage(settings=self.settings_tag)
         self.deadline: float | None = None  # time.monotonic() końca przebiegu (ustawia pipeline)
         self.cancel_grace_seconds = 300  # ile czekamy na zakończenie anulowanej partii (żeby odebrać to, co już policzono)
 
@@ -473,7 +587,7 @@ class AnthropicBatchClient:
     def _state_file(self, requests: list[LLMRequest]) -> Path | None:
         if not self.state_dir:
             return None
-        wave = hashlib.sha256("\n".join(sorted(request_key(self.cfg.model, rq) for rq in requests)).encode()).hexdigest()
+        wave = hashlib.sha256("\n".join(sorted(request_key(self.cfg.model, rq, self.settings_tag) for rq in requests)).encode()).hexdigest()
         return self.state_dir / f"batch-{wave[:32]}.json"
 
     def _reattach(self, path: Path | None) -> Any | None:
@@ -492,6 +606,8 @@ class AnthropicBatchClient:
             res = entry.result
             if res.type == "succeeded":
                 self.model_version = getattr(res.message, "model", "") or self.model_version
+                stage = next((rq.stage for rq in requests if rq.custom_id == entry.custom_id), "")
+                self.usage.note_raw(entry.custom_id, stage, res.message)
                 err = TRUNCATED_ERROR if getattr(res.message, "stop_reason", "") == "max_tokens" else None
                 r = LLMResponse(entry.custom_id, _text_of(res.message), err, **_usage_of(res.message))
             else:
@@ -543,7 +659,7 @@ class AnthropicBatchClient:
                             "max_tokens": rq.max_tokens,
                             "system": _system_blocks(rq.system),
                             "messages": [{"role": "user", "content": rq.user}],
-                            **_thinking_kwargs(self.cfg),
+                            **self._extra,
                         },
                     }
                     for rq in requests
@@ -582,6 +698,7 @@ class MockLLM:
     mode = "mock"
     model_name = MOCK_MODEL_NAME
     model_version = "0"
+    settings_tag = ""  # atrapa nie myśli; pusty tag = klucz cache jak dawniej
 
     def __init__(self) -> None:
         self.usage = Usage()
