@@ -1,0 +1,123 @@
+{
+  "pipeline_version": "0.1.0",
+  "book_id": "gutenberg:45",
+  "job_id": null,
+  "mock": false,
+  "chapters_requested": [
+    2
+  ],
+  "chapters_total": 38,
+  "chapters_processed": [
+    2
+  ],
+  "chapters_skipped_ready": [],
+  "chapters_ready": [
+    2
+  ],
+  "counts": {
+    "sentences": 342,
+    "paragraphs_processed": 77,
+    "phrases": 122,
+    "games": {
+      "gap": 8,
+      "scramble": 30,
+      "definition": 8,
+      "substitution": 8
+    }
+  },
+  "chapter_bytes": {
+    "count": 1,
+    "min": 888460,
+    "median": 888460,
+    "max": 888460,
+    "total": 888460,
+    "manifest": 4566,
+    "by_chapter": {
+      "2": 888460
+    }
+  },
+  "schema_validation": {
+    "status": "ok",
+    "errors": []
+  },
+  "timing": {
+    "totals_s": {
+      "fetch": 0.289,
+      "clean": 0.048,
+      "load_models": 3.072,
+      "segment": 13.674,
+      "package": 0.023,
+      "validate": 0.417,
+      "annotate": 0.558,
+      "enrich": 246.579
+    },
+    "calls": {
+      "fetch": 1,
+      "clean": 1,
+      "load_models": 1,
+      "segment": 2,
+      "package": 3,
+      "validate": 3,
+      "annotate": 1,
+      "enrich": 1
+    },
+    "per_chapter_s": {
+      "2": {
+        "segment": 0.0,
+        "annotate": 0.558,
+        "package": 0.023,
+        "validate": 0.374
+      }
+    },
+    "wall_total_s": 265.631
+  },
+  "llm": {
+    "requests": 30,
+    "failed": 0,
+    "input_tokens": 119847,
+    "output_tokens": 152605,
+    "cache_read_tokens": 51025,
+    "cache_write_tokens": 8952,
+    "total_tokens": 332429,
+    "by_stage": {
+      "enrich_sentences": {
+        "requests": 29,
+        "input_tokens": 116574,
+        "output_tokens": 146042
+      },
+      "enrich_games": {
+        "requests": 1,
+        "input_tokens": 3273,
+        "output_tokens": 6563
+      }
+    },
+    "truncated_count": 0,
+    "truncated_output_tokens": 0,
+    "truncated": [],
+    "mode": "sync",
+    "estimated_cost": 1.7932,
+    "cost_note": "ceny z EG_PRICE_*",
+    "cost_unit": "waluta cen z konfiguracji (EG_PRICE_*)"
+  },
+  "budget": {
+    "limit_tokens": 20000000,
+    "used_tokens": 272452
+  },
+  "model": {
+    "name": "claude-sonnet-5-5",
+    "version": "claude-sonnet-5-5"
+  },
+  "prompt_version": "enrich-v3.1",
+  "warnings": [
+    "g45:c02:s0007: pusty glos słowa 'looked'",
+    "g45:c02:s0033: ctx 'zostawiony' słowa 'left' nie występuje dosłownie w tłumaczeniu",
+    "c2: luka g45:c02:s0001 odrzucona przez walidator",
+    "c2: luka g45:c02:s0256 odrzucona przez walidator"
+  ],
+  "cache": {
+    "hits": 0,
+    "writes": 30,
+    "truncated_hits": 0,
+    "dir": "out/book/llm-cache"
+  }
+}
