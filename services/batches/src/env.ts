@@ -92,7 +92,7 @@ export function config(env: AppEnv): Config {
     maxBatchesPerCall: num(env.MAX_BATCHES_PER_CALL, 3),
     maxBatchesPerDay: num(env.MAX_BATCHES_PER_DAY, 12),
     maxDispatchesPerDay: num(env.MAX_DISPATCHES_PER_DAY, 12),
-    estUsdPerBatch: num(env.EST_USD_PER_BATCH, 0.41),
+    estUsdPerBatch: num(env.EST_USD_PER_BATCH, 0.52),
     maxUsdPerDay: num(env.MAX_USD_PER_DAY, 5),
     lockTtlMs: num(env.LOCK_TTL_SECONDS, 1800) * 1000,
     ratePerIpPerMin: num(env.RATE_PER_IP_PER_MIN, 30),

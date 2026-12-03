@@ -78,8 +78,8 @@ Autoryzacja REST: `Authorization: Bearer <REST_TOKEN>` (brak sekretu = `503`). C
 - Blokada przed podwójnym uruchomieniem: Durable Object (wywołania przetwarzane po kolei) — batch wysłany nie jest wysyłany
   ponownie przez `LOCK_TTL_SECONDS` (30 min), nawet przy równoległych zgłoszeniach. Po tym czasie, jeśli manifest wciąż mówi
   `pending` (np. przebieg padł), może zostać wysłany jeszcze raz. Nieudany dispatch zwalnia blokadę i zwraca limit.
-- Dzienne limity (doba UTC): `MAX_BATCHES_PER_DAY` (12), `MAX_DISPATCHES_PER_DAY` (12), `MAX_USD_PER_DAY` (5) przy
-  `EST_USD_PER_BATCH` (0,41 = tryb lite + Sonnet sync: ok. 10,9 USD / 6746 zdań × 250).
+- Dzienne limity (doba UTC): `MAX_BATCHES_PER_DAY` (20), `MAX_DISPATCHES_PER_DAY` (20), `MAX_USD_PER_DAY` (10) przy
+  `EST_USD_PER_BATCH` (0,52 = zmierzony batch 250 zdań, tryb lite + Sonnet sync, 03.12.2026).
 - Limit zapytań na minutę: na IP (`RATE_PER_IP_PER_MIN`, REST) i globalny (`RATE_GLOBAL_PER_MIN`, REST + MCP).
 
 ## Lokalnie
