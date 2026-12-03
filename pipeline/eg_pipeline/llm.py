@@ -18,7 +18,9 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from dataclasses import dataclass, field
 from typing import Any, Callable, Protocol
@@ -252,7 +254,79 @@ class AnthropicSyncClient:
         self.usage = Usage()
         self.deadline: float | None = None  # time.monotonic() końca przebiegu (ustawia pipeline)
 
+    RETRY_ERRORS = ("RateLimitError", "OverloadedError", "InternalServerError", "APIConnectionError", "APITimeoutError")
+
+    def _call(self, rq: LLMRequest) -> LLMResponse:
+        """Jedno żądanie; chwilowe błędy API (limit zapytań, przeciążenie, sieć) ponawiane z rosnącą przerwą."""
+        for attempt in range(5):
+            r = self._call_once(rq)
+            if r.error and any(k in r.error for k in self.RETRY_ERRORS) and attempt < 4:
+                time.sleep(min(60, 5 * 2 ** attempt))
+                continue
+            return r
+        return r
+
+    def _call_once(self, rq: LLMRequest) -> LLMResponse:
+        try:
+            msg = self._client.messages.create(
+                model=self.cfg.model,
+                max_tokens=rq.max_tokens,
+                system=_system_blocks(rq.system),
+                messages=[{"role": "user", "content": rq.user}],
+            )
+            self.model_version = getattr(msg, "model", "") or self.model_version
+            text = _text_of(msg)
+            err = TRUNCATED_ERROR if getattr(msg, "stop_reason", "") == "max_tokens" else None
+            return LLMResponse(rq.custom_id, text, err, **_usage_of(msg))
+        except Exception as e:  # noqa: BLE001 — błąd API nie zatrzymuje całego rozdziału od razu
+            return LLMResponse(rq.custom_id, None, f"{type(e).__name__}: {e}")
+
     def complete(self, requests: list[LLMRequest]) -> list[LLMResponse]:
+        n = max(1, int(getattr(self.cfg, "sync_concurrency", 1) or 1))
+        if n > 1 and len(requests) > 1:
+            return self._complete_parallel(requests, n)
+        return self._complete_serial(requests)
+
+    def _complete_parallel(self, requests: list[LLMRequest], n: int) -> list[LLMResponse]:
+        """Do `n` żądań naraz. Budżet: przed wysłaniem rezerwujemy górny szacunek żądania (zużycie + rezerwy <= budżet),
+        więc równoległość nie pozwala go przekroczyć. Limit czasu / budżet: nowych żądań nie wysyłamy, czekamy na
+        wysłane i zgłaszamy przerwanie z kompletem gotowych odpowiedzi (partial)."""
+        budget = require_budget(self.cfg)
+        lock = threading.Lock()
+        reserved = [0]
+        stop: list[Exception] = []
+        results: dict[int, LLMResponse] = {}
+
+        def one(i: int, rq: LLMRequest) -> None:
+            est = estimate_request_tokens(rq)
+            with lock:
+                if stop:
+                    return
+                if self.deadline is not None and time.monotonic() > self.deadline:
+                    stop.append(DeadlineReached("limit czasu przebiegu — przerwano przed kolejnym żądaniem (wznów przebieg)"))
+                    return
+                if self.usage.total + reserved[0] + est > budget:
+                    stop.append(BudgetExceeded(
+                        f"budżet tokenów: zużyto {self.usage.total} (+ w toku {reserved[0]}), szacunek żądania {est}, limit {budget} — stop",
+                        used=self.usage.total, estimate=est, budget=budget, requests=1, custom_id=rq.custom_id))
+                    return
+                reserved[0] += est
+            r = self._call(rq)
+            with lock:
+                reserved[0] -= est
+                self.usage.add(r, rq.stage)
+                results[i] = r
+
+        with ThreadPoolExecutor(max_workers=n) as ex:
+            list(ex.map(lambda p: one(*p), enumerate(requests)))
+        out = [results[i] for i in sorted(results)]
+        if stop:
+            err = stop[0]
+            err.partial = {r.custom_id: r for r in out if _keep_partial(r)}  # type: ignore[attr-defined]
+            raise err
+        return out
+
+    def _complete_serial(self, requests: list[LLMRequest]) -> list[LLMResponse]:
         out: list[LLMResponse] = []
         for rq in requests:
             partial = {r.custom_id: r for r in out if _keep_partial(r)}
