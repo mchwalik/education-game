@@ -139,8 +139,8 @@ class Aligner:
         e = np.asarray(self.embed([en_core(en_tokens[i]) for i in en_idx]), dtype="float32")
         p = np.asarray(self.embed([w for w, _, _ in plw]), dtype="float32")
         dot = e @ p.T
-        e /= np.linalg.norm(e, axis=1, keepdims=True) + 1e-9
-        p /= np.linalg.norm(p, axis=1, keepdims=True) + 1e-9
+        e = e / (np.linalg.norm(e, axis=1, keepdims=True) + 1e-9)  # bez zmian w miejscu: embedder może zwracać tablice z cache
+        p = p / (np.linalg.norm(p, axis=1, keepdims=True) + 1e-9)
         sim = e @ p.T
         pairs = _extract(sim, self.method, self.threshold, dot)
         by_en: dict[int, list[int]] = {}

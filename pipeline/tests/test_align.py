@@ -103,3 +103,19 @@ def test_real_model_smoke(monkeypatch):
         assert out[1] is not None and out[1] in pl and "bał" in out[1]
     finally:
         A.set_aligner(None)
+
+
+def test_does_not_mutate_embedder_output():
+    store = {}
+
+    def cached(words):
+        k = tuple(words)
+        if k not in store:
+            store[k] = fake_embed(words)
+        return store[k]
+
+    al = A.Aligner(cached, method="softmax")
+    first = al.align(["black", "cat"], "Czarny kot.", [True, True])
+    before = {k: v.copy() for k, v in store.items()}
+    assert al.align(["black", "cat"], "Czarny kot.", [True, True]) == first
+    assert all(np.array_equal(store[k], before[k]) for k in store)
