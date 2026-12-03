@@ -30,7 +30,12 @@ def test_batches_mode():
     assert "'lite'" in job["env"]["EG_ENRICH_MODE"] and "mode == 'batches'" in job["env"]["EG_ENRICH_MODE"]
     names = [s.get("name", "") for s in job["steps"]]
     start = names.index("Status batcha -> processing (gałąź docelowa)")
-    assert start < names.index("Pipeline") and start <= 1  # na starcie joba, przed instalacją zależności
+    assert start < names.index("Pipeline") and start <= 2  # na starcie joba, przed instalacją zależności
+    # strażnik duplikatów: przed „processing”; batch już ready -> wszystkie kroki po strażniku pominięte (0 USD)
+    guard = names.index("Batch już gotowy? (strażnik duplikatów)")
+    assert guard == start - 1 and "ghbranch check" in job["steps"][guard]["run"] and job["steps"][guard]["id"] == "guard"
+    for s in job["steps"][guard + 1:]:
+        assert "steps.guard.outputs.skip != 'true'" in s.get("if", ""), s.get("name") or s.get("uses")
     assert "--to processing" in job["steps"][start]["run"]
     fail = [s for s in job["steps"] if s.get("name") == "Status batcha -> pending (błąd / anulowanie)"][0]
     assert "cancelled()" in fail["if"] and "--only-from processing" in fail["run"]

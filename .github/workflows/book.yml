@@ -269,11 +269,22 @@ jobs:
         with:
           persist-credentials: false
 
+      # Strażnik duplikatów (tryb batchy): zlecenie mogło czekać w kolejce (concurrency per batch), a w tym czasie inny
+      # przebieg zrobił ten batch. Gdy na gałęzi docelowej jest już `ready` — wszystkie dalsze kroki są pomijane (0 USD).
+      - name: Batch już gotowy? (strażnik duplikatów)
+        id: guard
+        if: needs.params.outputs.mode == 'batches'
+        env:
+          NUM: ${{ needs.params.outputs.num }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: python3 -m eg_pipeline.ghbranch check --book "$NUM" --batches "$CHAPTER"
+
       # Tryb batchy: status „processing” w manifeście na gałęzi od razu na starcie joba (biblioteka standardowa, przed
       # instalacją zależności). Gdy manifestu z batchami jeszcze nie ma, ustawi go pipeline zaraz po wyznaczeniu granic.
       # Atrapa NIE pisze na gałąź `books` (dane aplikacji) — tylko na gałęzie testowe.
       - name: Status batcha -> processing (gałąź docelowa)
-        if: needs.params.outputs.mode == 'batches' && (needs.params.outputs.mock != 'true' || needs.params.outputs.target != 'books')
+        if: (needs.params.outputs.mode == 'batches' && (needs.params.outputs.mock != 'true' || needs.params.outputs.target != 'books')) && steps.guard.outputs.skip != 'true'
         env:
           NUM: ${{ needs.params.outputs.num }}
           GH_TOKEN: ${{ github.token }}
@@ -281,11 +292,13 @@ jobs:
         run: python3 -m eg_pipeline.ghbranch status --book "$NUM" --batches "$CHAPTER" --to processing --only-from pending
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        if: steps.guard.outputs.skip != 'true'
         with:
           python-version: '3.13'
 
       # Całe środowisko Pythona w cache (torch CPU + zależności): start joba bez instalacji, gdy wymagania się nie zmieniły
       - name: Cache środowiska Pythona
+        if: steps.guard.outputs.skip != 'true'
         id: venv-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -293,7 +306,7 @@ jobs:
           key: venv-${{ runner.os }}-py3.13-torch2.15.0-${{ hashFiles('pipeline/requirements.txt', 'pipeline/requirements-dev.txt') }}
 
       - name: Zależności (tylko gdy brak środowiska w cache)
-        if: steps.venv-cache.outputs.cache-hit != 'true'
+        if: steps.venv-cache.outputs.cache-hit != 'true' && steps.guard.outputs.skip != 'true'
         run: |
           python -m venv ~/.venv-eg
           ~/.venv-eg/bin/python -m pip install --upgrade pip
@@ -301,9 +314,11 @@ jobs:
           ~/.venv-eg/bin/pip install -r requirements-dev.txt
 
       - name: Aktywuj środowisko
+        if: steps.guard.outputs.skip != 'true'
         run: echo "$HOME/.venv-eg/bin" >> "$GITHUB_PATH"
 
       - name: Cache modeli stanza
+        if: steps.guard.outputs.skip != 'true'
         id: stanza-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -313,6 +328,7 @@ jobs:
       # ~/.cache/huggingface: model gry 4 (EG_FIT_MODEL) i model align (EG_ALIGN_MODEL, ok. 0,7 GB) — razem ok. 1,1 GB;
       # oba w kluczu, więc zmiana któregokolwiek tworzy nowy wpis (stary nie podmienia się sam, bo cache jest niezmienny)
       - name: Cache modeli Hugging Face (gra 4 + align)
+        if: steps.guard.outputs.skip != 'true'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/huggingface
@@ -321,16 +337,16 @@ jobs:
             huggingface-${{ runner.os }}-${{ env.EG_FIT_MODEL }}-
 
       - name: Model stanza (tylko gdy brak w cache)
-        if: steps.stanza-cache.outputs.cache-hit != 'true'
+        if: steps.stanza-cache.outputs.cache-hit != 'true' && steps.guard.outputs.skip != 'true'
         run: python -m eg_pipeline models
 
       - name: Testy (atrapa, bez sieci poza instalacją; tylko w jobie pierwszego rozdziału)
-        if: matrix.chapter == fromJSON(needs.params.outputs.chapters)[0]
+        if: matrix.chapter == fromJSON(needs.params.outputs.chapters)[0] && steps.guard.outputs.skip != 'true'
         # EG_LLM_THINKING/EG_LLM_EFFORT z env zadania nie wpływają na testy (izolacja: autouse w tests/conftest.py)
         run: python -m pytest
 
       - name: Przywróć cache odpowiedzi modelu
-        if: ${{ inputs.fresh != true }}
+        if: inputs.fresh != true && steps.guard.outputs.skip != 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: pipeline/out/book/llm-cache
@@ -343,7 +359,7 @@ jobs:
       # tryb lite: glosy lematów znane z wcześniejszych rozdziałów (gałąź docelowa) — płacimy tylko za nowe lematy.
       # Przy fresh=true słownik NIE jest pobierany (pomiar pełnego kosztu, jak bez cache odpowiedzi).
       - name: Pobierz słownik glos (tryb lite)
-        if: env.EG_ENRICH_MODE == 'lite' && needs.params.outputs.mock != 'true'
+        if: env.EG_ENRICH_MODE == 'lite' && needs.params.outputs.mock != 'true' && steps.guard.outputs.skip != 'true'
         env:
           NUM: ${{ needs.params.outputs.num }}
           GH_TOKEN: ${{ github.token }}
@@ -358,6 +374,7 @@ jobs:
           else rm -f "$EG_LEXICON_PATH.dl"; echo "brak słownika na gałęzi $TARGET_BRANCH (HTTP $code) — start od zera"; fi
 
       - name: Pipeline
+        if: steps.guard.outputs.skip != 'true'
         id: pipeline
         env:
           NUM: ${{ needs.params.outputs.num }}
@@ -396,7 +413,7 @@ jobs:
           fi
           exit "$rc"
       - name: Zapisz cache odpowiedzi modelu (także po błędzie)
-        if: always()
+        if: always() && steps.guard.outputs.skip != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: pipeline/out/book/llm-cache
@@ -404,7 +421,7 @@ jobs:
           key: llm-chcache-${{ needs.params.outputs.num }}-${{ env.UNIT }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Zapisz rozdział na gałęzi books
-        if: success() && steps.pipeline.outputs.incomplete != 'true' && needs.params.outputs.mock != 'true' && needs.params.outputs.mode != 'batches'
+        if: success() && steps.pipeline.outputs.incomplete != 'true' && needs.params.outputs.mock != 'true' && needs.params.outputs.mode != 'batches' && steps.guard.outputs.skip != 'true'
         working-directory: .
         env:
           NUM: ${{ needs.params.outputs.num }}
@@ -482,7 +499,7 @@ jobs:
           PY
 
       - name: Podsumowanie (czas, tokeny, koszt)
-        if: always()
+        if: always() && steps.guard.outputs.skip != 'true'
         run: |
           [ -f out/book/report.json ] || exit 0
           python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
@@ -508,7 +525,7 @@ jobs:
       # Tryb batchy: przy błędzie, anulowaniu albo przebiegu „do wznowienia” batch wraca z `processing` do `pending`
       # (pipeline robi to sam przy błędzie; ten krok obejmuje anulowanie i awarie poza pipeline'em). `ready` się nie cofa.
       - name: Status batcha -> pending (błąd / anulowanie)
-        if: (failure() || cancelled() || steps.pipeline.outputs.incomplete == 'true') && needs.params.outputs.mode == 'batches' && (needs.params.outputs.mock != 'true' || needs.params.outputs.target != 'books')
+        if: ((failure() || cancelled() || steps.pipeline.outputs.incomplete == 'true') && needs.params.outputs.mode == 'batches' && (needs.params.outputs.mock != 'true' || needs.params.outputs.target != 'books')) && steps.guard.outputs.skip != 'true'
         env:
           NUM: ${{ needs.params.outputs.num }}
           GH_TOKEN: ${{ github.token }}
@@ -516,7 +533,7 @@ jobs:
         run: python3 -m eg_pipeline.ghbranch status --book "$NUM" --batches "$CHAPTER" --to pending --only-from processing || true
 
       - name: Zgłoś błąd do API (gdy pipeline nie zdążył sam)
-        if: failure() || cancelled()
+        if: (failure() || cancelled()) && steps.guard.outputs.skip != 'true'
         env:
           NUM: ${{ needs.params.outputs.num }}
           UPLOAD: ${{ needs.params.outputs.upload }}
@@ -538,7 +555,7 @@ jobs:
             -d "{\"state\":\"error\",\"message\":\"Workflow przerwany lub nieudany: ${RUN_URL}\"}" || true
 
       - name: Raport, manifest i paczki rozdziałów jako artefakt
-        if: always()
+        if: always() && steps.guard.outputs.skip != 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: book-${{ needs.params.outputs.num || 'unknown' }}-${{ github.run_id }}-${{ env.UNIT }}

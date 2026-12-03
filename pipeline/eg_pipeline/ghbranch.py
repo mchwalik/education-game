@@ -7,6 +7,7 @@ PUT z tym sha; przy konflikcie (409/422: sha nieaktualne) — ponowienie od GET,
 
 Uruchamiane też samodzielnie (krok workflow przed instalacją zależności i po błędzie/anulowaniu):
     python3 -m eg_pipeline.ghbranch status --book 45 --batches 3-4 --to processing [--only-from pending]
+    python3 -m eg_pipeline.ghbranch check --book 45 --batches 3   # strażnik duplikatów: skip=true, gdy wszystkie ready
 Zmienne: GH_TOKEN, REPO (owner/name), TARGET_BRANCH, BASE_SHA (gdy gałęzi trzeba utworzyć).
 """
 
@@ -174,6 +175,32 @@ def status_updater(ns: list[int], to: str, only_from: tuple[str, ...] | None, te
     return fn
 
 
+def all_ready(m: dict | None, spec: str) -> bool:
+    """True, gdy manifest ma batche i KAŻDY z zakresu `spec` ma status ready (wtedy job nie ma nic do zrobienia)."""
+    if not m or not m.get("batches"):
+        return False
+    ns = parse_batches(spec, len(m["batches"]))
+    status = {b.get("n"): b.get("status") for b in m["batches"]}
+    return bool(ns) and all(status.get(n) == "ready" for n in ns)
+
+
+def check_ready(br: "GitHubBranch", path: str, spec: str) -> int:
+    """Strażnik duplikatów: zlecenie, które czekało w kolejce (concurrency), a batch zrobił już inny przebieg -> skip=true.
+    Błąd odczytu = skip=false (lepiej przeliczyć niż zgubić batch)."""
+    try:
+        cur, _sha = br.get_json(path)
+        skip = all_ready(cur, spec)
+    except (RuntimeError, ValueError) as e:
+        print(f"[branch] check: {e} — przetwarzam normalnie", file=sys.stderr)
+        skip = False
+    print(f"[branch] {path} na {br.branch}: batche {spec} " + ("już ready — pomijam (bez kosztu)" if skip else "do przetworzenia"))
+    out = os.environ.get("GITHUB_OUTPUT")
+    if out:
+        with open(out, "a", encoding="utf-8") as fh:
+            fh.write(f"skip={'true' if skip else 'false'}\n")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="eg_pipeline.ghbranch", description="Status batchy w manifeście na gałęzi (Contents API)")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -182,9 +209,14 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--batches", required=True)
     s.add_argument("--to", required=True, choices=["pending", "processing", "ready"])
     s.add_argument("--only-from", default="", help="lista statusów po przecinku, np. pending albo processing")
+    c = sub.add_parser("check", help="czy wskazane batche są już ready (wynik skip=true|false; GITHUB_OUTPUT, gdy ustawione)")
+    c.add_argument("--book", type=int, required=True)
+    c.add_argument("--batches", required=True)
     a = p.parse_args(argv)
     br = GitHubBranch.from_env()
     path = book_path(a.book, "manifest.json")
+    if a.cmd == "check":
+        return check_ready(br, path, a.batches)
     try:
         cur, _sha = br.get_json(path)
     except RuntimeError as e:

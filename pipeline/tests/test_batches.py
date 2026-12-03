@@ -13,7 +13,7 @@ from eg_pipeline.batches import (Unit, check_plan, games_for_batch, games_split,
                                  with_batches)
 from eg_pipeline.config import LLMConfig
 from eg_pipeline.enrich import _before_map
-from eg_pipeline.ghbranch import GitHubBranch, merge_lexicon, status_updater
+from eg_pipeline.ghbranch import GitHubBranch, all_ready, check_ready, merge_lexicon, status_updater
 from eg_pipeline.validate import validate_batch_file, validate_batch_manifest
 
 
@@ -296,6 +296,29 @@ def test_github_update_json_retries_on_sha_conflict():
     # drugi raz: nic do zmiany -> bez PUT
     gh.update_json("books/1/manifest.json", status_updater([1], "processing", ("pending",)), "msg")
     assert calls["put"] == 2
+
+
+def test_guard_skips_only_when_all_ready(tmp_path, monkeypatch):
+    def b(n, st):
+        return {"n": n, "first_sid": f"g1:c01:s{n:04d}", "last_sid": f"g1:c01:s{n:04d}", "sentences": 1, "chapters": [1], "status": st}
+
+    m = {"batches": [b(1, "ready"), b(2, "processing"), b(3, "pending")]}
+    assert all_ready(m, "1") and not all_ready(m, "1-2") and not all_ready(m, "3")
+    assert not all_ready(None, "1") and not all_ready({"chapters": []}, "1")
+    # strażnik w workflow: wynik do GITHUB_OUTPUT; brak manifestu (404) i błąd odczytu -> skip=false
+    for doc, expect in ((m, "skip=true"), (None, "skip=false")):
+        out = tmp_path / f"out-{expect}"
+        monkeypatch.setenv("GITHUB_OUTPUT", str(out))
+
+        def opener(req, timeout=60, doc=doc):
+            if doc is None:
+                raise urllib.error.HTTPError(req.full_url, 404, "nf", {}, io.BytesIO(b"{}"))
+            body = {"sha": "s", "encoding": "base64", "content": base64.b64encode(json.dumps(doc).encode()).decode()}
+            return _Resp(200, json.dumps(body).encode())
+
+        gh = GitHubBranch("o/r", "books-x", "tkn", opener=opener, sleep=lambda s: None, log=lambda m: None)
+        assert check_ready(gh, "books/1/manifest.json", "1") == 0
+        assert out.read_text().strip() == expect
 
 
 def test_github_requires_config():
