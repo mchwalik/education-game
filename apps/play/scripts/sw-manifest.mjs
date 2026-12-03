@@ -14,13 +14,15 @@ function walk(dir, out = []) {
   for (const n of readdirSync(dir)) {
     const p = join(dir, n);
     if (statSync(p).isDirectory()) {
-      if (n !== '.well-known') walk(p, out);
+      // .well-known: nie dla SW; voice/: pakiet głosu wysokiej jakości (~130 MB) tylko na żądanie (src/voice.js)
+      if (n !== '.well-known' && !(dir === walk.root && n === 'voice')) walk(p, out);
     } else out.push(p);
   }
   return out;
 }
 
 export function buildManifest(dist) {
+  walk.root = dist;
   const files = walk(dist)
     .map((p) => ({ p, url: '/' + relative(dist, p).split(sep).join('/') }))
     .filter((f) => !SKIP.has(f.url.slice(1)) && EXT.test(f.url))

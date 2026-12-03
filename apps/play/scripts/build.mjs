@@ -6,7 +6,9 @@
 //       <script src="/offline-badge.js" defer></script> (wskaźnik „Offline” + rejestracja /sw.js — agent OFFLINE)
 //     Pliki w src/screens/ zostają niezmienionymi kopiami artefaktu claude.ai — kolejne poprawki z artefaktu = skopiowanie pliku;
 //  3. sprawdza odciski funkcji ekranów podmienianych przez play-adapter.js (ostrzeżenie, gdy artefakt je zmienił);
-//  4. wpisuje wersję i listę precache do dist/sw.js (scripts/sw-manifest.mjs agenta OFFLINE).
+//  4. pakiet „głosu wysokiej jakości” (scripts/voice-build.mjs): worker Kokoro, ONNX Runtime, słowniki misaki → dist/voice/
+//     (poza precache — pobierany na żądanie) i lista plików wpisana do dist/voice.js;
+//  5. wpisuje wersję i listę precache do dist/sw.js (scripts/sw-manifest.mjs agenta OFFLINE).
 //
 // Użycie: node scripts/build.mjs   (npm run build -w apps/play)
 import { cpSync, existsSync, readFileSync, rmSync, writeFileSync, statSync } from 'node:fs';
@@ -15,6 +17,7 @@ import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { injectServiceWorker } from './sw-manifest.mjs';
+import { buildVoice } from './voice-build.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SRC = join(ROOT, 'src');
@@ -128,7 +131,14 @@ export function build() {
       'UWAGA: brak src/screens/katalog.json (katalog wyszukiwarki ~5,4 MB z artefaktu) — Biblioteka użyje małego katalogu wbudowanego i wyszukiwarki serwera.',
     );
   }
-  for (const f of ['eg-core.js', 'play-adapter.js', 'index.html', 'data/books/polecane.json']) {
+  const voice = buildVoice(DIST);
+  for (const f of [
+    'eg-core.js',
+    'voice.js',
+    'play-adapter.js',
+    'index.html',
+    'data/books/polecane.json',
+  ]) {
     if (!existsSync(join(DIST, f))) throw new Error('brak ' + f);
   }
   let sw = null;
@@ -137,9 +147,10 @@ export function build() {
   console.log(
     `build: ${DIST}` +
       (sw ? ` · sw ${sw.version} (${sw.count} plików precache)` : '') +
+      ` · głos ${voice.version} (${(voice.total / 1048576).toFixed(1)} MiB, ${voice.source})` +
       (warnings ? ` · ostrzeżenia: ${warnings}` : ''),
   );
-  return { dist: DIST, sw, warnings };
+  return { dist: DIST, sw, warnings, voice };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

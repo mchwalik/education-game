@@ -1,5 +1,6 @@
 /* Education game — service worker (powłoka offline). Właściciel: agent OFFLINE.
-   Build podmienia VERSION i PRECACHE (scripts/sw-manifest.mjs). Treści batchy NIE cache'ujemy — trzyma je IndexedDB. */
+   Build podmienia VERSION i PRECACHE (scripts/sw-manifest.mjs). Treści batchy NIE cache'ujemy — trzyma je IndexedDB.
+   Pakiet głosu wysokiej jakości (/voice/*, model z Hugging Face) NIE jest w precache — trzyma go cache `eg-tts-assets`. */
 const VERSION = /*SW_VERSION*/'dev'/*END_SW_VERSION*/;
 const PRECACHE = /*SW_PRECACHE*/[
   '/', '/index.html', '/eg-core.js',
@@ -10,6 +11,8 @@ const PRECACHE = /*SW_PRECACHE*/[
 const SHELL = 'eg-shell-' + VERSION;
 const RUNTIME = 'eg-runtime-' + VERSION;
 const CORE = ['/', '/index.html']; // brak któregoś z nich = instalacja nieudana; reszta „best effort”
+// Cache głosu wysokiej jakości (src/voice.js, ~130 MB pobrane na żądanie) — nie należy do wersji powłoki, nie kasujemy go.
+const KEEP_ALWAYS = ['eg-tts-assets'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
@@ -29,7 +32,7 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
-    const keep = [SHELL, RUNTIME];
+    const keep = [SHELL, RUNTIME, ...KEEP_ALWAYS];
     for (const k of await caches.keys()) if (k.startsWith('eg-') && !keep.includes(k)) await caches.delete(k);
     await self.clients.claim();
     // jeśli jest już otwarta strona z poprzedniej wersji, powiadom ją
@@ -82,6 +85,7 @@ self.addEventListener('fetch', (event) => {
     return; // health, limits, search, progress — zawsze sieć
   }
   if (p.startsWith('/v1/') || p.startsWith('/mcp')) return;
+  if (p.startsWith('/voice/')) return; // pakiet głosu: pobiera go voice.js do własnego cache — SW go nie dubluje
 
   if (req.mode === 'navigate') {
     return event.respondWith(networkFirst(req, SHELL, ['/index.html', '/']));

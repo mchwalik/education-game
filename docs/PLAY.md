@@ -56,8 +56,19 @@ Kody błędów limitów: `limit_device_new_titles`, `limit_ip_new_titles`, `limi
   (gotowe części) do czytania offline” + automatycznie zapisywane części, które użytkownik czyta, i LOOKAHEAD.
   API dla innych ekranów: `EG.offline.{status(num), downloadBook(num, onProgress), removeBook(num), usage()}`.
 - **Odsłuch**: `speechSynthesis` (Android: systemowy silnik TTS, działa offline, jeśli głos angielski jest pobrany w
-  ustawieniach telefonu); komunikat z instrukcją, gdy brak głosu `en`. (Faza 2: Kokoro z `packages/tts`, opcjonalne
-  pobranie ~80+ MB — nie w tym etapie.)
+  ustawieniach telefonu); komunikat z instrukcją, gdy brak głosu `en`.
+- **Głos wysokiej jakości (opcjonalny, gałąź `voice-offline`)**: `src/voice.js` → `EG.voice`. Kolekcja → „Głos
+  odsłuchu” → „Pobierz głos wysokiej jakości (~128 MB)” pobiera na żądanie do Cache Storage `eg-tts-assets` (pasek
+  postępu, anulowanie, „Usuń z telefonu”, przełącznik „Używaj…”): model Kokoro-82M-v1.0-ONNX-timestamped **q8**
+  (92 361 055 B), tokenizer i głos `af_heart` z **Hugging Face** (przypięta rewizja `dd4401a9…`; plik > 25 MiB nie
+  mieści się w Workers Static Assets), a worker (`dist/voice/kokoro-worker.js`, esbuild z `packages/tts`), ONNX Runtime
+  Web (wasm 21,6 MB) i słowniki misaki (US, 18,8 MB) z tej samej domeny. Razem 134 215 215 B. Nic z tego nie jest w
+  precache SW (`/voice/*` pomijane w `sw-manifest.mjs` i w `fetch` SW; `activate` nie kasuje `eg-tts-assets`).
+  Synteza: Web Worker uruchamiany z adresu `blob:` z cache (offline bez SW), WASM q8, 1 wątek; worker nie sięga do
+  sieci. `EG.speak` używa Kokoro, gdy głos pobrany i włączony; zapas `speechSynthesis` przy: braku pakietu/WASM/Workera,
+  błędzie silnika (do końca sesji), braku nagrania w 8 s (wynik trafia do pamięci na kolejny raz), 3 spóźnieniach z
+  rzędu (do końca sesji). Tryb „ta sama domena” bez HF: `EG_KOKORO_MODEL_DIR=<pliki modelu z tej rewizji> npm run
+build` (SHA-256 sprawdzane, model cięty na części ≤ 24 MiB). Test z prawdziwym modelem: `node tests/voice-real.mjs`.
 - **Powłoka offline** (agent OFFLINE): `sw.js` (precache powłoki: index, ekrany, eg-core, ikony, manifest, `katalog.json`
   wyszukiwarki — cache wersjonowany; runtime: `/p/v1/catalog` stale-while-revalidate, batche cache-first — ale treść
   batchy trzyma IndexedDB, SW ich nie dubluje), `manifest.webmanifest` (name „Education game”, PL, display standalone,

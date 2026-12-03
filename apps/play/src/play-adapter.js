@@ -7,8 +7,9 @@
  *  - wszystkie ekrany: wiersz ze wskaźnikiem „Offline” (#egOfflineBadge, obsługuje /offline-badge.js agenta OFFLINE);
  *  - Biblioteka: komunikaty limitów nowych lektur po polsku (podmiana requestOnServer, prepare), stan bez sieci
  *    (tylko pobrane książki + komunikat), na kartach: „Pobierz całą książkę do czytania offline” / „Usuń z telefonu”;
- *  - Czytanie: czytelny komunikat, gdy bez sieci otwarto lekturę niepobraną do telefonu;
- *  - Kolekcja: kopia zapasowa (eksport/import pliku JSON), książki w telefonie (zajętość, usuwanie), głos odsłuchu,
+ *  - Czytanie: czytelny komunikat, gdy bez sieci otwarto lekturę niepobraną do telefonu; rozgrzanie głosu wysokiej jakości;
+ *  - Kolekcja: kopia zapasowa (eksport/import pliku JSON), książki w telefonie (zajętość, usuwanie), głos odsłuchu
+ *    (systemowy + opcjonalny „głos wysokiej jakości” do pobrania — EG.voice z voice.js),
  *    linki „Offline i internet” i „Polityka prywatności”.
  * Podmieniane funkcje ekranów mają odcisk w scripts/build.mjs (OVERRIDES) — build ostrzega, gdy artefakt je zmieni. */
 (function(){
@@ -40,6 +41,11 @@ css.textContent =
 + '.eg-list{list-style:none;margin:0 0 8px;padding:0}.eg-list li{display:flex;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line,#e2ddd1);font-size:14.5px}'
 + '.eg-list li .eg-t{flex:1 1 auto;min-width:0}.eg-list li small{display:block;color:var(--ink3,#8a8275)}'
 + '.eg-links{display:flex;flex-wrap:wrap;gap:14px;font-size:14.5px}.eg-links a{color:var(--accent,#2f5d50)}'
++ '.eg-h3{font:600 15px/1.3 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:12px 0 4px}'
++ '.eg-hq{margin-top:12px;padding-top:4px;border-top:1px dashed var(--line,#e2ddd1)}'
++ '.eg-hq progress{width:100%;height:10px;margin:4px 0 8px;accent-color:var(--accent,#2f5d50)}'
++ '.eg-check{display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px}.eg-check input{width:20px;height:20px}'
++ '.eg-hqmsg{margin:10px 0 0!important;font-size:14px}'
 + '.eg-card select{min-height:40px;border-radius:10px;border:1px solid var(--line,#e2ddd1);background:#fff;padding:0 8px;font-size:14.5px;max-width:100%}';
 document.head.appendChild(css);
 (function mountBadge(){
@@ -198,6 +204,8 @@ if(screen === 'czytanie' && typeof window.showMsg === 'function'){
   window.addEventListener('online', function(){
     try{ if(document.querySelector('.pmsg') && typeof start === 'function') start(); }catch(e){}
   });
+  /* głos wysokiej jakości (jeśli pobrany): uruchom silnik w tle, żeby pierwszy 🔊 nie czekał na wczytanie modelu */
+  setTimeout(function(){ try{ if(E.voice && E.voice.active()) E.voice.warmup(); }catch(e){} }, 1500);
 }
 
 /* ====================================================================== */
@@ -214,8 +222,17 @@ if(screen === 'kolekcja'){
   + '<input type="file" id="egImport" accept="application/json,.json" hidden></div>'
   + '<p id="egBackupMsg" role="status" style="margin:10px 0 0" hidden></p></div>'
   + '<div class="eg-card" id="egStore"><h2>Książki w telefonie</h2><p id="egStoreSum">Sprawdzam…</p><ul class="eg-list" id="egStoreList"></ul></div>'
-  + '<div class="eg-card" id="egVoice" hidden><h2>Głos odsłuchu</h2><p>Głos angielski z ustawień telefonu (działa bez internetu, jeśli jest pobrany).</p>'
+  + '<div class="eg-card" id="egVoice"><h2>Głos odsłuchu</h2>'
+  + '<div id="egSysVoice" hidden><h3 class="eg-h3">Głos systemowy</h3><p>Głos angielski z ustawień telefonu (działa bez internetu, jeśli jest pobrany).</p>'
   + '<div class="eg-row"><label for="egVoiceSel" class="sr">Głos</label><select id="egVoiceSel"></select><button class="eg-btn" id="egVoiceTest">Posłuchaj</button></div></div>'
+  + '<div id="egHq" class="eg-hq"><h3 class="eg-h3">Głos wysokiej jakości (offline)</h3>'
+  + '<p id="egHqInfo">Naturalny głos lektora (model Kokoro) generowany w telefonie — po pobraniu działa bez internetu. Jednorazowe pobranie, najlepiej przez Wi‑Fi. Gdy go nie ma albo nie zadziała, odsłuch używa głosu systemowego.</p>'
+  + '<div class="eg-row" id="egHqGetRow"><button class="eg-btn primary" id="egHqGet"></button></div>'
+  + '<div id="egHqProg" hidden><progress id="egHqBar" max="100" value="0" aria-label="Postęp pobierania głosu"></progress>'
+  + '<div class="eg-row"><span id="egHqPct" class="eg-t"></span><button class="eg-btn" id="egHqCancel">Anuluj</button></div></div>'
+  + '<div id="egHqDone" hidden><label class="eg-check"><input type="checkbox" id="egHqUse"> Używaj głosu wysokiej jakości</label>'
+  + '<div class="eg-row"><button class="eg-btn" id="egHqTest">Posłuchaj</button><button class="eg-btn" id="egHqDel">Usuń z telefonu</button></div></div>'
+  + '<p id="egHqMsg" role="status" class="eg-hqmsg" hidden></p></div></div>'
   + '<div class="eg-card"><h2>Informacje</h2><div class="eg-links"><a href="/screens/info.html">Offline i internet</a><a href="/privacy.html">Polityka prywatności</a></div></div>';
   if(main && main.parentNode) main.parentNode.insertBefore(sec, main.nextSibling); else document.body.appendChild(sec);
   var $id = function(id){ return document.getElementById(id); };
@@ -272,18 +289,80 @@ if(screen === 'kolekcja'){
   paintStore();
 
   if(E.ttsVoices) E.ttsVoices().then(function(vs){
-    var box = $id('egVoice'), sel = $id('egVoiceSel');
+    var box = $id('egSysVoice'), sel = $id('egVoiceSel');
+    box.hidden = false;
     if(!vs.length){
-      box.hidden = false;
-      box.querySelector('p').textContent = 'W telefonie nie ma głosu angielskiego, więc odsłuch nie zadziała. Android: Ustawienia → System → Języki → Zamiana tekstu na mowę → zainstaluj dane głosowe (angielski).';
+      box.querySelector('p').textContent = 'W telefonie nie ma głosu angielskiego, więc głos systemowy nie zadziała. Android: Ustawienia → System → Języki → Zamiana tekstu na mowę → zainstaluj dane głosowe (angielski). Możesz też pobrać głos wysokiej jakości poniżej.';
       box.querySelector('.eg-row').hidden = true; return;
     }
     var cur = ''; try{ cur = localStorage.getItem('eg__tts_voice') || ''; }catch(e){}
     sel.innerHTML = '<option value="">Automatycznie (angielski brytyjski, jeśli jest)</option>' + vs.map(function(v){
       return '<option value="' + esc(v.id) + '"' + (v.id === cur ? ' selected' : '') + '>' + esc(v.name) + ' (' + esc(v.lang) + (v.local ? '' : ', online') + ')</option>'; }).join('');
-    box.hidden = false;
     sel.addEventListener('change', function(){ E.setTtsVoice(sel.value); });
-    $id('egVoiceTest').addEventListener('click', function(){ E.speak('Anne of Green Gables. Welcome to Education game.', {language: 'en'}).catch(function(){}); });
+    /* „Posłuchaj” przy głosie systemowym gra zawsze głosem systemowym (porównanie z głosem wysokiej jakości) */
+    $id('egVoiceTest').addEventListener('click', function(){
+      var V = E.voice, was = V && V.enabled();
+      if(was) V.setEnabled(false);
+      E.speak('Anne of Green Gables. Welcome to Education game.', {language: 'en'}).catch(function(){});
+      if(was) V.setEnabled(true);
+    });
   });
+
+  /* ---- głos wysokiej jakości (EG.voice z voice.js) ---- */
+  var V = E && E.voice;
+  if(!V){ $id('egHq').hidden = true; }
+  else {
+    var hqMsg = function(t){ var m = $id('egHqMsg'); m.hidden = !t; m.textContent = t || ''; };
+    var size = function(b){ return '~' + Math.round(b / 1048576) + ' MB'; };
+    var paintHq = function(st){
+      var get = $id('egHqGet'), prog = $id('egHqProg'), done = $id('egHqDone');
+      var off = offline();
+      $id('egHqGetRow').hidden = !(st.status === 'none' || st.status === 'error' || st.status === 'checking');
+      prog.hidden = st.status !== 'downloading';
+      done.hidden = st.status !== 'installed';
+      var need = st.missing && st.missing < st.total ? st.missing : st.total;
+      get.textContent = (st.status === 'error' ? 'Spróbuj ponownie: pobierz głos' : 'Pobierz głos wysokiej jakości') + ' (' + size(need) + ')';
+      get.disabled = off || st.status === 'checking';
+      if(st.status === 'downloading'){
+        var pct = st.total ? Math.floor(st.loaded / st.total * 100) : 0;
+        $id('egHqBar').value = pct;
+        $id('egHqPct').textContent = 'Pobieram: ' + fmtBytes(st.loaded) + ' z ' + fmtBytes(st.total) + ' (' + pct + '%)';
+      }
+      if(st.status === 'installed') $id('egHqUse').checked = V.enabled();
+      var msg = '';
+      if(st.status === 'unsupported') msg = 'Ta przeglądarka nie obsługuje głosu wysokiej jakości — odsłuch używa głosu systemowego.';
+      else if(st.status === 'error') msg = st.error || 'Nie udało się pobrać głosu.';
+      else if(st.status === 'none' && off) msg = 'Pobranie głosu wymaga internetu.';
+      else if(st.status === 'installed'){
+        if(st.engine === 'failed' || st.engine === 'too-slow')
+          msg = st.engine === 'too-slow' ? 'Ten telefon generuje głos wysokiej jakości zbyt wolno — do ponownego uruchomienia aplikacji odsłuch używa głosu systemowego.' : (st.error || 'Głos wysokiej jakości nie uruchomił się — odsłuch używa głosu systemowego.');
+        else if(!V.enabled()) msg = 'Pobrany (' + fmtBytes(st.total) + '), wyłączony — odsłuch używa głosu systemowego.';
+        else if(st.engine === 'loading') msg = 'Uruchamiam głos wysokiej jakości…';
+        else msg = 'Pobrany (' + fmtBytes(st.total) + ') — działa bez internetu.' + (st.engine === 'ready' && st.lastRtf ? ' Ostatnie generowanie: ' + String(st.lastRtf).replace('.', ',') + '× czasu nagrania.' : '');
+      }
+      hqMsg(msg);
+    };
+    var unsub = V.subscribe(paintHq);
+    window.addEventListener('pagehide', function(){ unsub(); });
+    window.addEventListener('online', function(){ paintHq(V.state); });
+    window.addEventListener('offline', function(){ paintHq(V.state); });
+    $id('egHqGet').addEventListener('click', function(){
+      var c = navigator.connection;
+      if(c && (c.type === 'cellular' || c.saveData) && !window.confirm('Pobrać ' + size(V.state.missing || V.totalBytes) + ' przez sieć komórkową? Najlepiej zrobić to przez Wi‑Fi.')) return;
+      V.download().catch(function(){});
+    });
+    $id('egHqCancel').addEventListener('click', function(){ V.cancel(); });
+    $id('egHqUse').addEventListener('change', function(ev){ V.setEnabled(ev.target.checked); });
+    $id('egHqDel').addEventListener('click', function(){
+      if(!window.confirm('Usunąć głos wysokiej jakości z telefonu (' + fmtBytes(V.totalBytes) + ')? Odsłuch będzie używał głosu systemowego.')) return;
+      V.remove();
+    });
+    $id('egHqTest').addEventListener('click', function(){
+      var b = $id('egHqTest'); b.disabled = true;
+      var text = 'Anne of Green Gables. Welcome to Education game.';
+      var p = V.active() ? V.speak(text, {deadlineMs: 120000}) : Promise.reject(new Error('inactive'));
+      p.catch(function(){ return E.speak(text, {language: 'en'}); }).catch(function(){}).then(function(){ b.disabled = false; });
+    });
+  }
 }
 })();

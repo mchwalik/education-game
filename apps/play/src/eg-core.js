@@ -5,6 +5,7 @@
  *  - treść lektur offline: IndexedDB `eg-books` (v1), magazyny `manifests` (klucz num) i `batches` (klucz "<num>:<n>",
  *    wartość = tekst JSON batcha); odczyt batcha najpierw z IndexedDB, potem sieć (i zapis na stałe); API EG.offline;
  *  - odsłuch: speechSynthesis z wyborem głosu angielskiego i komunikatem, gdy w telefonie brak głosu `en`;
+ *    opcjonalnie pobrany „głos wysokiej jakości” (voice.js → EG.voice, Kokoro w Web Workerze), speechSynthesis jako zapas;
  *  - brak dyktowania, uwag (uwagi.js) i zrzutów (h2c.js).
  * Interfejs dla ekranów (EG.storage, EG.books.*, EG.speak, EG.nav, …) — bez zmian względem artefaktu. */
 (function(){
@@ -162,7 +163,25 @@ function ttsChunks(text){
   return out;
 }
 var speakSeq = 0;
+var lastEngine = null;                  // 'kokoro' | 'system' — który głos zagrał ostatnio (diagnostyka, testy)
+/* odsłuch: głos wysokiej jakości (EG.voice z voice.js — Kokoro w Web Workerze), gdy pobrany i włączony;
+   każdy jego błąd/przekroczenie czasu → głos systemowy (speechSynthesis) */
 function speak(text, opts){
+  var V = window.EG && window.EG.voice;
+  if(V && typeof V.active === 'function' && V.active()){
+    var seq = ++speakSeq;
+    try{ if(synth) synth.cancel(); }catch(e){}
+    ttsEmit('speaking');
+    return V.speak(text, opts).then(function(){
+      if(seq === speakSeq){ lastEngine = 'kokoro'; ttsEmit('idle'); }
+    }, function(){
+      if(seq !== speakSeq) return;      // w międzyczasie stop() albo nowy odsłuch
+      return speakSystem(text, opts);
+    });
+  }
+  return speakSystem(text, opts);
+}
+function speakSystem(text, opts){
   if(!synth || typeof SpeechSynthesisUtterance === 'undefined') return Promise.reject(new Error('tts-unavailable'));
   var seq = ++speakSeq;
   text = String(text || '').slice(0, 2000);
@@ -172,6 +191,7 @@ function speak(text, opts){
     var v = pickVoice(vs, opts && opts.voice);
     if(!v && /^en/i.test(lang)){ noVoiceNotice(); var e = new Error('tts-no-voice'); e.code = 'tts-no-voice'; throw e; }
     try{ synth.cancel(); if(synth.paused) synth.resume(); }catch(e2){}
+    lastEngine = 'system';
     var list = ttsChunks(text);
     return new Promise(function(res, rej){
       ttsEmit('speaking');
@@ -189,7 +209,8 @@ function speak(text, opts){
     });
   });
 }
-function stop(){ speakSeq++; try{ if(synth) synth.cancel(); }catch(e){} ttsEmit('idle'); return Promise.resolve(); }
+function stop(){ speakSeq++; try{ var V = window.EG && window.EG.voice; if(V) V.stop(); }catch(e){}
+  try{ if(synth) synth.cancel(); }catch(e){} ttsEmit('idle'); return Promise.resolve(); }
 function ttsState(cb){ if(typeof cb !== 'function') return function(){}; ttsCbs.push(cb);
   return function(){ var i = ttsCbs.indexOf(cb); if(i>=0) ttsCbs.splice(i,1); }; }
 function ttsAvailable(){ return voicesReady().then(function(vs){ return !!pickVoice(vs); }); }
@@ -1072,7 +1093,7 @@ var EG = {
   ready: readyAll,
   storage: storage,
   onStorage: onStorage,
-  speak: speak, stop: stop, ttsState: ttsState, ttsAvailable: ttsAvailable, ttsVoices: ttsVoices, setTtsVoice: setTtsVoice,
+  speak: speak, stop: stop, ttsEngine: function(){ return lastEngine; }, ttsState: ttsState, ttsAvailable: ttsAvailable, ttsVoices: ttsVoices, setTtsVoice: setTtsVoice,
   books: books, mapSid: mapSid,
   offline: offline,
   backup: { export: exportData, import: importData },
