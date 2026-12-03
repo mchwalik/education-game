@@ -24,6 +24,7 @@ def test_batches_mode():
     text = WF.read_text(encoding="utf-8")
     params = wf["jobs"]["params"]
     assert "client_payload.batches" in params["env"]["INPUT_BATCHES"]
+    assert "client_payload.mock" in params["env"]["PAYLOAD_MOCK"]  # process_batches: atrapa na żądanie (bezpiecznik kosztów)
     assert params["outputs"]["mode"] and params["outputs"]["target"]
     job = wf["jobs"]["build"]
     assert "'lite'" in job["env"]["EG_ENRICH_MODE"] and "mode == 'batches'" in job["env"]["EG_ENRICH_MODE"]

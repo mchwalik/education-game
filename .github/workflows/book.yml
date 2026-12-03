@@ -90,6 +90,7 @@ jobs:
       RAW_JOB_ID: ${{ github.event.client_payload.job_id }}
       IS_DISPATCH: ${{ github.event_name == 'repository_dispatch' }}
       DISPATCH_TYPE: ${{ github.event.action }}
+      PAYLOAD_MOCK: ${{ github.event.client_payload.mock }}
       INPUT_MOCK: ${{ inputs.mock }}
       INPUT_UPLOAD: ${{ inputs.upload }}
       INPUT_CHAPTERS: ${{ inputs.chapters }}
@@ -123,7 +124,11 @@ jobs:
           # ręczny = wg pól formularza
           if [ "$IS_DISPATCH" = "true" ]; then
             mock=false; upload=true
-            [ "$DISPATCH_TYPE" = "process_batches" ] && upload=false
+            if [ "$DISPATCH_TYPE" = "process_batches" ]; then
+              # process_batches: wynik na gałąź (bez API Workera); client_payload.mock=true -> atrapa (test bez kosztów)
+              upload=false
+              [ "${PAYLOAD_MOCK:-}" = "true" ] && mock=true
+            fi
           else mock="$INPUT_MOCK"; upload="$INPUT_UPLOAD"; fi
           # tryb batchy nie wysyła do API Workera (wyniki na gałąź)
           [ -n "${INPUT_BATCHES:-}" ] && upload=false
