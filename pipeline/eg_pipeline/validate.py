@@ -75,3 +75,22 @@ def check_against_manifest(manifest: dict, pkg: dict) -> list[str]:
     if mod is None:
         return []
     return [f"{i['code']} {i['path']}: {i['message']}" for i in mod.check_chapter_against_manifest(manifest, pkg)]
+
+
+def _contract_call(fn_name: str, *args) -> tuple[str, list[str]]:
+    mod = _contracts_module()
+    if mod is None or not hasattr(mod, fn_name):
+        return SKIPPED, []
+    errors, issues = getattr(mod, fn_name)(*args)
+    msgs = list(errors) + [f"{i['code']} {i['path']}: {i['message']}" for i in issues]
+    return ("ok" if not msgs else "błędy"), msgs[:50]
+
+
+def validate_batch_manifest(manifest: dict) -> tuple[str, list[str]]:
+    """Manifest z polami batchy (kontrakt batchy): schemat części bazowej + reguły batchy z eg_contracts."""
+    return _contract_call("validate_batch_manifest", manifest)
+
+
+def validate_batch_file(doc: dict, manifest: dict | None = None) -> tuple[str, list[str]]:
+    """Plik batches/NNN.json: każdy fragment rozdziału jak paczka rozdziału + zgodność z wpisem batcha w manifeście."""
+    return _contract_call("validate_batch_file", doc, manifest)

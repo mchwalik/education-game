@@ -329,6 +329,127 @@ def validate_book_manifest(m: Any) -> tuple[list[str], list[Issue]]:
 
 
 # --------------------------------------------------------------------------------------------
+# Batche na żądanie (kontrakt KONTRAKT-BATCHE.md, 03.12.2026): pola batchy w manifeście i plik batches/NNN.json.
+# Schemat book-manifest ich nie zna (additionalProperties=false), więc manifest batchy = schemat dla części bazowej
+# + poniższe reguły; plik batcha = koperta + KAŻDY fragment rozdziału walidowany jak paczka rozdziału
+# (`sentence_count` fragmentu = liczba jego zdań; brak kontroli krzyżowej z `chapters[].sentence_count` manifestu).
+# --------------------------------------------------------------------------------------------
+BATCH_MANIFEST_FIELDS = ("batching", "batches", "batches_total", "batches_ready", "progress_pct")
+BATCH_STATUSES = ("pending", "processing", "ready")
+
+
+def _sid_key(sid: Any) -> tuple[int, int] | None:
+    p = parse_sentence_id(sid) if isinstance(sid, str) else None
+    return (p[1], p[2]) if p else None
+
+
+def check_batch_manifest(m: dict[str, Any]) -> list[Issue]:
+    """Reguły pól batchy: numeracja 1..N, rosnące i rozłączne zakresy zdań, statusy, liczniki i progress_pct."""
+    issues: list[Issue] = []
+
+    def add(path: str, message: str) -> None:
+        issues.append({"code": "batch_manifest", "path": path, "message": message})
+
+    bt = m.get("batching")
+    if not isinstance(bt, dict) or not all(isinstance(bt.get(k), int) and bt[k] > 0 for k in ("target_sentences", "first_sentences")):
+        add("/batching", "wymagane {target_sentences:int>0, first_sentences:int>0}")
+    bs = m.get("batches")
+    if not isinstance(bs, list) or not bs:
+        add("/batches", "wymagana niepusta lista batchy")
+        return issues
+    prev_end: tuple[int, int] | None = None
+    chapter_ns = {c["n"] for c in m.get("chapters", []) if isinstance(c, dict)}
+    for i, b in enumerate(bs):
+        p = f"/batches/{i}"
+        if not isinstance(b, dict) or set(b) != {"n", "first_sid", "last_sid", "sentences", "chapters", "status"}:
+            add(p, "pola batcha: dokładnie n, first_sid, last_sid, sentences, chapters, status")
+            continue
+        if b["n"] != i + 1:
+            add(f"{p}/n", f"oczekiwano {i + 1}")
+        a, z = _sid_key(b["first_sid"]), _sid_key(b["last_sid"])
+        if a is None or z is None or z < a:
+            add(p, "first_sid/last_sid: niepoprawne albo last < first")
+        elif prev_end is not None and a <= prev_end:
+            add(f"{p}/first_sid", "zakresy batchy muszą rosnąć i być rozłączne")
+        else:
+            prev_end = z
+        if not isinstance(b["sentences"], int) or b["sentences"] < 1:
+            add(f"{p}/sentences", "liczba zdań ≥ 1")
+        chs = b["chapters"]
+        if not isinstance(chs, list) or not chs or chs != sorted(set(chs)) or (chapter_ns and not set(chs) <= chapter_ns):
+            add(f"{p}/chapters", "rosnąca lista numerów istniejących rozdziałów")
+        elif a is not None and z is not None and (chs[0] != a[0] or chs[-1] != z[0]):
+            add(f"{p}/chapters", "pierwszy/ostatni rozdział ≠ rozdział first_sid/last_sid")
+        if b["status"] not in BATCH_STATUSES:
+            add(f"{p}/status", f"status ∈ {BATCH_STATUSES}")
+    ok = [b for b in bs if isinstance(b, dict) and isinstance(b.get("sentences"), int)]
+    total = sum(b["sentences"] for b in ok)
+    ready = [b for b in ok if b.get("status") == "ready"]
+    if m.get("batches_total") != len(bs):
+        add("/batches_total", f"oczekiwano {len(bs)}")
+    if m.get("batches_ready") != len(ready):
+        add("/batches_ready", f"oczekiwano {len(ready)}")
+    exp = round(sum(b["sentences"] for b in ready) * 100.0 / total, 1) if total else 0.0
+    if not isinstance(m.get("progress_pct"), (int, float)) or abs(m["progress_pct"] - exp) > 1e-9:
+        add("/progress_pct", f"oczekiwano {exp}")
+    return issues
+
+
+def validate_batch_manifest(m: Any) -> tuple[list[str], list[Issue]]:
+    """Manifest z polami batchy: schemat części bazowej + spójność bazowa + reguły batchy."""
+    if not isinstance(m, dict):
+        return ["<root>: manifest musi być obiektem"], []
+    base = {k: v for k, v in m.items() if k not in BATCH_MANIFEST_FIELDS}
+    errors, issues = validate_book_manifest(base)
+    if errors:
+        return errors, []
+    return [], issues + check_batch_manifest(m)
+
+
+def validate_batch_file(doc: Any, manifest: dict[str, Any] | None = None) -> tuple[list[str], list[Issue]]:
+    """Plik batches/NNN.json: koperta + każdy fragment jak paczka rozdziału; z manifestem — zgodność z wpisem batcha."""
+    errors: list[str] = []
+    issues: list[Issue] = []
+
+    def add(path: str, message: str) -> None:
+        issues.append({"code": "batch_file", "path": path, "message": message})
+
+    if not isinstance(doc, dict) or set(doc) != {"schema_version", "book_id", "text_hash", "batch", "chapters"}:
+        return ["<root>: pola: dokładnie schema_version, book_id, text_hash, batch, chapters"], []
+    if not isinstance(doc["batch"], int) or doc["batch"] < 1:
+        errors.append("/batch: liczba całkowita ≥ 1")
+    if not isinstance(doc["chapters"], list) or not doc["chapters"]:
+        return errors + ["/chapters: niepusta lista fragmentów rozdziałów"], issues
+    sids: list[str] = []
+    last_ch = 0
+    for i, frag in enumerate(doc["chapters"]):
+        fe, fi = validate_chapter_package(frag)
+        errors += [f"/chapters/{i}: {e}" for e in fe]
+        issues += [{**x, "path": f"/chapters/{i}{x['path']}"} for x in fi]
+        if fe:
+            continue
+        for k in ("schema_version", "book_id", "text_hash"):
+            if frag[k] != doc[k]:
+                add(f"/chapters/{i}/{k}", f"{k} fragmentu ≠ {k} pliku batcha")
+        if frag["chapter"]["n"] <= last_ch:
+            add(f"/chapters/{i}/chapter/n", "fragmenty rozdziałów muszą iść rosnąco, każdy rozdział raz")
+        last_ch = frag["chapter"]["n"]
+        sids += [s["sentence_id"] for s in frag["sentences"]]
+    if manifest is not None and not errors:
+        if manifest.get("book", {}).get("book_id") != doc["book_id"] or manifest.get("book", {}).get("text_hash") != doc["text_hash"]:
+            add("/text_hash", "book_id/text_hash ≠ manifest")
+        entry = next((b for b in manifest.get("batches") or [] if b.get("n") == doc["batch"]), None)
+        if entry is None:
+            add("/batch", "brak batcha w manifeście")
+        else:
+            if not sids or sids[0] != entry["first_sid"] or sids[-1] != entry["last_sid"] or len(sids) != entry["sentences"]:
+                add("/chapters", f"zdania ≠ wpis manifestu ({entry['first_sid']}..{entry['last_sid']}, {entry['sentences']})")
+            if [f["chapter"]["n"] for f in doc["chapters"]] != entry["chapters"]:
+                add("/chapters", "rozdziały fragmentów ≠ batches[].chapters w manifeście")
+    return errors, issues
+
+
+# --------------------------------------------------------------------------------------------
 # JSON Patch (podzbiór: add / replace / remove) i test fixtures
 # --------------------------------------------------------------------------------------------
 
