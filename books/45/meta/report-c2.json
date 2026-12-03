@@ -1,0 +1,117 @@
+{
+  "pipeline_version": "0.1.0",
+  "book_id": "gutenberg:45",
+  "job_id": null,
+  "mock": false,
+  "chapters_requested": [
+    2
+  ],
+  "chapters_total": 38,
+  "chapters_processed": [
+    2
+  ],
+  "chapters_skipped_ready": [],
+  "chapters_ready": [
+    2
+  ],
+  "counts": {
+    "sentences": 342,
+    "paragraphs_processed": 77,
+    "phrases": 126,
+    "games": {
+      "gap": 8,
+      "scramble": 30,
+      "definition": 8,
+      "substitution": 8
+    }
+  },
+  "chapter_bytes": {
+    "count": 1,
+    "min": 896302,
+    "median": 896302,
+    "max": 896302,
+    "total": 896302,
+    "manifest": 4560,
+    "by_chapter": {
+      "2": 896302
+    }
+  },
+  "schema_validation": {
+    "status": "ok",
+    "errors": []
+  },
+  "timing": {
+    "totals_s": {
+      "fetch": 0.927,
+      "clean": 0.06,
+      "load_models": 3.833,
+      "segment": 19.274,
+      "package": 0.028,
+      "validate": 0.587,
+      "annotate": 0.7,
+      "enrich": 391.986
+    },
+    "calls": {
+      "fetch": 1,
+      "clean": 1,
+      "load_models": 1,
+      "segment": 2,
+      "package": 3,
+      "validate": 3,
+      "annotate": 1,
+      "enrich": 1
+    },
+    "per_chapter_s": {
+      "2": {
+        "segment": 0.0,
+        "annotate": 0.7,
+        "package": 0.028,
+        "validate": 0.529
+      }
+    },
+    "wall_total_s": 418.669
+  },
+  "llm": {
+    "requests": 30,
+    "failed": 0,
+    "input_tokens": 119847,
+    "output_tokens": 195648,
+    "cache_read_tokens": 33500,
+    "cache_write_tokens": 6109,
+    "total_tokens": 355104,
+    "by_stage": {
+      "enrich_sentences": {
+        "requests": 29,
+        "input_tokens": 116574,
+        "output_tokens": 191427
+      },
+      "enrich_games": {
+        "requests": 1,
+        "input_tokens": 3273,
+        "output_tokens": 4221
+      }
+    },
+    "mode": "sync",
+    "estimated_cost": null,
+    "cost_note": "nieustalone — brak cen w zmiennych środowiskowych: EG_PRICE_INPUT_PER_MTOK, EG_PRICE_OUTPUT_PER_MTOK, EG_PRICE_CACHE_READ_PER_MTOK, EG_PRICE_CACHE_WRITE_PER_MTOK; raport pokazuje same tokeny"
+  },
+  "budget": {
+    "limit_tokens": 20000000,
+    "used_tokens": 315495
+  },
+  "model": {
+    "name": "claude-opus-5-5",
+    "version": "claude-opus-5-5"
+  },
+  "prompt_version": "enrich-v2",
+  "warnings": [
+    "c2: luka g45:c02:s0084 odrzucona przez walidator",
+    "c2: luka g45:c02:s0122 odrzucona przez walidator"
+  ],
+  "cache": {
+    "hits": 0,
+    "writes": 30,
+    "truncated_hits": 0,
+    "dir": "out/book/llm-cache"
+  }
+}
