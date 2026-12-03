@@ -12,6 +12,14 @@ from eg_pipeline.prompts import PROMPT_VERSION, PROMPT_VERSION_LITE, SYSTEM_SENT
 from eg_pipeline.validate import validate_chapter_package
 
 
+@pytest.fixture(autouse=True)
+def _atrapa_align(monkeypatch):
+    """Bez sieci i bez modelu HF: domyślnie atrapa align (same None); testy ctx podstawiają własną funkcję."""
+    from eg_pipeline import _align_stub
+
+    monkeypatch.setattr(enrich_mod, "align_ctx", _align_stub.align_ctx)
+
+
 def _lite_cfg(**kw) -> LLMConfig:
     cfg = LLMConfig()
     cfg.enrich_mode = "lite"
@@ -162,3 +170,11 @@ def test_sync_client_sends_thinking(monkeypatch):
     cfg = _lite_cfg(model="claude-haiku-5-5", token_budget=10**9, sync_concurrency=1)
     AnthropicSyncClient(cfg, client=Fake())._call_once(LLMRequest("x", "sys", "{}", 10))
     assert sent["thinking"] == {"type": "disabled"}
+
+
+
+def test_real_align_module_present():
+    """Po scaleniu feat/align enrich importuje prawdziwy align (atrapa _align_stub tylko awaryjnie)."""
+    from eg_pipeline import align
+
+    assert callable(align.align_ctx)
