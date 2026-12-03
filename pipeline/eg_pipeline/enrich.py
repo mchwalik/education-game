@@ -383,6 +383,8 @@ def _parse_sentences_lite(chunk: list[ASentence]):
                     a, b = int(p[0]), int(p[1])
                 except (TypeError, ValueError):
                     continue  # zła fraza (np. indeks null): pomijamy
+                if len(str(p[2]).split()) < 2:
+                    continue  # „fraza” jednowyrazowa (np. „then”, „put”) to nie wyrażenie — pomijamy
                 if 0 <= a <= b < n:
                     phrases.append({"a": a, "b": b, "label": str(p[2]), "gl": str(p[3]), "ctx": str(p[4] if len(p) > 4 else p[3])})
             got[sid] = {"id": sid, "pl": pl, "words": [], "pairs": pairs, "phrases": phrases}

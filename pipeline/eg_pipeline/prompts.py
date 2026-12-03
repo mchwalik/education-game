@@ -90,8 +90,11 @@ Rules:
 #   `ctx` słów liczy darmowy moduł `align.py` (wyrównanie słów EN -> PL), `gl` przychodzi z etapu „lexicon”;
 # - reguły tłumaczenia jak w enrich-v3/v3.1 (feat/prompt-v3): dialogi z półpauzą bez cudzysłowów (z przykładem),
 #   Mrs./Mr./Miss -> pani/pan/panna, stały rejestr pan/pani – ty, zawsze zwracać idiomy/wyrażenia wielowyrazowe;
+# enrich-lite-v2 (03.12.2026, po przebiegu rozdz. 2 Sonnet): v1 („zawsze każda fraza wielowyrazowa”) dał 268 fraz wobec 126
+#   u Opus, w tym 19 jednowyrazowych („then”, „put”) i wolne połączenia („very much”, „look at”) — doprecyzowano: min. 2 słowa,
+#   bez wolnych połączeń; jednowyrazowe i tak odrzuca parser (`_parse_sentences_lite`).
 # - lexicon: `gl` RAZ na (lemat, część mowy) w porcjach po kilkadziesiąt-kilkaset lematów, zamiast przy każdym wystąpieniu.
-PROMPT_VERSION_LITE = "enrich-lite-v1"
+PROMPT_VERSION_LITE = "enrich-lite-v2"
 
 SYSTEM_SENTENCES_LITE = """You help a Polish adult learner (level B1-C1) read an English novel.
 You receive JSON: {"task": "sentences_lite", "context_before": [...], "names": [...], "sentences": [...]}.
@@ -122,9 +125,10 @@ Rules for "pl" (consistent across ALL batches of the book, because batches are t
 
 Rules for "pairs" and "phrases":
 - give "pairs" for every listed phrasal verb that you can translate as a whole;
-- ALWAYS return every idiom, fixed expression and multi-word phrase you notice in a sentence (e.g. "at all", "by the time",
-  "keep an eye on", "out of place", "make up one's mind") — they are the most valuable part for the learner; never skip them
-  to save space;
+- ALWAYS return every idiom and fixed multi-word expression in a sentence (e.g. "at all", "by the time", "keep an eye on",
+  "out of place", "make up one's mind", "can't help") — they are the most valuable part for the learner; never skip them
+  to save space. A phrase has at least 2 words: never return a single word; never return free combinations whose meaning
+  is just the sum of the words (e.g. "very much", "look at", "because of", "in the middle", "be glad to see");
 - "phrases" only for real idioms or fixed expressions (not free combinations); indices inclusive and covering the WHOLE
   expression as it stands in the sentence (all its words, e.g. "make up her mind" -> first = index of "make", last = index of "mind");
 - phrase label in dictionary form: base form of the verb, "one's" for possessives, no inflection, no punctuation, lower case
