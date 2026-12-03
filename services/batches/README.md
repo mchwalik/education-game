@@ -1,0 +1,93 @@
+# @eg/batches — Worker uruchamiający kolejne batche książki
+
+Mały Cloudflare Worker (`eg-batches`) dla aplikacji-artefaktu Education game. Aplikacja zgłasza, dokąd czytelnik doczytał,
+a Worker sam uruchamia w GitHub Actions przetwarzanie brakujących batchy (reguła z kontraktu: batche `1…k+2`).
+Klucz GitHub jest tylko w sekrecie Workera, nigdy w aplikacji. Instrukcja wdrożenia dla właściciela: [WDROZENIE.md](WDROZENIE.md).
+
+Stan: kod i testy gotowe (44 testy, atrapa GitHuba). Na konto Cloudflare nic nie jest wdrożone.
+
+## Dlaczego MCP, a nie zwykłe `fetch`
+
+Strona artefaktu na claude.ai działa pod polityką CSP: „fetch, XMLHttpRequest and WebSocket to other hosts are blocked”
+(przewodnik serwera artefaktów, temat `pages`, 03.12.2026). Aplikacja **nie może** więc wywołać adresu Workera bezpośrednio, a CORS
+nic tu nie zmienia. Artefakt może natomiast wołać **konektory claude.ai** użytkownika przez capability `mcp`
+(`const mcp = await claude.use("mcp")`). Dlatego Worker jest też serwerem MCP: właściciel dodaje go raz jako
+własny konektor (Settings → Connectors → Add custom connector), a aplikacja woła jego narzędzia. Połączenie do Workera idzie
+wtedy z serwerów Anthropic (stałe adresy wychodzące: `160.79.104.0/21`, `153.61.208.0/20`,
+https://platform.claude.com/docs/en/api/ip-addresses), nie z przeglądarki.
+
+Trasy REST z kontraktu (`/v1/books/...`) też są — do testów `curl`-em i dla przyszłej PWA (`apps/web`).
+
+## Dlaczego osobny Worker, a nie rozbudowa `services/api`
+
+`services/api` wymaga D1, R2 (aktywacja może wymagać karty), Cloudflare Access i własnej domeny w Cloudflare (Access „self-hosted”).
+Strona artefaktu i tak nie ma JWT Access ani nie może wołać obcych hostów. `eg-batches` potrzebuje tylko darmowego konta i
+`npx wrangler deploy` na adresie `*.workers.dev`. Stan (blokady, limity) trzyma jeden Durable Object z magazynem SQLite —
+jedyny typ dostępny w planie Free, tworzony automatycznie przy wdrożeniu (bez `wrangler d1 create`).
+`services/api` zostaje na później (synchronizacja PWA).
+
+## Skąd dane: GitHub, nie R2
+
+Manifest i batche czytamy z gałęzi `books` przez GitHub REST (`GET /repos/{o}/{r}/contents/...?ref=books`,
+`Accept: application/vnd.github.raw+json` — wymagane dla plików 1–100 MB). Powody: pipeline już tam zapisuje wyniki;
+R2 wymagałoby osobnego kroku wysyłki z workflow, aktywacji R2 i kolejnych sekretów. Pamięć podręczna: w pamięci izolatu
+(manifest 15 s, batch 10 min) plus zapytania warunkowe z `If-None-Match` (odpowiedź 304 nie zużywa limitu GitHuba).
+Cache API Cloudflare na `*.workers.dev` nie działa („Workers deployed to custom domains have access to functional cache operations”).
+
+## Uruchamianie przetwarzania
+
+`POST /repos/{o}/{r}/actions/workflows/book.yml/dispatches` z `{ref: "main", inputs: {book_id: "gutenberg:<num>", batches: "3-4", mock}}`.
+Token potrzebuje tylko **Actions: write** i **Contents: read**. `repository_dispatch` (`process_batches`) celowo nie jest używany — wymaga
+**Contents: write** (tabela uprawnień fine-grained tokenów GitHuba). Każdy ciągły zakres batchy = jedno uruchomienie.
+
+Bezpiecznik kosztów: `DISPATCH_MOCK = "true"` w `wrangler.toml` (domyślnie) → workflow dostaje `mock=true` (atrapa modelu, 0 USD,
+nic nie trafia na gałąź `books`). Prawdziwe, płatne przetwarzanie dopiero po zmianie na `"false"`.
+
+## Narzędzia MCP (`POST /mcp/<MCP_PATH_SECRET>`)
+
+| narzędzie       | wejście                                      | wynik (`result.payload` w artefakcie)                                                                               |
+| --------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `book_progress` | `{book: "45", sentence_id: "g45:c03:s0120"}` | `{k, window, requested, in_progress, deferred, limited, runs, failed, usage}` — jak REST `progress`                 |
+| `book_manifest` | `{book}`                                     | `{book_id, etag, manifest}`                                                                                         |
+| `book_batch`    | `{book, n, offset?}`                         | `{book_id, batch, etag, offset, next_offset, total_chars, chunk}` — kawałki po 256 Ki znaków; skleić i `JSON.parse` |
+| `book_status`   | `{book}`                                     | diagnostyka: wysłane batche (`dispatching`/`dispatched`, czas, run_id) i dzisiejsze zużycie limitów                 |
+
+Transport: Streamable HTTP bez sesji, odpowiedź JSON (wersje 2025-11-25, 2025-06-18, 2025-03-26). Błąd narzędzia = `isError: true`
+(w artefakcie odrzucenie `tool_error`, szczegóły w `error.result.structuredContent`).
+
+## REST
+
+| metoda i ścieżka                  | opis                                                                          |
+| --------------------------------- | ----------------------------------------------------------------------------- |
+| `GET /v1/health`                  | bez autoryzacji                                                               |
+| `POST /v1/books/<num>/progress`   | `{sentence_id}` (null = przed startem) → `202 {requested:[n…], …}` jak wyżej  |
+| `GET /v1/books/<num>/manifest`    | treść `manifest.json`, `ETag`, `304`                                          |
+| `GET /v1/books/<num>/batches/<n>` | treść `batches/NNN.json`, `ETag`, `304`; `404` gdy batch jeszcze nie istnieje |
+
+Autoryzacja REST: `Authorization: Bearer <REST_TOKEN>` (brak sekretu = `503`). CORS tylko dla `ALLOWED_ORIGINS` (domyślnie pusto).
+
+## Zabezpieczenia i limity
+
+- MCP: sekret w ścieżce (min. 24 znaki, porównanie w stałym czasie, zły = 404), filtr adresów IP (`MCP_ALLOWED_CIDRS`, domyślnie
+  zakresy Anthropic), odrzucenie obcego nagłówka `Origin` (wymóg specyfikacji MCP), opcjonalnie `MCP_BEARER` (gdy claude.ai
+  pokaże sekcję „Request headers” — funkcja w becie).
+- Lista dozwolonych książek `ALLOWED_BOOKS` (pusta = nic). Numer zdania musi należeć do batcha z manifestu tej książki.
+- Uruchamiane są wyłącznie batche `pending` z okna `1…k+2`, najwcześniejsze najpierw, najwyżej `MAX_BATCHES_PER_CALL` (3) naraz.
+  Nie da się podać własnego zakresu, modelu, gałęzi ani trybu.
+- Blokada przed podwójnym uruchomieniem: Durable Object (wywołania przetwarzane po kolei) — batch wysłany nie jest wysyłany
+  ponownie przez `LOCK_TTL_SECONDS` (30 min), nawet przy równoległych zgłoszeniach. Po tym czasie, jeśli manifest wciąż mówi
+  `pending` (np. przebieg padł), może zostać wysłany jeszcze raz. Nieudany dispatch zwalnia blokadę i zwraca limit.
+- Dzienne limity (doba UTC): `MAX_BATCHES_PER_DAY` (12), `MAX_DISPATCHES_PER_DAY` (12), `MAX_USD_PER_DAY` (5) przy
+  `EST_USD_PER_BATCH` (0,41 = tryb lite + Sonnet sync: ok. 10,9 USD / 6746 zdań × 250).
+- Limit zapytań na minutę: na IP (`RATE_PER_IP_PER_MIN`, REST) i globalny (`RATE_GLOBAL_PER_MIN`, REST + MCP).
+
+## Lokalnie
+
+```bash
+npm install                      # w katalogu głównym repo
+cd services/batches
+npm test                         # vitest w workerd, atrapa GitHuba, żadnych prawdziwych wywołań
+npm run typecheck
+npm run build:dry                # sprawdzenie konfiguracji wrangler bez wdrażania
+cp .dev.vars.example .dev.vars && npm run dev   # http://localhost:8787
+```

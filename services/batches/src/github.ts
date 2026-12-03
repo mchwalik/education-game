@@ -1,0 +1,156 @@
+import type { Config } from './env';
+
+/**
+ * GitHub REST:
+ *  - odczyt pliku z gałęzi wyników: GET /repos/{o}/{r}/contents/{path}?ref=<books>, Accept: application/vnd.github.raw+json
+ *    (pliki 1–100 MB tylko w trybie raw; https://docs.github.com/rest/repos/contents). Token: Contents: read.
+ *  - uruchomienie: POST /repos/{o}/{r}/actions/workflows/{plik}/dispatches {ref, inputs}
+ *    (https://docs.github.com/rest/actions/workflows#create-a-workflow-dispatch-event). Token: Actions: write.
+ *    Dokumentacja podaje odpowiedź 200 z workflow_run_id; starsze opisy — 204. Oba kody traktujemy jako sukces.
+ *    repository_dispatch NIE jest używany: wymaga Contents: write
+ *    (https://docs.github.com/rest/authentication/permissions-required-for-fine-grained-personal-access-tokens).
+ */
+
+export type Fetcher = typeof fetch;
+
+interface CacheEntry {
+  body: string;
+  etag: string | null;
+  fetchedAt: number;
+}
+
+/** Pamięć podręczna w pamięci izolatu (Cache API nie działa na *.workers.dev bez własnej domeny). */
+const cache = new Map<string, CacheEntry>();
+const MAX_ENTRIES = 12;
+
+export function clearCache(): void {
+  cache.clear();
+}
+
+export function invalidate(path: string): void {
+  for (const k of cache.keys()) if (k.endsWith('|' + path)) cache.delete(k);
+}
+
+function headers(token: string, accept: string): Record<string, string> {
+  return {
+    authorization: `Bearer ${token}`,
+    accept,
+    'x-github-api-version': '2022-11-28',
+    'user-agent': 'eg-batches-worker',
+  };
+}
+
+export class GitHubError extends Error {
+  constructor(
+    public code: string,
+    public status: number | null,
+  ) {
+    super(code);
+  }
+}
+
+export interface FileResult {
+  body: string;
+  etag: string | null;
+  cached: boolean;
+}
+
+export async function getFile(
+  cfg: Config,
+  token: string,
+  doFetch: Fetcher,
+  path: string,
+  maxAgeMs: number,
+  now: number,
+): Promise<FileResult | null> {
+  const ck = `${cfg.repo}|${cfg.booksRef}|${path}`;
+  const hit = cache.get(ck);
+  if (hit && now - hit.fetchedAt < maxAgeMs)
+    return { body: hit.body, etag: hit.etag, cached: true };
+  const url = `${cfg.apiBase}/repos/${cfg.repo}/contents/${path}?ref=${encodeURIComponent(cfg.booksRef)}`;
+  const h = headers(token, 'application/vnd.github.raw+json');
+  // Zapytanie warunkowe: 304 nie zużywa limitu GitHuba (dokumentacja „conditional requests”).
+  if (hit?.etag) h['if-none-match'] = hit.etag;
+  let res: Response;
+  try {
+    res = await doFetch(url, { headers: h });
+  } catch {
+    throw new GitHubError('github_unreachable', null);
+  }
+  if (res.status === 304 && hit) {
+    await res.body?.cancel().catch(() => undefined);
+    hit.fetchedAt = now;
+    return { body: hit.body, etag: hit.etag, cached: true };
+  }
+  if (res.status === 404) {
+    await res.body?.cancel().catch(() => undefined);
+    return null;
+  }
+  if (res.status !== 200) {
+    await res.body?.cancel().catch(() => undefined);
+    throw new GitHubError(`github_http_${res.status}`, res.status);
+  }
+  const body = await res.text();
+  const etag = res.headers.get('etag');
+  cache.delete(ck);
+  cache.set(ck, { body, etag, fetchedAt: now });
+  while (cache.size > MAX_ENTRIES) cache.delete(cache.keys().next().value!);
+  return { body, etag, cached: false };
+}
+
+export interface DispatchResult {
+  ok: boolean;
+  status: number | null;
+  runId: string | null;
+  error?: string;
+}
+
+export async function dispatchBatches(
+  cfg: Config,
+  token: string,
+  doFetch: Fetcher,
+  bookNum: string,
+  range: string,
+): Promise<DispatchResult> {
+  const url = `${cfg.apiBase}/repos/${cfg.repo}/actions/workflows/${encodeURIComponent(cfg.workflow)}/dispatches`;
+  // Wejścia book.yml: book_id i batches (kontrakt) oraz mock jawnie (w formularzu domyślnie true).
+  // mock="false" = prawdziwy, PŁATNY przebieg (Claude API); włączany tylko przez DISPATCH_MOCK="false".
+  // Wartości jako tekst (dokumentacja nie precyzuje typu dla wejść boolean — do potwierdzenia pierwszym testem w trybie mock).
+  const body = {
+    ref: cfg.workflowRef,
+    inputs: {
+      book_id: `gutenberg:${bookNum}`,
+      batches: range,
+      mock: cfg.dispatchMock ? 'true' : 'false',
+    },
+  };
+  let res: Response;
+  try {
+    res = await doFetch(url, {
+      method: 'POST',
+      headers: {
+        ...headers(token, 'application/vnd.github+json'),
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    return { ok: false, status: null, runId: null, error: 'github_unreachable' };
+  }
+  if (res.status === 200 || res.status === 204) {
+    let runId: string | null = null;
+    if (res.status === 200) {
+      try {
+        const j = (await res.json()) as { workflow_run_id?: number };
+        if (j.workflow_run_id != null) runId = String(j.workflow_run_id);
+      } catch {
+        /* brak treści — sukces i tak */
+      }
+    } else {
+      await res.body?.cancel().catch(() => undefined);
+    }
+    return { ok: true, status: res.status, runId };
+  }
+  await res.body?.cancel().catch(() => undefined);
+  return { ok: false, status: res.status, runId: null, error: `github_http_${res.status}` };
+}

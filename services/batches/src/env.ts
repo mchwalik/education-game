@@ -1,0 +1,106 @@
+/**
+ * Wiązania i zmienne Workera eg-batches.
+ * Sekrety (wrangler secret put): GITHUB_TOKEN, MCP_PATH_SECRET, opcjonalnie MCP_BEARER, REST_TOKEN.
+ * Zmienne (wrangler.toml [vars]): reszta. Wszystkie liczby jako tekst (tak przekazuje je Cloudflare).
+ */
+export interface AppEnv {
+  COORD: DurableObjectNamespace;
+
+  // --- sekrety ---
+  /** Fine-grained PAT: tylko repo projektu, Actions: write + Contents: read (+ Metadata: read, dodawane automatycznie). */
+  GITHUB_TOKEN?: string;
+  /** Długi losowy ciąg w adresie konektora: https://<worker>/mcp/<MCP_PATH_SECRET>. Brak = MCP wyłączone (503). */
+  MCP_PATH_SECRET?: string;
+  /** Opcjonalnie: wartość nagłówka Authorization (bez "Bearer "), gdy w claude.ai dostępne są „Request headers”. */
+  MCP_BEARER?: string;
+  /** Token Bearer dla trasy REST /v1/* (testy curl-em, przyszła PWA). Brak = REST wyłączone (503). */
+  REST_TOKEN?: string;
+
+  // --- zmienne ---
+  GITHUB_REPO?: string; // "wlasciciel/repo"
+  GITHUB_API_BASE?: string;
+  GITHUB_WORKFLOW?: string; // plik workflow, np. book.yml
+  GITHUB_WORKFLOW_REF?: string; // gałąź z workflow, np. main
+  GITHUB_BOOKS_REF?: string; // gałąź wyników, np. books
+  /** "true" = workflow dostaje mock=true (atrapa modelu, 0 USD) — do pierwszego testu łańcucha. Domyślnie w wrangler.toml: true. */
+  DISPATCH_MOCK?: string;
+  ALLOWED_BOOKS?: string; // numery po przecinku, np. "45"
+  LOOKAHEAD?: string; // reguła wyprzedzenia: k + LOOKAHEAD (kontrakt: 2)
+  MAX_BATCHES_PER_CALL?: string;
+  MAX_BATCHES_PER_DAY?: string;
+  MAX_DISPATCHES_PER_DAY?: string;
+  EST_USD_PER_BATCH?: string; // tylko do raportu dziennego limitu kosztu
+  MAX_USD_PER_DAY?: string;
+  LOCK_TTL_SECONDS?: string; // jak długo batch „wysłany” blokuje ponowne uruchomienie
+  RATE_PER_IP_PER_MIN?: string; // REST: zapytania na minutę z jednego IP
+  RATE_GLOBAL_PER_MIN?: string; // wszystkie zapytania (REST + MCP) na minutę
+  MANIFEST_CACHE_SECONDS?: string;
+  BATCH_CACHE_SECONDS?: string;
+  MCP_CHUNK_CHARS?: string; // rozmiar kawałka batcha w odpowiedzi narzędzia MCP
+  MCP_ALLOWED_CIDRS?: string; // dozwolone adresy wywołań MCP (wychodzące IP Anthropic); "*" = bez filtra
+  ALLOWED_ORIGINS?: string; // CORS dla REST, originy po przecinku; puste = brak CORS
+}
+
+export function num(v: string | undefined, def: number): number {
+  if (v === undefined || v.trim() === '') return def;
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 ? n : def;
+}
+
+export function list(v: string | undefined): string[] {
+  return (v ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+export interface Config {
+  repo: string;
+  apiBase: string;
+  workflow: string;
+  workflowRef: string;
+  booksRef: string;
+  dispatchMock: boolean;
+  allowedBooks: Set<string>;
+  lookahead: number;
+  maxBatchesPerCall: number;
+  maxBatchesPerDay: number;
+  maxDispatchesPerDay: number;
+  estUsdPerBatch: number;
+  maxUsdPerDay: number;
+  lockTtlMs: number;
+  ratePerIpPerMin: number;
+  rateGlobalPerMin: number;
+  manifestCacheMs: number;
+  batchCacheMs: number;
+  mcpChunkChars: number;
+  mcpAllowedCidrs: string[];
+  allowedOrigins: string[];
+}
+
+export function config(env: AppEnv): Config {
+  return {
+    repo: env.GITHUB_REPO ?? '',
+    apiBase: (env.GITHUB_API_BASE || 'https://api.github.com').replace(/\/+$/, ''),
+    workflow: env.GITHUB_WORKFLOW || 'book.yml',
+    workflowRef: env.GITHUB_WORKFLOW_REF || 'main',
+    booksRef: env.GITHUB_BOOKS_REF || 'books',
+    // fail safe: tylko dokładnie "false" włącza prawdziwe (płatne) przebiegi
+    dispatchMock: (env.DISPATCH_MOCK ?? 'true').trim().toLowerCase() !== 'false',
+    allowedBooks: new Set(list(env.ALLOWED_BOOKS)),
+    lookahead: num(env.LOOKAHEAD, 2),
+    maxBatchesPerCall: num(env.MAX_BATCHES_PER_CALL, 3),
+    maxBatchesPerDay: num(env.MAX_BATCHES_PER_DAY, 12),
+    maxDispatchesPerDay: num(env.MAX_DISPATCHES_PER_DAY, 12),
+    estUsdPerBatch: num(env.EST_USD_PER_BATCH, 0.41),
+    maxUsdPerDay: num(env.MAX_USD_PER_DAY, 5),
+    lockTtlMs: num(env.LOCK_TTL_SECONDS, 1800) * 1000,
+    ratePerIpPerMin: num(env.RATE_PER_IP_PER_MIN, 30),
+    rateGlobalPerMin: num(env.RATE_GLOBAL_PER_MIN, 120),
+    manifestCacheMs: num(env.MANIFEST_CACHE_SECONDS, 15) * 1000,
+    batchCacheMs: num(env.BATCH_CACHE_SECONDS, 600) * 1000,
+    mcpChunkChars: Math.max(1024, num(env.MCP_CHUNK_CHARS, 262144)),
+    mcpAllowedCidrs: list(env.MCP_ALLOWED_CIDRS),
+    allowedOrigins: list(env.ALLOWED_ORIGINS),
+  };
+}

@@ -1,0 +1,57 @@
+# Education game - Worker "eg-batches": aplikacja (artefakt claude.ai) zgłasza postęp czytania,
+# Worker uruchamia w GitHub Actions przetwarzanie brakujących batchy książki.
+# Nic tu nie jest tajne. Sekrety ustawia się poleceniem `npx wrangler secret put <NAZWA>` (patrz WDROZENIE.md).
+name = "eg-batches"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+# Adres https://eg-batches.<subdomena-konta>.workers.dev - bez własnej domeny.
+workers_dev = true
+
+# Jeden obiekt Durable Object z magazynem SQLite (jedyny dostępny w planie Free):
+# blokada przed podwójnym uruchomieniem + dzienne limity + limity zapytań.
+[[durable_objects.bindings]]
+name = "COORD"
+class_name = "Coordinator"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Coordinator"]
+
+[vars]
+GITHUB_REPO = "mchwalik/education-game"
+GITHUB_WORKFLOW = "book.yml"
+GITHUB_WORKFLOW_REF = "main"
+GITHUB_BOOKS_REF = "books"
+# BEZPIECZNIK KOSZTÓW: "true" = workflow z atrapą modelu (0 USD, nic nie trafia na gałąź books) - do pierwszego testu.
+# Prawdziwe, płatne przetwarzanie dopiero po zmianie na "false" i ponownym `npx wrangler deploy`.
+DISPATCH_MOCK = "true"
+# Dozwolone książki (numery Project Gutenberg po przecinku). Pusta lista = nic nie wolno uruchomić.
+ALLOWED_BOOKS = "45"
+# Reguła wyprzedzenia z kontraktu: batche 1..k+2.
+LOOKAHEAD = "2"
+# Limity kosztów (nasze decyzje, nie limity Cloudflare). Doba liczona w UTC.
+MAX_BATCHES_PER_CALL = "3"
+MAX_BATCHES_PER_DAY = "12"
+MAX_DISPATCHES_PER_DAY = "12"
+# Szacunek: tryb lite + Sonnet, sync = ok. 10,9 USD / 6746 zdań x 250 zdań = ok. 0,41 USD za batch.
+EST_USD_PER_BATCH = "0.41"
+MAX_USD_PER_DAY = "5"
+# Po ilu sekundach wysłany, a wciąż "pending" w manifeście batch można wysłać ponownie (np. po nieudanym przebiegu).
+LOCK_TTL_SECONDS = "1800"
+RATE_PER_IP_PER_MIN = "30"
+RATE_GLOBAL_PER_MIN = "120"
+MANIFEST_CACHE_SECONDS = "15"
+BATCH_CACHE_SECONDS = "600"
+MCP_CHUNK_CHARS = "262144"
+# Wychodzące adresy IP Anthropic (wywołania narzędzi MCP), https://platform.claude.com/docs/en/api/ip-addresses
+# "*" wyłącza filtr (tylko do diagnostyki).
+MCP_ALLOWED_CIDRS = "160.79.104.0/21,153.61.208.0/20"
+# CORS dla tras REST /v1/* (originy po przecinku). Artefakt claude.ai i tak nie może wołać obcych hostów (CSP),
+# więc domyślnie pusto = brak CORS.
+ALLOWED_ORIGINS = ""
+
+# Sekrety (NIE wpisywać tutaj):
+#   GITHUB_TOKEN     - fine-grained token GitHub: tylko repo education-game, Actions: Read and write, Contents: Read-only
+#   MCP_PATH_SECRET  - długi losowy ciąg (min. 24 znaki), część adresu konektora: https://.../mcp/<MCP_PATH_SECRET>
+#   MCP_BEARER       - opcjonalnie: token w nagłówku Authorization (gdy claude.ai pokazuje sekcję "Request headers")
+#   REST_TOKEN       - opcjonalnie: token Bearer do tras /v1/* (testy curl-em)

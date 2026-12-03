@@ -1,0 +1,119 @@
+/**
+ * Czysta logika reguły wyprzedzenia (kontrakt batchy, 03.12.2026):
+ *   k = numer batcha zawierającego najdalej przeczytane zdanie (0 przed startem)
+ *   -> batche 1…k+2 muszą być ready albo processing.
+ * Bez sieci i bez stanu — łatwe do testowania.
+ */
+
+export type BatchStatus = 'ready' | 'processing' | 'pending';
+
+export interface ManifestBatch {
+  n: number;
+  first_sid: string;
+  last_sid: string;
+  sentences?: number;
+  chapters?: number[];
+  status: BatchStatus | string;
+}
+
+export interface BatchManifest {
+  batches: ManifestBatch[];
+  batches_total?: number;
+}
+
+/** Identyfikator zdania z pipeline'u: g<książka>:c<rozdział>:s<zdanie>, np. g45:c01:s0001. */
+const SID_RE = /^g(\d{1,7}):c(\d{1,4}):s(\d{1,6})$/;
+
+export interface ParsedSid {
+  book: string;
+  chapter: number;
+  sentence: number;
+}
+
+export function parseSid(sid: unknown): ParsedSid | null {
+  if (typeof sid !== 'string' || sid.length > 40) return null;
+  const m = SID_RE.exec(sid);
+  if (!m) return null;
+  return { book: String(Number(m[1])), chapter: Number(m[2]), sentence: Number(m[3]) };
+}
+
+function key(p: ParsedSid): number {
+  return p.chapter * 1_000_000 + p.sentence;
+}
+
+/** Sprawdza minimalny kształt manifestu batchy; zwraca listę posortowaną po n albo null. */
+export function readBatches(manifest: unknown): ManifestBatch[] | null {
+  if (!manifest || typeof manifest !== 'object') return null;
+  const b = (manifest as { batches?: unknown }).batches;
+  if (!Array.isArray(b) || b.length === 0) return null;
+  const out: ManifestBatch[] = [];
+  for (const x of b) {
+    if (!x || typeof x !== 'object') return null;
+    const r = x as ManifestBatch;
+    if (!Number.isInteger(r.n) || r.n < 1) return null;
+    if (!parseSid(r.first_sid) || !parseSid(r.last_sid)) return null;
+    out.push(r);
+  }
+  out.sort((a, c) => a.n - c.n);
+  return out;
+}
+
+/** Numer batcha zawierającego zdanie (0 = brak / przed startem). */
+export function batchOf(batches: ManifestBatch[], sid: ParsedSid): number {
+  const k = key(sid);
+  for (const b of batches) {
+    const lo = key(parseSid(b.first_sid)!);
+    const hi = key(parseSid(b.last_sid)!);
+    if (k >= lo && k <= hi) return b.n;
+  }
+  return 0;
+}
+
+export interface Plan {
+  /** batch najdalej przeczytanego zdania */
+  k: number;
+  /** batche, które według reguły powinny już być ready/processing (1…k+lookahead) */
+  window: number[];
+  /** z okna: status pending w manifeście — kandydaci do uruchomienia */
+  pending: number[];
+  /** z okna: processing w manifeście */
+  processing: number[];
+}
+
+export function plan(batches: ManifestBatch[], k: number, lookahead: number): Plan {
+  const last = Math.min(k + lookahead, batches.length ? batches[batches.length - 1]!.n : 0);
+  const window: number[] = [];
+  const pending: number[] = [];
+  const processing: number[] = [];
+  for (const b of batches) {
+    if (b.n < 1 || b.n > last) continue;
+    window.push(b.n);
+    if (b.status === 'pending') pending.push(b.n);
+    else if (b.status === 'processing') processing.push(b.n);
+  }
+  return { k, window, pending, processing };
+}
+
+/** [3,4,5,8] -> ["3-5","8"] — jeden wpis = jedno uruchomienie workflow. */
+export function toRanges(ns: number[]): string[] {
+  const s = [...new Set(ns)].sort((a, b) => a - b);
+  const out: string[] = [];
+  let i = 0;
+  while (i < s.length) {
+    let j = i;
+    while (j + 1 < s.length && s[j + 1] === s[j]! + 1) j++;
+    out.push(i === j ? String(s[i]) : `${s[i]}-${s[j]}`);
+    i = j + 1;
+  }
+  return out;
+}
+
+export function expandRange(r: string): number[] {
+  const m = /^(\d+)(?:-(\d+))?$/.exec(r);
+  if (!m) return [];
+  const a = Number(m[1]);
+  const b = m[2] ? Number(m[2]) : a;
+  const out: number[] = [];
+  for (let i = a; i <= b; i++) out.push(i);
+  return out;
+}
