@@ -169,7 +169,9 @@ def run(
         if (cfg.run_deadline_seconds or 0) > 0 and not mock:
             client.deadline = time.monotonic() + cfg.run_deadline_seconds  # type: ignore[attr-defined]
         if use_cache if use_cache is not None else not mock:
-            cache = ResponseCache(cache_path, client.model_name, salt=PROMPT_VERSION)
+            # sól = wersja promptu + ustawienia myślenia/effort: odpowiedzi z różnych ustawień się nie mieszają
+            tag = getattr(client, "settings_tag", "") or ""
+            cache = ResponseCache(cache_path, client.model_name, salt=PROMPT_VERSION + (f"|{tag}" if tag else ""))
         with timer.stage("fetch"):
             if source_file:
                 fetched = None

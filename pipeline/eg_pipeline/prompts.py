@@ -27,9 +27,18 @@ enrich-v3.1 (03.12.2026, po przebiegu testowym v3 rozdz. 2: frazy 82 → 33, wyj
   (v3: „Pani Spencer” obok „Mrs. Spencer”);
 - Anne (dziecko) zwraca się do dorosłych spoza najbliższej rodziny przez „pan”/„pani” (+ 3. os.), z właściwym rodzajem
   (Matthew = „pan”); dorośli do Anne — „ty”.
+
+enrich-v3.2 (03.12.2026, po przebiegu v3.1 rozdz. 2: frazy 122, ale część to szum; 2× „wie pani” do Matthew):
+- „phrases”: przykłady czego NIE dawać — luźne połączenia i słowa podstawowe (a little, a lot, look at, in front, good night),
+  question tags (haven't you, ain't it), krótkie odpowiedzi (neither do I); bez duplikatów i wariantów tego samego wyrażenia;
+- półpauza „— ” na początku KAŻDEGO zdania mowy niezależnej, także drugiego i dalszych zdań tej samej wypowiedzi
+  (zdania są pokazywane osobno; v3.1 był niespójny);
+- przykład rejestru: do mężczyzny (Matthew) „wie pan”/„widzi pan”, do kobiety „wie pani”/„widzi pani”.
+Uwaga: od tej wersji myślenie modelu jest domyślnie wyłączone (EG_LLM_THINKING=off, patrz llm.thinking_params) — prompt
+celowo NIE zawiera poleceń „nie myśl” (dokumentacja Sonnet 5.5 odradza je przy between_tools).
 """
 
-PROMPT_VERSION = "enrich-v3.1"
+PROMPT_VERSION = "enrich-v3.2"
 
 SYSTEM_SENTENCES = """You help a Polish adult learner (level B1-C1) read an English novel.
 You receive JSON: {"task": "sentences", "context_before": [...], "names": [...], "sentences": [...]}.
@@ -66,22 +75,28 @@ Rules for "pl" (consistent across ALL batches of the book, because batches are t
 - forms of address: adults who are not close family or friends speak to each other with "pan"/"pani" (+ 3rd person verb);
   family members, close friends, and adults speaking to children use "ty"; keep the same choice for the same pair of
   characters in every sentence. A child (e.g. Anne) speaking to an adult who is not her parent uses "pan" (to a man, e.g.
-  Matthew) or "pani" (to a woman, e.g. Marilla, Mrs. Spencer) with a 3rd person verb, always with the correct gender;
+  Matthew) or "pani" (to a woman, e.g. Marilla, Mrs. Spencer) with a 3rd person verb, always with the correct gender:
+  "you know"/"you see" said to Matthew -> "wie pan"/"widzi pan", said to Marilla -> "wie pani"/"widzi pani";
 - titles before a surname: "Mrs." -> "pani", "Mr." -> "pan", "Miss" -> "panna", written in LOWER CASE inside a sentence
   (capital letter only at the very start of a sentence or utterance), e.g. "Mrs. Spencer" -> "pani Spencer"; never leave
   the English title untranslated; use the same form in every sentence;
 - direct speech MUST follow Polish convention: NEVER keep quotation marks around speech in "pl" (no "...", “...”, „...”,
   '...'). Each utterance starts with a dash "— " and a narration inserted in or after the speech is separated with " — ".
   Example: "Well, Marilla," said Matthew, "I suppose we'd better keep her." -> "— No cóż, Marilla — powiedział Matthew —
-  chyba lepiej ją zatrzymajmy." and "Oh, yes," she said. -> "— O tak — powiedziała." Quotation marks are allowed only
-  for a quoted title or a word cited inside narration, never for dialogue;
+  chyba lepiej ją zatrzymajmy." and "Oh, yes," she said. -> "— O tak — powiedziała." Every sentence is shown on its own,
+  so when one utterance spans several sentences (several ids), EACH of them that is direct speech starts with "— ", also
+  the second and later sentences of the same utterance (e.g. "I'm so glad." -> "— Tak się cieszę."). Quotation marks are
+  allowed only for a quoted title or a word cited inside narration, never for dialogue;
 - translate idioms and fixed expressions with a natural Polish equivalent (Polish idiom where one exists), not word for word.
 
 Rules for "pairs" and "phrases":
 - ALWAYS return every idiom and fixed multi-word expression that occurs in the sentence in "phrases" (e.g. "after all",
   "in fact", "as if", "can't help", "had better", "have no idea", "dare say", "break one's heart"), even when the
   sentence is short or already has "pairs"; use empty lists when there is nothing;
-- "phrases" only for real idioms or fixed expressions (not free combinations); indices inclusive and covering the WHOLE
+- "phrases" only for real idioms or fixed expressions, NOT free combinations or basic words: do NOT return e.g.
+  "a little", "a lot", "look at", "in front", "good night", question tags ("haven't you", "ain't it", "isn't it") or short
+  answers ("neither do I"); return each expression ONCE per sentence and only one label for it (not both "all round" and
+  "all around", not both "used to" and "be used to" for the same words); indices inclusive and covering the WHOLE
   expression as it stands in the sentence (all its words, e.g. "make up her mind" -> a = index of "make", b = index of "mind");
 - "label" in dictionary form: base form of the verb, "one's" for possessives, no inflection, no punctuation, lower case
   (e.g. "make up one's mind", "at all")."""

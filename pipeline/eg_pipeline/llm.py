@@ -185,6 +185,46 @@ def request_key(model: str, rq: "LLMRequest", salt: str = "") -> str:
     return h.hexdigest()
 
 
+THINKING_MODES = ("off", "default")
+EFFORT_LEVELS = ("low", "medium", "high", "xhigh", "max")
+# Modele, na których myślenia NIE da się wyłączyć (dokumentacja: „reject thinking: {type: "disabled"}. Thinking can't be
+# turned off on these models.” — https://platform.claude.com/docs/en/build-with-claude/thinking). Tam „off” = brak pola
+# `thinking`, a ograniczać można tylko przez EG_LLM_EFFORT.
+_THINKING_ALWAYS_ON = ("claude-opus-5-5", "claude-fable-", "claude-mythos-")
+# Sonnet 5.5 odrzuca "disabled" (400); najniższe ustawienie to "between_tools" — bez narzędzi odpowiedź zawiera tylko tekst.
+_THINKING_BETWEEN_TOOLS = ("claude-sonnet-5-5",)
+
+
+def thinking_params(cfg: LLMConfig) -> dict:
+    """Dodatkowe parametry Messages API / Batch API (`params`) sterujące myśleniem: `thinking` i `output_config.effort`.
+    Źródło: https://platform.claude.com/docs/en/build-with-claude/thinking (tabela „Model | No thinking field | … | disabled”)
+    oraz https://platform.claude.com/docs/en/build-with-claude/effort. „off” i „between_tools”/„disabled” działają tylko
+    przy effort high lub niższym — xhigh/max z off to błąd konfiguracji (API zwróciłoby 400 dla każdego żądania)."""
+    mode = (getattr(cfg, "thinking", None) or "off").lower()
+    effort = getattr(cfg, "effort", None) or None
+    if mode not in THINKING_MODES:
+        raise LLMError(f"nieznane EG_LLM_THINKING: {mode!r} (off|default)")
+    if effort is not None and effort not in EFFORT_LEVELS:
+        raise LLMError(f"nieznane EG_LLM_EFFORT: {effort!r} ({'|'.join(EFFORT_LEVELS)})")
+    out: dict = {}
+    model = (cfg.model or "").lower()
+    if mode == "off" and not model.startswith(_THINKING_ALWAYS_ON):
+        if effort in ("xhigh", "max"):
+            raise LLMError(f"EG_LLM_THINKING=off wymaga EG_LLM_EFFORT high lub niższego (jest {effort}) — API zwróciłoby 400")
+        out["thinking"] = {"type": "between_tools" if model.startswith(_THINKING_BETWEEN_TOOLS) else "disabled"}
+    if effort:
+        out["output_config"] = {"effort": effort}
+    return out
+
+
+def settings_tag(cfg: LLMConfig) -> str:
+    """Krótki opis ustawień wpływających na odpowiedź (do klucza cache i raportu), np. 'thinking=between_tools;effort=-'."""
+    p = thinking_params(cfg)
+    th = p.get("thinking", {}).get("type", "default")
+    ef = p.get("output_config", {}).get("effort", "-")
+    return f"thinking={th};effort={ef}"
+
+
 def require_budget(cfg: LLMConfig) -> int:
     """Prawdziwy przebieg wymaga jawnego limitu (jak EG_LLM_MODEL): bez niego odmawiamy startu."""
     if not cfg.token_budget or cfg.token_budget <= 0:
@@ -213,6 +253,8 @@ class LLMResponse:
     output_tokens: int = 0
     cache_read_tokens: int = 0
     cache_write_tokens: int = 0
+    thinking_tokens: int = 0  # usage.output_tokens_details.thinking_tokens (część output_tokens), jeśli API to podaje
+    thinking_blocks: int = 0  # liczba bloków content typu thinking/redacted_thinking w odpowiedzi
 
 
 @dataclass
@@ -224,6 +266,10 @@ class Usage:
     cache_read_tokens: int = 0
     cache_write_tokens: int = 0
     by_stage: dict[str, dict[str, int]] = field(default_factory=dict)
+    thinking_tokens: int = 0
+    thinking_blocks: int = 0
+    responses_with_thinking: int = 0
+    settings: str = ""  # settings_tag(cfg) — jak skonfigurowano myślenie/effort (ustawia klient)
     truncated_count: int = 0
     truncated_output_tokens: int = 0  # tokeny wyjścia uciętych odpowiedzi — zapłacone i wyrzucone (żądanie idzie do podziału)
     truncated: list[dict] = field(default_factory=list)  # szczegóły pierwszych TRUNCATED_LIST_MAX ucięć
@@ -249,6 +295,10 @@ class Usage:
         self.output_tokens += r.output_tokens
         self.cache_read_tokens += r.cache_read_tokens
         self.cache_write_tokens += r.cache_write_tokens
+        self.thinking_tokens += r.thinking_tokens
+        self.thinking_blocks += r.thinking_blocks
+        if r.thinking_blocks or r.thinking_tokens:
+            self.responses_with_thinking += 1
         s = self.by_stage.setdefault(stage, {"requests": 0, "input_tokens": 0, "output_tokens": 0})
         s["requests"] += 1
         s["input_tokens"] += r.input_tokens
@@ -300,6 +350,10 @@ class Usage:
             "cache_write_tokens": self.cache_write_tokens,
             "total_tokens": self.total + self.cache_read_tokens + self.cache_write_tokens,
             "by_stage": self.by_stage,
+            "thinking_settings": self.settings,
+            "thinking_tokens": self.thinking_tokens,
+            "thinking_blocks": self.thinking_blocks,
+            "responses_with_thinking": self.responses_with_thinking,
             "truncated_count": self.truncated_count,
             "truncated_output_tokens": self.truncated_output_tokens,
             "truncated": self.truncated,
@@ -349,6 +403,9 @@ def _usage_of(message: Any) -> dict:
         "output_tokens": getattr(u, "output_tokens", 0) or 0,
         "cache_read_tokens": getattr(u, "cache_read_input_tokens", 0) or 0,
         "cache_write_tokens": getattr(u, "cache_creation_input_tokens", 0) or 0,
+        "thinking_tokens": getattr(getattr(u, "output_tokens_details", None), "thinking_tokens", 0) or 0,
+        "thinking_blocks": sum(1 for b in (getattr(message, "content", None) or [])
+                               if getattr(b, "type", "") in ("thinking", "redacted_thinking")),
     }
 
 
@@ -367,7 +424,9 @@ class AnthropicSyncClient:
         self.cfg = cfg
         self.model_name = cfg.model
         self.model_version = ""  # uzupełniane z `message.model` po pierwszej odpowiedzi
-        self.usage = Usage()
+        self._extra = thinking_params(cfg)  # thinking / output_config (EG_LLM_THINKING, EG_LLM_EFFORT)
+        self.settings_tag = settings_tag(cfg)
+        self.usage = Usage(settings=self.settings_tag)
         self.deadline: float | None = None  # time.monotonic() końca przebiegu (ustawia pipeline)
 
     RETRY_ERRORS = ("RateLimitError", "OverloadedError", "InternalServerError", "APIConnectionError", "APITimeoutError")
@@ -389,6 +448,7 @@ class AnthropicSyncClient:
                 max_tokens=rq.max_tokens,
                 system=_system_blocks(rq.system),
                 messages=[{"role": "user", "content": rq.user}],
+                **self._extra,
             )
             self.model_version = getattr(msg, "model", "") or self.model_version
             self.usage.note_raw(rq.custom_id, rq.stage, msg)
@@ -456,6 +516,7 @@ class AnthropicSyncClient:
                     max_tokens=rq.max_tokens,
                     system=_system_blocks(rq.system),
                     messages=[{"role": "user", "content": rq.user}],
+                    **self._extra,
                 )
                 self.model_version = getattr(msg, "model", "") or self.model_version
                 self.usage.note_raw(rq.custom_id, rq.stage, msg)
@@ -492,7 +553,9 @@ class AnthropicBatchClient:
         self.state_dir = Path(state_dir) if state_dir else None
         self.model_name = cfg.model
         self.model_version = ""
-        self.usage = Usage()
+        self._extra = thinking_params(cfg)
+        self.settings_tag = settings_tag(cfg)
+        self.usage = Usage(settings=self.settings_tag)
         self.deadline: float | None = None  # time.monotonic() końca przebiegu (ustawia pipeline)
         self.cancel_grace_seconds = 300  # ile czekamy na zakończenie anulowanej partii (żeby odebrać to, co już policzono)
 
@@ -500,7 +563,7 @@ class AnthropicBatchClient:
     def _state_file(self, requests: list[LLMRequest]) -> Path | None:
         if not self.state_dir:
             return None
-        wave = hashlib.sha256("\n".join(sorted(request_key(self.cfg.model, rq) for rq in requests)).encode()).hexdigest()
+        wave = hashlib.sha256("\n".join(sorted(request_key(self.cfg.model, rq, self.settings_tag) for rq in requests)).encode()).hexdigest()
         return self.state_dir / f"batch-{wave[:32]}.json"
 
     def _reattach(self, path: Path | None) -> Any | None:
@@ -572,6 +635,7 @@ class AnthropicBatchClient:
                             "max_tokens": rq.max_tokens,
                             "system": _system_blocks(rq.system),
                             "messages": [{"role": "user", "content": rq.user}],
+                            **self._extra,
                         },
                     }
                     for rq in requests
@@ -610,6 +674,7 @@ class MockLLM:
     mode = "mock"
     model_name = MOCK_MODEL_NAME
     model_version = "0"
+    settings_tag = ""  # atrapa nie myśli; pusty tag = klucz cache jak dawniej
 
     def __init__(self) -> None:
         self.usage = Usage()

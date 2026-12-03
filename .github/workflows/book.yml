@@ -170,6 +170,9 @@ jobs:
       TARGET_BRANCH: ${{ inputs.target_branch || 'books' }}
       EG_SENTENCES_PER_REQUEST: ${{ inputs.sentences_per_request || vars.EG_SENTENCES_PER_REQUEST }}
       EG_LLM_MAX_TOKENS: ${{ vars.EG_LLM_MAX_TOKENS }}
+      # myślenie modelu: puste = off (najniższe ustawienie modelu); default = adaptacyjne myślenie API; effort puste = domyślny modelu
+      EG_LLM_THINKING: ${{ vars.EG_LLM_THINKING }}
+      EG_LLM_EFFORT: ${{ vars.EG_LLM_EFFORT }}
       EG_GAMES_PER_CHAPTER: ${{ vars.EG_GAMES_PER_CHAPTER }}
       EG_TOKEN_BUDGET: ${{ vars.EG_TOKEN_BUDGET }}
       # ceny z repo dotyczą modelu z EG_LLM_MODEL; przy innym modelu z formularza koszt = null (bez zgadywania)

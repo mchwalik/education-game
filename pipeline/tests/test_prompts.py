@@ -26,7 +26,7 @@ def sents(nlp):
 
 
 def test_prompt_version_bumped_and_rules_present():
-    assert prompts.PROMPT_VERSION == "enrich-v3.1"
+    assert prompts.PROMPT_VERSION == "enrich-v3.2"
     s, g = prompts.SYSTEM_SENTENCES, prompts.SYSTEM_GAMES
     for needle in ("copied EXACTLY", "DICTIONARY FORM", "No comments", "ORIGINAL English spelling", '"pan"/"pani"', "dash",
                    "Polish idiom", "WHOLE", "dictionary form", "context_before"):
@@ -117,3 +117,15 @@ def test_mock_ctx_is_in_translation_so_no_warnings(sents):
     st = BookState()
     enrich_sentences(sents, 1, MockLLM(), LLMConfig(sentences_per_request=2), st)
     assert not [w for w in st.warnings if "ctx" in w]
+
+
+def test_v32_phrase_negatives_dash_continuation_and_gendered_address():
+    s = prompts.SYSTEM_SENTENCES
+    assert prompts.PROMPT_VERSION == "enrich-v3.2"
+    for bad in ("a little", "a lot", "look at", "good night", "haven't you"):
+        assert f'"{bad}"' in s, bad
+    assert "do NOT return" in s and "ONCE per sentence" in s
+    assert "EACH of them that is direct speech starts with" in s and "second and later sentences" in s
+    assert '"wie pan"/"widzi pan"' in s and '"wie pani"/"widzi pani"' in s
+    # dokumentacja Sonnet 5.5 (between_tools): bez poleceń „nie myśl” w prompcie
+    assert "think" not in s.lower()

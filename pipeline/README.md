@@ -69,6 +69,8 @@ nagłówki, ponowienia, zgłoszenie błędu; CLI).
 | `EG_LLM_MODE` | `sync` (Messages API) albo `batch` (Message Batches API) | `sync` lokalnie, `batch` w workflow |
 | `EG_SENTENCES_PER_REQUEST` | zdań na żądanie | 12 |
 | `EG_LLM_MAX_TOKENS` | limit odpowiedzi na żądanie | 8000 |
+| `EG_LLM_THINKING` | `off` = najniższe myślenie, jakie model przyjmuje (Sonnet 5.5: `thinking: {type: between_tools}`; Haiku 5.5 / starsze: `{type: disabled}`; Opus 5.5 nie pozwala wyłączyć — pole pomijane); `default` = bez pola `thinking` (adaptacyjne myślenie). Wchodzi do klucza cache. Źródło: platform.claude.com/docs/en/build-with-claude/thinking | off |
+| `EG_LLM_EFFORT` | `output_config.effort`: low/medium/high/xhigh/max; puste = domyślny poziom modelu. Przy `off` tylko ≤ high. Wchodzi do klucza cache | (puste) |
 | `EG_GAMES_PER_CHAPTER` | zdań-kandydatów do gier na rozdział | 8 |
 | `EG_TOKEN_BUDGET` | twardy limit tokenów (wejście+wyjście) na przebieg; **WYMAGANY w prawdziwym przebiegu** (bez niego odmowa startu, jak przy `EG_LLM_MODEL`); w `--mock` niepotrzebny | brak (wartość wybiera Marcin) |
 | `EG_CHAPTERS_PER_WAVE` | ile rozdziałów w jednym wywołaniu modelu (fala); tryb batch: jedna partia na falę | batch: wszystkie wybrane; sync: 1 |

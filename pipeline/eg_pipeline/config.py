@@ -57,6 +57,12 @@ class LLMConfig:
     # podaje 50 procent; wartość można nadpisać.
     batch_discount: float = field(default_factory=lambda: float(os.environ.get("EG_BATCH_DISCOUNT", "0.5")))
     games_per_chapter: int = field(default_factory=lambda: _int("EG_GAMES_PER_CHAPTER", 8))
+    # Myślenie modelu (patrz llm.thinking_params). off = najniższe ustawienie, jakie dany model przyjmuje
+    # (Sonnet 5.5: {"type": "between_tools"}; Haiku 5.5 i starsze: {"type": "disabled"}; Opus 5.5 / Fable / Mythos: nie da się
+    # wyłączyć — pole pomijane, zostaje tylko effort); default = nie wysyłamy pola `thinking` (domyślne adaptacyjne myślenie).
+    thinking: str = field(default_factory=lambda: (os.environ.get("EG_LLM_THINKING") or "off").strip().lower())
+    # output_config.effort: low|medium|high|xhigh|max; puste = domyślny poziom modelu (pole nie jest wysyłane).
+    effort: str | None = field(default_factory=lambda: (os.environ.get("EG_LLM_EFFORT") or "").strip().lower() or None)
 
 
 @dataclass
