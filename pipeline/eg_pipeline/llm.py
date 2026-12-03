@@ -46,6 +46,52 @@ class StopWithPartial(LLMError):
 TRUNCATED_ERROR = "odpowiedź ucięta (max_tokens)"
 TRUNCATED_LIST_MAX = 50  # ile uciętych odpowiedzi opisać szczegółowo w report.json (liczniki obejmują wszystkie)
 TRUNCATED_TAIL_CHARS = 300
+RAW_SAMPLES_MAX = 5  # ile surowych odpowiedzi API (tekst + bloki content + stop_reason + usage) zapisać do out/book/raw-samples.json
+RAW_BLOCK_PREVIEW_CHARS = 2000  # bloki inne niż text (np. thinking) — tylko długość i początek treści
+
+
+def _dump(obj: Any) -> Any:
+    """Obiekt SDK (pydantic) → dict; inne obiekty → słownik publicznych atrybutów prostych typów."""
+    if obj is None or isinstance(obj, (str, int, float, bool, list, dict)):
+        return obj
+    md = getattr(obj, "model_dump", None)
+    if callable(md):
+        try:
+            return md()
+        except Exception:  # noqa: BLE001
+            pass
+    return {k: v for k, v in vars(obj).items() if not k.startswith("_") and isinstance(v, (str, int, float, bool, type(None)))} \
+        if hasattr(obj, "__dict__") else str(obj)
+
+
+def raw_sample(custom_id: str, stage: str, message: Any) -> dict:
+    """Diagnostyka jednej surowej odpowiedzi: typy i długości bloków `content`, pełny tekst bloków text, stop_reason, usage.
+    Cel: sprawdzić, czy JSON jest zwarty i czy tokeny wyjścia nie idą na bloki niewidoczne po `_text_of` (np. thinking)."""
+    blocks = []
+    for b in getattr(message, "content", None) or []:
+        typ = getattr(b, "type", "") or type(b).__name__
+        if typ == "text":
+            t = getattr(b, "text", "") or ""
+            blocks.append({"type": typ, "chars": len(t), "text": t})
+        else:
+            body = getattr(b, "thinking", None) or getattr(b, "data", None) or getattr(b, "text", None) or ""
+            body = body if isinstance(body, str) else json.dumps(_dump(body), ensure_ascii=False, default=str)
+            blocks.append({"type": typ, "chars": len(body), "preview": body[:RAW_BLOCK_PREVIEW_CHARS]})
+    text = _text_of(message)
+    usage = _dump(getattr(message, "usage", None))
+    out_tok = (usage or {}).get("output_tokens") if isinstance(usage, dict) else None
+    return {
+        "custom_id": custom_id,
+        "stage": stage,
+        "model": getattr(message, "model", ""),
+        "stop_reason": getattr(message, "stop_reason", ""),
+        "content_types": [b["type"] for b in blocks],
+        "content": blocks,
+        "usage": usage,
+        "text_chars": len(text),
+        "text_newlines": text.count("\n"),
+        "chars_per_output_token": round(len(text) / out_tok, 3) if out_tok else None,
+    }
 
 
 def _is_truncated(r: "LLMResponse") -> bool:
@@ -181,6 +227,17 @@ class Usage:
     truncated_count: int = 0
     truncated_output_tokens: int = 0  # tokeny wyjścia uciętych odpowiedzi — zapłacone i wyrzucone (żądanie idzie do podziału)
     truncated: list[dict] = field(default_factory=list)  # szczegóły pierwszych TRUNCATED_LIST_MAX ucięć
+    raw_samples: list[dict] = field(default_factory=list)  # pierwsze RAW_SAMPLES_MAX surowe odpowiedzi (diagnostyka)
+    _raw_lock: threading.Lock = field(default_factory=threading.Lock, repr=False, compare=False)
+
+    def note_raw(self, custom_id: str, stage: str, message: Any) -> None:
+        with self._raw_lock:
+            if len(self.raw_samples) >= RAW_SAMPLES_MAX:
+                return
+            try:
+                self.raw_samples.append(raw_sample(custom_id, stage, message))
+            except Exception as e:  # noqa: BLE001 — diagnostyka nigdy nie psuje przebiegu
+                self.raw_samples.append({"custom_id": custom_id, "stage": stage, "error": f"{type(e).__name__}: {e}"[:300]})
 
     def add(self, r: LLMResponse, stage: str, rq: LLMRequest | None = None, model: str = "") -> None:
         self.requests += 1
@@ -334,6 +391,7 @@ class AnthropicSyncClient:
                 messages=[{"role": "user", "content": rq.user}],
             )
             self.model_version = getattr(msg, "model", "") or self.model_version
+            self.usage.note_raw(rq.custom_id, rq.stage, msg)
             text = _text_of(msg)
             err = TRUNCATED_ERROR if getattr(msg, "stop_reason", "") == "max_tokens" else None
             return LLMResponse(rq.custom_id, text, err, **_usage_of(msg))
@@ -400,6 +458,7 @@ class AnthropicSyncClient:
                     messages=[{"role": "user", "content": rq.user}],
                 )
                 self.model_version = getattr(msg, "model", "") or self.model_version
+                self.usage.note_raw(rq.custom_id, rq.stage, msg)
                 text = _text_of(msg)
                 err = TRUNCATED_ERROR if getattr(msg, "stop_reason", "") == "max_tokens" else None
                 r = LLMResponse(rq.custom_id, text, err, **_usage_of(msg))
@@ -460,6 +519,8 @@ class AnthropicBatchClient:
             res = entry.result
             if res.type == "succeeded":
                 self.model_version = getattr(res.message, "model", "") or self.model_version
+                stage = next((rq.stage for rq in requests if rq.custom_id == entry.custom_id), "")
+                self.usage.note_raw(entry.custom_id, stage, res.message)
                 err = TRUNCATED_ERROR if getattr(res.message, "stop_reason", "") == "max_tokens" else None
                 r = LLMResponse(entry.custom_id, _text_of(res.message), err, **_usage_of(res.message))
             else:

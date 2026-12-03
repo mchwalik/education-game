@@ -379,5 +379,6 @@ jobs:
             pipeline/out/book/manifest.json
             pipeline/out/book/chapters/*.json
             pipeline/out/book/report.json
+            pipeline/out/book/raw-samples.json
           if-no-files-found: ignore
           retention-days: 7

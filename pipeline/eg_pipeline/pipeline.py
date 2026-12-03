@@ -148,6 +148,12 @@ def run(
     job_id = job_id_from_env()
     cache_path = Path(cache_dir) if cache_dir else out_dir / "llm-cache"
 
+    def write_raw_samples() -> None:
+        """Próbka surowych odpowiedzi modelu (diagnostyka kosztu wyjścia) — osobny plik, trafia do artefaktu przebiegu."""
+        samples = getattr(getattr(client, "usage", None), "raw_samples", None) if client is not None else None
+        if samples:
+            (out_dir / "raw-samples.json").write_text(json.dumps(samples, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
+
     def partial_report(extra: dict) -> dict:
         rep = {"book_id": book_id, "job_id": job_id, "mock": mock, "chapters_ready": sorted(ready), "chapters_processed": processed,
                "chapters_skipped_ready": skipped_ready, "warnings": warnings, **extra}
@@ -336,6 +342,7 @@ def run(
         if cache is not None:
             report["cache"] = {"hits": cache.hits, "writes": cache.writes, "truncated_hits": cache.truncated_hits, "dir": str(cache.dir)}
         (out_dir / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+        write_raw_samples()
         return RunResult(manifest, report, out_dir)
     except Exception as e:
         incomplete = isinstance(e, ResumableStop)
@@ -349,6 +356,10 @@ def run(
                                  "--from-chapter N pomija wcześniejsze"}})
         msg = (("PRZERWANO DO WZNOWIENIA: " if incomplete else "") + f"{type(e).__name__}: {e}")[:500]
         (out_dir / "report.json").write_text(json.dumps(partial_report(extra), ensure_ascii=False, indent=2), encoding="utf-8")
+        try:
+            write_raw_samples()
+        except Exception:  # noqa: BLE001
+            pass
         if api:
             try:
                 api.post_status(book_id, "error", job_id=job_id, message=msg, event_id=error_event_id)

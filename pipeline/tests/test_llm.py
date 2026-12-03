@@ -381,3 +381,22 @@ def test_no_truncation_gives_zeroes():
     c.complete([LLMRequest("x", "s", json.dumps({"task": "sentences", "sentences": []}), 10)])
     rep = c.usage.report(cfg(), c.mode, True)
     assert (rep["truncated_count"], rep["truncated_output_tokens"], rep["truncated"]) == (0, 0, [])
+
+
+# --- diagnostyka surowych odpowiedzi (raw-samples.json) ---------------------------------------------------------------
+def test_raw_samples_capture_block_types_stop_reason_usage_and_cap():
+    from eg_pipeline.llm import RAW_SAMPLES_MAX
+
+    think = NS(content=[NS(type="thinking", thinking="hmm " * 10), NS(type="text", text='{"a":1}')],
+               usage=NS(input_tokens=3, output_tokens=4, cache_read_input_tokens=0, cache_creation_input_tokens=0),
+               model="m-1", stop_reason="end_turn")
+    replies = [think] + [msg('{\n  "b": 2\n}', o=7) for _ in range(RAW_SAMPLES_MAX + 2)]
+    c = AnthropicSyncClient(cfg(), client=NS(messages=FakeMessages(replies)))
+    c.complete([LLMRequest(f"r{i}", "s", "u", 100) for i in range(RAW_SAMPLES_MAX + 3)])
+    raw = c.usage.raw_samples
+    assert len(raw) == RAW_SAMPLES_MAX
+    assert raw[0]["content_types"] == ["thinking", "text"] and raw[0]["content"][0]["chars"] == 40
+    assert raw[0]["content"][1]["text"] == '{"a":1}' and raw[0]["stop_reason"] == "end_turn"
+    assert raw[0]["usage"]["output_tokens"] == 4 and raw[0]["chars_per_output_token"] == round(7 / 4, 3)
+    assert raw[1]["text_newlines"] == 2 and raw[1]["stage"] == "enrich"
+    json.dumps(raw)  # serializowalne do raw-samples.json

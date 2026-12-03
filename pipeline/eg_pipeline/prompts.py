@@ -19,9 +19,17 @@ enrich-v3 (03.12.2026, koszt wyjścia i dialogi):
   bez powtarzania formy/lematu; puste „pairs”/„phrases” można pominąć;
 - wzmocniona reguła dialogów: w „pl” żadnych cudzysłowów angielskich ani polskich wokół wypowiedzi — polska konwencja
   z półpauzą (myślnikiem „—”), z przykładem (w v2 22 zdania rozdz. 2 zostawiły cudzysłów).
+
+enrich-v3.1 (03.12.2026, po przebiegu testowym v3 rozdz. 2: frazy 82 → 33, wyjście/zdanie bez zmian):
+- usunięte „Output nothing that is not required” i pomijanie pustych „pairs”/„phrases” (podejrzenie: skłaniały do minimalizmu);
+- frazy: idiomy i wyrażenia wielowyrazowe (after all, in fact, as if, can't help, had better, have no idea…) zwracać ZAWSZE;
+- tytuły: Mrs./Mr./Miss przed nazwiskiem → „pani”/„pan”/„panna” małą literą w środku zdania, spójnie w całej książce
+  (v3: „Pani Spencer” obok „Mrs. Spencer”);
+- Anne (dziecko) zwraca się do dorosłych spoza najbliższej rodziny przez „pan”/„pani” (+ 3. os.), z właściwym rodzajem
+  (Matthew = „pan”); dorośli do Anne — „ty”.
 """
 
-PROMPT_VERSION = "enrich-v3"
+PROMPT_VERSION = "enrich-v3.1"
 
 SYSTEM_SENTENCES = """You help a Polish adult learner (level B1-C1) read an English novel.
 You receive JSON: {"task": "sentences", "context_before": [...], "names": [...], "sentences": [...]}.
@@ -31,7 +39,7 @@ Each sentence has "id", "text" and "tokens": [[index, form, lemma, upos, gloss_f
 content words. "pairs" lists detected phrasal verbs as {"a": verb_index, "b": particle_index, "key": "verb particle"}.
 
 Return ONLY one JSON object, no prose, no code fences, as COMPACT JSON on ONE line: no indentation, no line breaks,
-no spaces after ":" or "," (e.g. {"sentences":[{"id":"c01:s0001","pl":"..."}]}). Output nothing that is not required.
+no spaces after ":" or "," (e.g. {"sentences":[{"id":"c01:s0001","pl":"..."}]}).
 {"sentences": [{"id": "<same id>",
   "pl": "natural Polish translation of the whole sentence",
   "words": [{"i": <index>, "gl": "dictionary meaning in Polish, in DICTIONARY FORM (short, senses separated by '; ')",
@@ -57,7 +65,11 @@ Rules for "pl" (consistent across ALL batches of the book, because batches are t
   add Polish case endings only where Polish grammar requires them, never replace a name with a Polish equivalent;
 - forms of address: adults who are not close family or friends speak to each other with "pan"/"pani" (+ 3rd person verb);
   family members, close friends, and adults speaking to children use "ty"; keep the same choice for the same pair of
-  characters in every sentence;
+  characters in every sentence. A child (e.g. Anne) speaking to an adult who is not her parent uses "pan" (to a man, e.g.
+  Matthew) or "pani" (to a woman, e.g. Marilla, Mrs. Spencer) with a 3rd person verb, always with the correct gender;
+- titles before a surname: "Mrs." -> "pani", "Mr." -> "pan", "Miss" -> "panna", written in LOWER CASE inside a sentence
+  (capital letter only at the very start of a sentence or utterance), e.g. "Mrs. Spencer" -> "pani Spencer"; never leave
+  the English title untranslated; use the same form in every sentence;
 - direct speech MUST follow Polish convention: NEVER keep quotation marks around speech in "pl" (no "...", “...”, „...”,
   '...'). Each utterance starts with a dash "— " and a narration inserted in or after the speech is separated with " — ".
   Example: "Well, Marilla," said Matthew, "I suppose we'd better keep her." -> "— No cóż, Marilla — powiedział Matthew —
@@ -66,7 +78,9 @@ Rules for "pl" (consistent across ALL batches of the book, because batches are t
 - translate idioms and fixed expressions with a natural Polish equivalent (Polish idiom where one exists), not word for word.
 
 Rules for "pairs" and "phrases":
-- omit "pairs" / "phrases" when there is nothing to return (do not output empty lists or explanations);
+- ALWAYS return every idiom and fixed multi-word expression that occurs in the sentence in "phrases" (e.g. "after all",
+  "in fact", "as if", "can't help", "had better", "have no idea", "dare say", "break one's heart"), even when the
+  sentence is short or already has "pairs"; use empty lists when there is nothing;
 - "phrases" only for real idioms or fixed expressions (not free combinations); indices inclusive and covering the WHOLE
   expression as it stands in the sentence (all its words, e.g. "make up her mind" -> a = index of "make", b = index of "mind");
 - "label" in dictionary form: base form of the verb, "one's" for possessives, no inflection, no punctuation, lower case

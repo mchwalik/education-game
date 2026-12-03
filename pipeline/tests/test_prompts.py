@@ -26,7 +26,7 @@ def sents(nlp):
 
 
 def test_prompt_version_bumped_and_rules_present():
-    assert prompts.PROMPT_VERSION == "enrich-v3"
+    assert prompts.PROMPT_VERSION == "enrich-v3.1"
     s, g = prompts.SYSTEM_SENTENCES, prompts.SYSTEM_GAMES
     for needle in ("copied EXACTLY", "DICTIONARY FORM", "No comments", "ORIGINAL English spelling", '"pan"/"pani"', "dash",
                    "Polish idiom", "WHOLE", "dictionary form", "context_before"):
@@ -43,7 +43,16 @@ def test_v3_compact_json_glossed_only_and_dialogue_rules():
     assert 'exactly the keys "i", "gl", "ctx"' in s
     assert "NEVER keep quotation marks" in s and "„...”" in s
     assert "— No cóż, Marilla — powiedział Matthew —" in s  # przykład dialogu z półpauzą
-    assert 'omit "pairs" / "phrases"' in s
+    assert 'omit "pairs" / "phrases"' not in s and "Output nothing that is not required" not in s
+
+
+def test_v31_phrases_always_titles_and_address():
+    s = prompts.SYSTEM_SENTENCES
+    assert "ALWAYS return every idiom and fixed multi-word expression" in s
+    for idiom in ("after all", "in fact", "as if", "can't help", "had better", "have no idea"):
+        assert f'"{idiom}"' in s, idiom
+    assert '"Mrs." -> "pani", "Mr." -> "pan"' in s and "LOWER CASE" in s and '"pani Spencer"' in s
+    assert "A child (e.g. Anne) speaking to an adult" in s and "correct gender" in s
 
 
 @pytest.mark.parametrize("raw,clean", [
