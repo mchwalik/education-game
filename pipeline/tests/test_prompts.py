@@ -26,7 +26,7 @@ def sents(nlp):
 
 
 def test_prompt_version_bumped_and_rules_present():
-    assert prompts.PROMPT_VERSION == "enrich-v3.2"
+    assert prompts.PROMPT_VERSION == "enrich-v3.3"
     s, g = prompts.SYSTEM_SENTENCES, prompts.SYSTEM_GAMES
     for needle in ("copied EXACTLY", "DICTIONARY FORM", "No comments", "ORIGINAL English spelling", '"pan"/"pani"', "dash",
                    "Polish idiom", "WHOLE", "dictionary form", "context_before"):
@@ -121,11 +121,26 @@ def test_mock_ctx_is_in_translation_so_no_warnings(sents):
 
 def test_v32_phrase_negatives_dash_continuation_and_gendered_address():
     s = prompts.SYSTEM_SENTENCES
-    assert prompts.PROMPT_VERSION == "enrich-v3.2"
+    assert prompts.PROMPT_VERSION == "enrich-v3.3"
     for bad in ("a little", "a lot", "look at", "good night", "haven't you"):
         assert f'"{bad}"' in s, bad
     assert "do NOT return" in s and "ONCE per sentence" in s
     assert "EACH of them that is direct speech starts with" in s and "second and later sentences" in s
     assert '"wie pan"/"widzi pan"' in s and '"wie pani"/"widzi pani"' in s
     # dokumentacja Sonnet 5.5 (between_tools): bez poleceń „nie myśl” w prompcie
+    assert "think" not in s.lower()
+
+
+def test_v33_inflected_idioms_normalized_and_narrowed_negatives():
+    s = prompts.SYSTEM_SENTENCES
+    assert prompts.PROMPT_VERSION == "enrich-v3.3"
+    for src, label in (("felt sorry", "feel sorry"), ("make much real difference", "make a difference"),
+                       ("out of the kindness of his heart", "out of the kindness of one's heart"),
+                       ("came out of her reverie", "come out of one's reverie"), ("I should say", "I should say")):
+        assert f'"{src}" -> "{label}"' in " ".join(s.split()), src
+    assert "including the inserted words" in s
+    for bad in ("in this case", "just as", "a little", "a lot", "look at", "good night", "isn't it"):
+        assert f'"{bad}"' in s, bad
+    # zawężone: v3.2 zakazywał też „in front” i krótkich odpowiedzi
+    assert '"in front"' not in s and "neither do I" not in s
     assert "think" not in s.lower()

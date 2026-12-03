@@ -5,6 +5,16 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+
+@pytest.fixture(autouse=True)
+def _llm_thinking_env_isolated(monkeypatch):
+    """Testy zakładają domyślne ustawienia myślenia (LLMConfig czyta EG_LLM_THINKING/EG_LLM_EFFORT ze środowiska);
+    zmienne z CI (wejście workflow, zmienne repo) ani z powłoki nie mogą zmieniać ich wyniku. Testy, które ich
+    potrzebują, ustawiają je same przez monkeypatch.setenv."""
+    monkeypatch.delenv("EG_LLM_THINKING", raising=False)
+    monkeypatch.delenv("EG_LLM_EFFORT", raising=False)
+
+
 SYNTH = """The Project Gutenberg EBook of Tiny Tale, by A. Writer\r
 \r
 Title: Tiny Tale\r

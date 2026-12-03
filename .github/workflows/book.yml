@@ -241,10 +241,7 @@ jobs:
 
       - name: Testy (atrapa, bez sieci poza instalacją; tylko w jobie pierwszego rozdziału)
         if: matrix.chapter == fromJSON(needs.params.outputs.chapters)[0]
-        # testy zakładają domyślne ustawienia myślenia (LLMConfig czyta EG_LLM_* ze środowiska) — bez wpływu wejścia/zmiennych
-        env:
-          EG_LLM_THINKING: ''
-          EG_LLM_EFFORT: ''
+        # EG_LLM_THINKING/EG_LLM_EFFORT z env zadania nie wpływają na testy (izolacja: autouse w tests/conftest.py)
         run: python -m pytest
 
       - name: Przywróć cache odpowiedzi modelu

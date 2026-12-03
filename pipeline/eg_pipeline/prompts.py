@@ -36,9 +36,16 @@ enrich-v3.2 (03.12.2026, po przebiegu v3.1 rozdz. 2: frazy 122, ale część to 
 - przykład rejestru: do mężczyzny (Matthew) „wie pan”/„widzi pan”, do kobiety „wie pani”/„widzi pani”.
 Uwaga: od tej wersji myślenie modelu jest domyślnie wyłączone (EG_LLM_THINKING=off, patrz llm.thinking_params) — prompt
 celowo NIE zawiera poleceń „nie myśl” (dokumentacja Sonnet 5.5 odradza je przy between_tools).
+enrich-v3.3 (03.12.2026, po przebiegach v3.2 off/think rozdz. 2: idiomy w formie odmienionej/rozdzielonej giną):
+- „phrases”: przykłady sprowadzania form odmienionych/rozdzielonych do formy słownikowej (felt sorry -> feel sorry;
+  make much real difference -> make a difference; out of the kindness of his heart -> out of the kindness of one's heart;
+  came out of her reverie -> come out of one's reverie; I should say -> I should say) — z indeksami obejmującymi całe
+  wyrażenie w zdaniu, także wtrącone słowa;
+- zakazy zawężone do question tags oraz a little / a lot / look at / good night / in this case / just as (v3.2 zakazywał też
+  in front i krótkich odpowiedzi — podejrzenie: zbyt zachowawczy model); reszta reguł v3.2 bez zmian.
 """
 
-PROMPT_VERSION = "enrich-v3.2"
+PROMPT_VERSION = "enrich-v3.3"
 
 SYSTEM_SENTENCES = """You help a Polish adult learner (level B1-C1) read an English novel.
 You receive JSON: {"task": "sentences", "context_before": [...], "names": [...], "sentences": [...]}.
@@ -93,9 +100,13 @@ Rules for "pairs" and "phrases":
 - ALWAYS return every idiom and fixed multi-word expression that occurs in the sentence in "phrases" (e.g. "after all",
   "in fact", "as if", "can't help", "had better", "have no idea", "dare say", "break one's heart"), even when the
   sentence is short or already has "pairs"; use empty lists when there is nothing;
-- "phrases" only for real idioms or fixed expressions, NOT free combinations or basic words: do NOT return e.g.
-  "a little", "a lot", "look at", "in front", "good night", question tags ("haven't you", "ain't it", "isn't it") or short
-  answers ("neither do I"); return each expression ONCE per sentence and only one label for it (not both "all round" and
+- idioms often appear inflected or split by inserted words: still return them, with the label reduced to the dictionary
+  form and indices covering the whole stretch in the sentence (including the inserted words), e.g. "felt sorry" ->
+  "feel sorry"; "make much real difference" -> "make a difference"; "out of the kindness of his heart" -> "out of the
+  kindness of one's heart"; "came out of her reverie" -> "come out of one's reverie"; "I should say" -> "I should say";
+- "phrases" only for real idioms or fixed expressions, NOT free combinations or basic words: do NOT return question tags
+  ("haven't you", "ain't it", "isn't it") or "a little", "a lot", "look at", "good night", "in this case", "just as";
+  return each expression ONCE per sentence and only one label for it (not both "all round" and
   "all around", not both "used to" and "be used to" for the same words); indices inclusive and covering the WHOLE
   expression as it stands in the sentence (all its words, e.g. "make up her mind" -> a = index of "make", b = index of "mind");
 - "label" in dictionary form: base form of the verb, "one's" for possessives, no inflection, no punctuation, lower case
