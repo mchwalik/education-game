@@ -24,7 +24,7 @@ GITHUB_WORKFLOW_REF = "main"
 GITHUB_BOOKS_REF = "books"
 # BEZPIECZNIK KOSZTÓW: "true" = workflow z atrapą modelu (0 USD, nic nie trafia na gałąź books) - do pierwszego testu.
 # Prawdziwe, płatne przetwarzanie dopiero po zmianie na "false" i ponownym `npx wrangler deploy`.
-DISPATCH_MOCK = "true"
+DISPATCH_MOCK = "false"
 # Dozwolone książki (numery Project Gutenberg po przecinku). Pusta lista = nic nie wolno uruchomić.
 ALLOWED_BOOKS = "45"
 # Reguła wyprzedzenia z kontraktu: batche 1..k+2.
@@ -35,9 +35,9 @@ MAX_BATCHES_PER_DAY = "12"
 MAX_DISPATCHES_PER_DAY = "12"
 # Szacunek: tryb lite + Sonnet, sync = ok. 10,9 USD / 6746 zdań x 250 zdań = ok. 0,41 USD za batch.
 EST_USD_PER_BATCH = "0.41"
-MAX_USD_PER_DAY = "5"
+MAX_USD_PER_DAY = "2"
 # Po ilu sekundach wysłany, a wciąż "pending" w manifeście batch można wysłać ponownie (np. po nieudanym przebiegu).
-LOCK_TTL_SECONDS = "1800"
+LOCK_TTL_SECONDS = "600"
 RATE_PER_IP_PER_MIN = "30"
 RATE_GLOBAL_PER_MIN = "120"
 MANIFEST_CACHE_SECONDS = "15"
