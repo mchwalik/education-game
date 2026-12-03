@@ -115,7 +115,7 @@ export async function dispatchBatches(
   const url = `${cfg.apiBase}/repos/${cfg.repo}/actions/workflows/${encodeURIComponent(cfg.workflow)}/dispatches`;
   // Wejścia book.yml: book_id i batches (kontrakt) oraz mock jawnie (w formularzu domyślnie true).
   // mock="false" = prawdziwy, PŁATNY przebieg (Claude API); włączany tylko przez DISPATCH_MOCK="false".
-  // Wartości jako tekst — tak przyjmuje je API dla każdego typu wejścia.
+  // Wartości jako tekst (dokumentacja nie precyzuje typu dla wejść boolean — do potwierdzenia pierwszym testem w trybie mock).
   const body = {
     ref: cfg.workflowRef,
     inputs: {
