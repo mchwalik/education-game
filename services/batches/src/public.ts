@@ -3,6 +3,7 @@ import { errorBody, json } from './http';
 import { parseSid, readBatches } from './plan';
 import { Service, ServiceError } from './service';
 import type { TitleLimits } from './coordinator';
+import { parseNote, readNoteBody } from './notes';
 
 /**
  * Publiczne API aplikacji (PWA/TWA) — trasy /p/v1/*, kontrakt: docs/PLAY.md.
@@ -142,6 +143,50 @@ async function publicProgress(
   }
 }
 
+/**
+ * Uwagi głosowe właściciela: POST /p/v1/notes (TOFU — pierwsze urządzenie zostaje właścicielem, inne -> 403
+ * not_owner; powtórzone id -> 200 z tym samym numerem; limit NOTES_PER_HOUR -> 429) i GET /p/v1/notes/owner.
+ * Odczyt uwag tylko przez narzędzia MCP (src/mcp.ts), nie przez publiczne API.
+ */
+async function handleNotes(
+  req: Request,
+  svc: Service,
+  path: string,
+  now: number,
+  hashDevice: (d: string | null) => Promise<string | null>,
+): Promise<Response> {
+  const get = req.method === 'GET' || req.method === 'HEAD';
+  if (path === '/p/v1/notes/owner') {
+    if (!get) return json(errorBody('method_not_allowed', 'Tylko GET.'), 405, { allow: 'GET' });
+    // nagłówek brakujący albo w złym formacie = po prostu nie-właściciel (bez 400)
+    let raw: string | null = null;
+    try {
+      raw = deviceOf(req);
+    } catch {
+      raw = null;
+    }
+    return json(await svc.coord().notesOwner(await hashDevice(raw)), 200);
+  }
+  if (req.method !== 'POST')
+    return json(errorBody('method_not_allowed', 'Tylko POST.'), 405, { allow: 'POST' });
+  const raw = deviceOf(req);
+  if (!raw) throw new ServiceError('device_required', 400, 'Brak nagłówka X-EG-Device (uuid v4).');
+  const device = (await hashDevice(raw))!;
+  const note = parseNote(await readNoteBody(req));
+  const r = await svc.coord().notesAdd(device, note, now, svc.cfg.notesPerHour);
+  if (!r.ok) {
+    if (r.code === 'not_owner')
+      return json(
+        errorBody('not_owner', 'Uwagi może wysyłać tylko urządzenie właściciela aplikacji.'),
+        403,
+      );
+    throw new ServiceError('notes_rate_limited', 429, 'Za dużo uwag w ciągu godziny.', {
+      retry_after: r.retryAfter,
+    });
+  }
+  return json({ ok: true, id: r.id, number: r.number }, r.created ? 201 : 200);
+}
+
 /** Obsługa /p/... ; błędy ServiceError tłumaczy wywołujący (fail w index.ts). */
 export async function handlePublic(req: Request, svc: Service, now: number): Promise<Response> {
   const url = new URL(req.url);
@@ -161,6 +206,10 @@ export async function handlePublic(req: Request, svc: Service, now: number): Pro
   if (path === '/p/v1/health') {
     if (!get) return notAllowed('GET');
     return json({ ok: true, service: 'eg-batches', time: new Date(now).toISOString() }, 200);
+  }
+  if (path === '/p/v1/notes' || path === '/p/v1/notes/owner') {
+    await svc.rateLimit([{ key: `pub:${ip}`, limit: cfg.publicRatePerIpPerMin }]);
+    return handleNotes(req, svc, path, now, hashDevice);
   }
   const m =
     /^\/p\/v1\/(catalog|search|limits|books\/([^/]+)\/(progress|manifest|batches\/([^/]+)))$/.exec(

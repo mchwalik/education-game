@@ -52,6 +52,11 @@ export class Service {
     this.cfg = config(env);
   }
 
+  /** Bieżący czas (zegar wstrzykiwany w testach). */
+  now(): number {
+    return this.deps.now();
+  }
+
   coord(): DurableObjectStub<Coordinator> {
     return this.env.COORD.get(
       this.env.COORD.idFromName('global'),

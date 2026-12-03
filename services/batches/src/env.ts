@@ -49,6 +49,7 @@ export interface AppEnv {
   PUBLIC_MAX_NEW_TITLES_PER_DAY?: string; // /p/v1: nowe tytuły globalnie na dobę
   PUBLIC_RATE_PER_IP_PER_MIN?: string; // /p/v1: zapytania na minutę z jednego IP
   PUBLIC_BLOCKED_BOOKS?: string; // /p/v1: numery książek zablokowane dla nowych tytułów (po przecinku)
+  NOTES_PER_HOUR?: string; // /p/v1/notes: uwagi na godzinę (wszystkie, tylko właściciel może wysyłać)
   /** Sól do skrótu SHA-256 identyfikatora urządzenia i IP w /p/v1 (opcjonalny sekret; brak = stała wbudowana). */
   PUBLIC_HASH_SALT?: string;
   /** Workers Static Assets (PWA z apps/play/dist); w testach brak. */
@@ -104,6 +105,7 @@ export interface Config {
   publicTitlesPerIp: number;
   publicTitlesGlobal: number;
   publicRatePerIpPerMin: number;
+  notesPerHour: number;
 }
 
 export function config(env: AppEnv): Config {
@@ -141,5 +143,6 @@ export function config(env: AppEnv): Config {
     publicTitlesPerIp: num(env.PUBLIC_NEW_TITLES_PER_IP_PER_DAY, 3),
     publicTitlesGlobal: num(env.PUBLIC_MAX_NEW_TITLES_PER_DAY, 10),
     publicRatePerIpPerMin: num(env.PUBLIC_RATE_PER_IP_PER_MIN, 60),
+    notesPerHour: num(env.NOTES_PER_HOUR, 30),
   };
 }

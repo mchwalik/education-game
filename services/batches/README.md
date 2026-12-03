@@ -46,14 +46,18 @@ nic nie trafia na gałąź `books`). Prawdziwe, płatne przetwarzanie dopiero po
 
 ## Narzędzia MCP (`POST /mcp/<MCP_PATH_SECRET>`)
 
-| narzędzie       | wejście                                      | wynik (`result.payload` w artefakcie)                                                                                |
-| --------------- | -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `book_progress` | `{book: "45", sentence_id: "g45:c03:s0120"}` | `{k, window, requested, in_progress, deferred, limited, runs, failed, usage}` — jak REST `progress`                  |
-| `book_manifest` | `{book}`                                     | `{book_id, etag, manifest}`                                                                                          |
-| `book_batch`    | `{book, n, offset?}`                         | `{book_id, batch, etag, offset, next_offset, total_chars, chunk}` — kawałki po 256 Ki znaków; skleić i `JSON.parse`  |
-| `book_search`   | `{query}` (tytuł/autor, 2–120 znaków)        | `{query, source: "gutendex"\|"gitenberg", hits:[{num, title, author, language, downloads, available}]}`              |
-| `book_add`      | `{book}`                                     | walidacja (GITenberg, angielski, rozmiar) + batche startowe 1–2 (płatne); jak `book_progress` + `info`; idempotentne |
-| `book_status`   | `{book}`                                     | diagnostyka: wysłane batche (`dispatching`/`dispatched`, czas, run_id) i dzisiejsze zużycie limitów                  |
+| narzędzie           | wejście                                                                     | wynik (`result.payload` w artefakcie)                                                                                                                          |
+| ------------------- | --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `book_progress`     | `{book: "45", sentence_id: "g45:c03:s0120"}`                                | `{k, window, requested, in_progress, deferred, limited, runs, failed, usage}` — jak REST `progress`                                                            |
+| `book_manifest`     | `{book}`                                                                    | `{book_id, etag, manifest}`                                                                                                                                    |
+| `book_batch`        | `{book, n, offset?}`                                                        | `{book_id, batch, etag, offset, next_offset, total_chars, chunk}` — kawałki po 256 Ki znaków; skleić i `JSON.parse`                                            |
+| `book_search`       | `{query}` (tytuł/autor, 2–120 znaków)                                       | `{query, source: "gutendex"\|"gitenberg", hits:[{num, title, author, language, downloads, available}]}`                                                        |
+| `book_add`          | `{book}`                                                                    | walidacja (GITenberg, angielski, rozmiar) + batche startowe 1–2 (płatne); jak `book_progress` + `info`; idempotentne                                           |
+| `book_status`       | `{book}`                                                                    | diagnostyka: wysłane batche (`dispatching`/`dispatched`, czas, run_id) i dzisiejsze zużycie limitów                                                            |
+| `notes_list`        | `{status?: "nowa"\|"zrobione"\|"wszystkie", limit?}` (domyślnie `nowa`, 50) | `{status, count, totals, claimed, notes:[{number, id, created_at, received_at, screen, text, context, app_version, status, done_at, has_shot}]}` — bez zrzutów |
+| `notes_get`         | `{number: "U-P001"}` albo `{id}`                                            | pełny rekord; zrzut ekranu jako druga pozycja `content` typu `image` (base64 + `mimeType`)                                                                     |
+| `notes_set_status`  | `{number\|id, status: "nowa"\|"zrobione"}`                                  | `{ok, note}`; „zrobione” ustawia `done_at` (usunięcie po 90 dniach)                                                                                            |
+| `notes_reset_owner` | `{}`                                                                        | `{ok, was_claimed}` — następne urządzenie wysyłające uwagę zostaje właścicielem                                                                                |
 
 Transport: Streamable HTTP bez sesji, odpowiedź JSON (wersje 2025-11-25, 2025-06-18, 2025-03-26). Błąd narzędzia = `isError: true`
 (w artefakcie odrzucenie `tool_error`, szczegóły w `error.result.structuredContent`).
@@ -86,7 +90,16 @@ tag `v1` zostaje).
 | `GET /p/v1/search?q=`                                           | jak narzędzie `book_search` (Gutendex, zapas GITenberg); `q` min. 2 znaki                                                                                   | `public, max-age=3600`                            |
 | `GET /p/v1/limits`                                              | `{device:{new_titles_today,new_titles_max}, global:{usd_today,usd_max,new_titles_today,new_titles_max}, ip:{...}}`                                          | `no-store`                                        |
 
+| `POST /p/v1/notes` (uwagi głosowe właściciela, patrz niżej) | `201 {ok, id, number: "U-P001"}`; powtórzony `id` -> `200` z tym samym numerem; obce urządzenie -> `403 not_owner`; > `NOTES_PER_HOUR` -> `429 notes_rate_limited` | `no-store` |
+| `GET /p/v1/notes/owner` | `{owner, claimed}` (brak/zły `X-EG-Device` = `owner: false`) | `no-store` |
+
 Błędy: `{error, message, details?}` jak w `/v1`, zawsze `no-store`.
+
+**Uwagi głosowe (03.12.2026).** Body `POST /p/v1/notes`: `{id: uuid, text ≤ 4000, screen: {id, name}, context: obiekt ≤ 4 KB,
+app_version, created_at (ISO), shot?: "data:image/jpeg;base64,..." ≤ 400 KB}` (całe body ≤ 432 KB). Autoryzacja TOFU: pierwsze
+urządzenie, które wyśle poprawną uwagę, zostaje właścicielem (w DO tylko skrót SHA-256 `X-EG-Device`, jak w limitach). Magazyn:
+tabele `notes` i `notes_meta` w tym samym Durable Object (bez nowej migracji). Uwagi nie podlegają retencji 2 dób z `titles`;
+uwaga „zrobione” jest usuwana 90 dni po zmianie statusu (przy zapisie/odczycie i alarmem DO). Odczyt tylko przez narzędzia MCP.
 
 **Urządzenie.** Nagłówek `X-EG-Device: <uuid v4>` (losowany raz w telefonie). Wymagany dla POST (`400 device_required`), opcjonalny
 dla GET; zły format = `400 bad_device`. Wielkie litery są normalizowane. To nie jest uwierzytelnienie (każdy może wylosować nowy
