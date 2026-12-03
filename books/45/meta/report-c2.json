@@ -1,0 +1,123 @@
+{
+  "pipeline_version": "0.1.0",
+  "book_id": "gutenberg:45",
+  "job_id": null,
+  "mock": false,
+  "chapters_requested": [
+    2
+  ],
+  "chapters_total": 38,
+  "chapters_processed": [
+    2
+  ],
+  "chapters_skipped_ready": [],
+  "chapters_ready": [
+    2
+  ],
+  "counts": {
+    "sentences": 342,
+    "paragraphs_processed": 77,
+    "phrases": 54,
+    "games": {
+      "gap": 8,
+      "scramble": 30,
+      "definition": 8,
+      "substitution": 8
+    }
+  },
+  "chapter_bytes": {
+    "count": 1,
+    "min": 876390,
+    "median": 876390,
+    "max": 876390,
+    "total": 876390,
+    "manifest": 4562,
+    "by_chapter": {
+      "2": 876390
+    }
+  },
+  "schema_validation": {
+    "status": "ok",
+    "errors": []
+  },
+  "timing": {
+    "totals_s": {
+      "fetch": 0.125,
+      "clean": 0.061,
+      "load_models": 3.875,
+      "segment": 19.13,
+      "package": 0.028,
+      "validate": 0.603,
+      "annotate": 0.813,
+      "enrich": 373.887
+    },
+    "calls": {
+      "fetch": 1,
+      "clean": 1,
+      "load_models": 1,
+      "segment": 2,
+      "package": 3,
+      "validate": 3,
+      "annotate": 1,
+      "enrich": 1
+    },
+    "per_chapter_s": {
+      "2": {
+        "segment": 0.0,
+        "annotate": 0.813,
+        "package": 0.028,
+        "validate": 0.521
+      }
+    },
+    "wall_total_s": 399.774
+  },
+  "llm": {
+    "requests": 87,
+    "failed": 0,
+    "input_tokens": 125153,
+    "output_tokens": 353107,
+    "cache_read_tokens": 115989,
+    "cache_write_tokens": 0,
+    "total_tokens": 594249,
+    "by_stage": {
+      "enrich_sentences": {
+        "requests": 86,
+        "input_tokens": 121880,
+        "output_tokens": 345203
+      },
+      "enrich_games": {
+        "requests": 1,
+        "input_tokens": 3273,
+        "output_tokens": 7904
+      }
+    },
+    "mode": "sync",
+    "estimated_cost": null,
+    "cost_note": "nieustalone — brak cen w zmiennych środowiskowych: EG_PRICE_INPUT_PER_MTOK, EG_PRICE_OUTPUT_PER_MTOK, EG_PRICE_CACHE_READ_PER_MTOK; raport pokazuje same tokeny"
+  },
+  "budget": {
+    "limit_tokens": 20000000,
+    "used_tokens": 478260
+  },
+  "model": {
+    "name": "claude-haiku-5-5",
+    "version": "claude-haiku-5-5"
+  },
+  "prompt_version": "enrich-v2",
+  "warnings": [
+    "g45:c02:s0047: ctx 'zupełnie' słowa 'quite' nie występuje dosłownie w tłumaczeniu",
+    "g45:c02:s0060: ctx 'cieszę się' słowa 'glad' nie występuje dosłownie w tłumaczeniu",
+    "g45:c02:s0110: ctx 'cieszę się' słowa 'glad' nie występuje dosłownie w tłumaczeniu",
+    "g45:c02:s0129: ctx 'bawił się' słowa 'enjoying' nie występuje dosłownie w tłumaczeniu",
+    "g45:c02:s0175: ctx 'wydobywać się' słowa 'come' nie występuje dosłownie w tłumaczeniu",
+    "g45:c02:s0244: ctx 'kończą się' słowa 'end' nie występuje dosłownie w tłumaczeniu",
+    "g45:c02:s0245: ctx 'później' słowa 'after' nie występuje dosłownie w tłumaczeniu",
+    "c2: luka g45:c02:s0256 odrzucona przez walidator"
+  ],
+  "cache": {
+    "hits": 0,
+    "writes": 87,
+    "truncated_hits": 0,
+    "dir": "out/book/llm-cache"
+  }
+}
