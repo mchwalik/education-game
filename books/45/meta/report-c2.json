@@ -1,0 +1,143 @@
+{
+  "pipeline_version": "0.1.0",
+  "book_id": "gutenberg:45",
+  "job_id": null,
+  "mock": false,
+  "chapters_requested": [
+    2
+  ],
+  "chapters_total": 38,
+  "chapters_processed": [
+    2
+  ],
+  "chapters_skipped_ready": [],
+  "chapters_ready": [
+    2
+  ],
+  "counts": {
+    "sentences": 342,
+    "paragraphs_processed": 77,
+    "phrases": 268,
+    "games": {
+      "gap": 8,
+      "scramble": 30,
+      "definition": 8,
+      "substitution": 8
+    }
+  },
+  "chapter_bytes": {
+    "count": 1,
+    "min": 924978,
+    "median": 924978,
+    "max": 924978,
+    "total": 924978,
+    "manifest": 4569,
+    "by_chapter": {
+      "2": 924978
+    }
+  },
+  "schema_validation": {
+    "status": "ok",
+    "errors": []
+  },
+  "timing": {
+    "totals_s": {
+      "fetch": 2.23,
+      "clean": 0.034,
+      "load_models": 2.618,
+      "segment": 10.23,
+      "package": 0.016,
+      "validate": 0.309,
+      "annotate": 0.44,
+      "enrich": 160.681
+    },
+    "calls": {
+      "fetch": 1,
+      "clean": 1,
+      "load_models": 1,
+      "segment": 2,
+      "package": 3,
+      "validate": 3,
+      "annotate": 1,
+      "enrich": 1
+    },
+    "per_chapter_s": {
+      "2": {
+        "segment": 0.0,
+        "annotate": 0.44,
+        "package": 0.016,
+        "validate": 0.273
+      }
+    },
+    "wall_total_s": 177.243
+  },
+  "llm": {
+    "requests": 38,
+    "failed": 0,
+    "input_tokens": 81166,
+    "output_tokens": 47184,
+    "cache_read_tokens": 35336,
+    "cache_write_tokens": 2010,
+    "total_tokens": 165696,
+    "by_stage": {
+      "enrich_lexicon": {
+        "requests": 8,
+        "input_tokens": 18191,
+        "output_tokens": 11789
+      },
+      "enrich_sentences": {
+        "requests": 29,
+        "input_tokens": 59702,
+        "output_tokens": 33361
+      },
+      "enrich_games": {
+        "requests": 1,
+        "input_tokens": 3273,
+        "output_tokens": 2034
+      }
+    },
+    "truncated_count": 0,
+    "truncated_output_tokens": 0,
+    "truncated": [],
+    "mode": "sync",
+    "thinking": {
+      "setting": "off",
+      "param": {
+        "type": "between_tools"
+      }
+    },
+    "estimated_cost": 0.6427,
+    "cost_note": "ceny z EG_PRICE_*",
+    "cost_unit": "waluta cen z konfiguracji (EG_PRICE_*)"
+  },
+  "budget": {
+    "limit_tokens": 20000000,
+    "used_tokens": 128350
+  },
+  "model": {
+    "name": "claude-sonnet-5-5",
+    "version": "claude-sonnet-5-5"
+  },
+  "prompt_version": "enrich-lite-v1",
+  "enrich_mode": "lite",
+  "warnings": [
+    "g45:c02:s0004: odrzucona fraza 'nod to' (nachodzi na inną frazę w zdaniu)",
+    "c2: luka g45:c02:s0001 odrzucona przez walidator",
+    "c2: luka g45:c02:s0042 odrzucona przez walidator",
+    "c2: luka g45:c02:s0084 odrzucona przez walidator",
+    "c2: luka g45:c02:s0122 odrzucona przez walidator",
+    "c2: luka g45:c02:s0256 odrzucona przez walidator"
+  ],
+  "lexicon": {
+    "path": "out/book/lexicon.json",
+    "known_before": 0,
+    "added": 911,
+    "total": 911
+  },
+  "cache": {
+    "hits": 0,
+    "writes": 38,
+    "truncated_hits": 0,
+    "dir": "out/book/llm-cache"
+  }
+}
