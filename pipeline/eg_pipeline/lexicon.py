@@ -119,8 +119,8 @@ def _sense_ok(sense: str, upos: str) -> bool:
     ws = _WORDS.findall(sense.lower())
     if not ws:
         return False
-    if upos == "ADJ":
-        return len(ws) > 1 or ws[0].endswith(("y", "i")) or ws[0] in _ADJ_SHORT
+    if upos == "ADJ":  # -ości/-ści: rzeczownik (mdłości, wiadomości), nie przymiotnik
+        return len(ws) > 1 or (ws[0].endswith(("y", "i")) and not ws[0].endswith("ści")) or ws[0] in _ADJ_SHORT
     if upos == "VERB":
         return any(w.endswith(_INF_END) for w in ws)
     return True

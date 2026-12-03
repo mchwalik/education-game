@@ -50,6 +50,7 @@ def test_gloss_form_check():
     assert gloss_issue("rad; zadowolony", "ADJ", "glad") is None and gloss_issue("kilka", "ADJ", "few") is None
     assert gloss_issue("eteryczny; zwiewny", "VERB", "ethereal")
     assert gloss_issue("patrzeć; wyglądać", "VERB", "look") is None and gloss_issue("móc", "VERB", "can") is None
+    assert gloss_issue("mdłości", "ADJ", "sickening")  # -ości to rzeczownik
     assert gloss_issue("koronkowy", "NOUN", "lacy") and gloss_issue("włosy; włos", "NOUN", "hair") is None
     assert gloss_issue("drzwi", "NOUN", "door") is None and gloss_issue("szybko", "ADV", "fast") is None
     # pojedyncze sensy innej części mowy są zdejmowane, reszta zostaje
