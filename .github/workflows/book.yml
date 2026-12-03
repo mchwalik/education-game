@@ -3,7 +3,10 @@ name: book
 # Przygotowanie książki (Project Gutenberg -> manifest.json + chapters/NN.json -> upload do API Workera).
 #  - repository_dispatch (type: import_book): wysyła Worker po POST /v1/books;
 #    client_payload: { book_id: "gutenberg:45", job_id: "<uuid>" }  (patrz services/api/src/github.ts)
-#  - workflow_dispatch: ręcznie z zakładki Actions (np. próba w trybie mock).
+#  - repository_dispatch (type: process_batches): batche na żądanie (kontrakt batchy 03.12.2026);
+#    client_payload: { book_id: "gutenberg:45", batches: "3-4" [, target_branch: "books"] } — tryb lite, wyniki na gałąź
+#    (books/<num>/manifest.json + books/<num>/batches/NNN.json), BEZ uploadu do API Workera (Worker czyta gałąź).
+#  - workflow_dispatch: ręcznie z zakładki Actions (np. próba w trybie mock); pole `batches` = tryb batchy.
 # Sekrety (Settings -> Secrets and variables -> Actions): ANTHROPIC_API_KEY, PIPELINE_TOKEN, API_BASE_URL oraz — gdy Worker
 # stoi za Cloudflare Access — CF_ACCESS_CLIENT_ID i CF_ACCESS_CLIENT_SECRET (service token Access, oba albo żaden).
 # Zmienne repozytorium (Variables): EG_LLM_MODEL (wybrany model) i opcjonalnie pozostałe EG_* z pipeline/README.md
@@ -16,7 +19,7 @@ name: book
 
 on:
   repository_dispatch:
-    types: [import_book]
+    types: [import_book, process_batches]
   workflow_dispatch:
     inputs:
       book_id:
@@ -25,6 +28,10 @@ on:
         default: 'gutenberg:45'
       chapters:
         description: 'Zakres rozdziałów, np. 1-2 (puste = cała książka)'
+        required: false
+        default: ''
+      batches:
+        description: 'Tryb batchy: zakres batchy, np. 3-4 (puste = tryb rozdziałów); tryb lite, wynik books/<num>/batches/NNN.json'
         required: false
         default: ''
       mock:
@@ -72,13 +79,18 @@ jobs:
       upload: ${{ steps.params.outputs.upload }}
       job_id: ${{ steps.params.outputs.job_id }}
       chapters: ${{ steps.chapters.outputs.list }}
+      mode: ${{ steps.chapters.outputs.mode }}
+      target: ${{ steps.params.outputs.target }}
     env:
       RAW_BOOK_ID: ${{ github.event.client_payload.book_id || inputs.book_id }}
       RAW_JOB_ID: ${{ github.event.client_payload.job_id }}
       IS_DISPATCH: ${{ github.event_name == 'repository_dispatch' }}
+      DISPATCH_TYPE: ${{ github.event.action }}
       INPUT_MOCK: ${{ inputs.mock }}
       INPUT_UPLOAD: ${{ inputs.upload }}
       INPUT_CHAPTERS: ${{ inputs.chapters }}
+      INPUT_BATCHES: ${{ github.event.client_payload.batches || inputs.batches }}
+      INPUT_TARGET: ${{ github.event.client_payload.target_branch || inputs.target_branch || 'books' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -103,9 +115,20 @@ jobs:
             fi
             job_id="$RAW_JOB_ID"
           fi
-          # repository_dispatch = zawsze prawdziwy przebieg z uploadem; ręczny = wg pól formularza
-          if [ "$IS_DISPATCH" = "true" ]; then mock=false; upload=true; else mock="$INPUT_MOCK"; upload="$INPUT_UPLOAD"; fi
+          # repository_dispatch = zawsze prawdziwy przebieg (import_book: z uploadem do API; process_batches: wynik na gałąź);
+          # ręczny = wg pól formularza
+          if [ "$IS_DISPATCH" = "true" ]; then
+            mock=false; upload=true
+            [ "$DISPATCH_TYPE" = "process_batches" ] && upload=false
+          else mock="$INPUT_MOCK"; upload="$INPUT_UPLOAD"; fi
+          # tryb batchy nie wysyła do API Workera (wyniki na gałąź)
+          [ -n "${INPUT_BATCHES:-}" ] && upload=false
+          if ! [[ "$INPUT_TARGET" =~ ^books[A-Za-z0-9._-]*$ ]]; then
+            echo "Niepoprawna gałąź docelowa: '$INPUT_TARGET' (oczekiwano books albo books-…)" >&2
+            exit 1
+          fi
           {
+            echo "target=$INPUT_TARGET"
             echo "num=$num"
             echo "mock=$mock"
             echo "upload=$upload"
@@ -114,7 +137,8 @@ jobs:
 
       # Lista rozdziałów dla macierzy (jeden job = jeden rozdział): z pola „chapters” (np. 1-3,7) albo z liczb kanonicznych
       # książki; książka spoza canonical.json -> jeden job na całość ("all"), jak przed 02.12.2026.
-      - name: Lista rozdziałów (macierz)
+      # Tryb batchy (pole „batches” / payload process_batches): jeden job = jeden batch; numery sprawdza pipeline (zakres 1..N).
+      - name: Lista rozdziałów albo batchy (macierz)
         id: chapters
         env:
           NUM: ${{ steps.params.outputs.num }}
@@ -123,8 +147,24 @@ jobs:
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
           import json, os, re
           num, raw = os.environ["NUM"], (os.environ.get("INPUT_CHAPTERS") or "").strip()
+          braw = (os.environ.get("INPUT_BATCHES") or "").strip()
           out = []
-          if raw:
+          mode = "batches" if braw else "chapters"
+          if braw:
+              if raw:
+                  raise SystemExit("Podaj rozdziały ALBO batche, nie oba")
+              for part in braw.split(","):
+                  part = part.strip()
+                  if re.fullmatch(r"[1-9]\d{0,3}-[1-9]\d{0,3}", part):
+                      a, b = map(int, part.split("-"))
+                      if a > b or b - a > 255:
+                          raise SystemExit(f"Niepoprawny zakres batchy: {part!r}")
+                      out += list(range(a, b + 1))
+                  elif re.fullmatch(r"[1-9]\d{0,3}", part):
+                      out.append(int(part))
+                  else:
+                      raise SystemExit(f"Niepoprawny zakres batchy: {braw!r}")
+          elif raw:
               for part in raw.split(","):
                   part = part.strip()
                   if re.fullmatch(r"\d+-\d+", part):
@@ -140,6 +180,7 @@ jobs:
           seen = []
           [seen.append(x) for x in out if x not in seen]
           print("list=" + json.dumps(seen))
+          print("mode=" + mode)
           PY
   build:
     needs: params
@@ -152,7 +193,8 @@ jobs:
       max-parallel: 8
       matrix:
         chapter: ${{ fromJSON(needs.params.outputs.chapters) }}
-    name: rozdział ${{ matrix.chapter }}
+    # w trybie batchy `matrix.chapter` = numer batcha (jedna nazwa klucza macierzy dla obu trybów)
+    name: ${{ needs.params.outputs.mode == 'batches' && 'batch' || 'rozdział' }} ${{ matrix.chapter }}
     # zapis gotowych rozdziałów na gałąź `books` (aplikacja-artefakt pobiera je stamtąd; artefaktów Actions nie da się
     # pobrać z przeglądarki bez tokenu API)
     permissions:
@@ -160,7 +202,7 @@ jobs:
     # ten sam rozdział tej samej książki na tę samą gałąź liczy się raz naraz (45 i gutenberg:45 to ta sama grupa);
     # różne gałęzie docelowe (porównania modeli) idą równolegle
     concurrency:
-      group: book-${{ needs.params.outputs.num }}-${{ inputs.target_branch || 'books' }}-c${{ matrix.chapter }}
+      group: book-${{ needs.params.outputs.num }}-${{ needs.params.outputs.target }}-${{ needs.params.outputs.mode == 'batches' && 'b' || 'c' }}${{ matrix.chapter }}
       cancel-in-progress: false
     defaults:
       run:
@@ -168,16 +210,20 @@ jobs:
     env:
       # Wartości z zewnątrz trafiają do powłoki wyłącznie przez zmienne środowiskowe (nie przez ${{ }} w skrypcie).
       CHAPTER: ${{ matrix.chapter }}
+      MODE: ${{ needs.params.outputs.mode }}
+      # klucz cache odpowiedzi modelu / nazwy artefaktu: c<rozdział> albo b<batch>
+      UNIT: ${{ needs.params.outputs.mode == 'batches' && 'b' || 'c' }}${{ matrix.chapter }}
       EG_LLM_MODEL: ${{ inputs.model || vars.EG_LLM_MODEL }}
       # od 03.12.2026 domyślnie zwykłe zapytania (sync) — bez kolejki Batch API (~5 min na rundę); decyzja Marcina
       EG_LLM_MODE: ${{ vars.EG_LLM_MODE || 'sync' }}
       EG_SYNC_CONCURRENCY: ${{ vars.EG_SYNC_CONCURRENCY || '4' }}
-      TARGET_BRANCH: ${{ inputs.target_branch || 'books' }}
+      TARGET_BRANCH: ${{ needs.params.outputs.target }}
       EG_SENTENCES_PER_REQUEST: ${{ inputs.sentences_per_request || vars.EG_SENTENCES_PER_REQUEST }}
       EG_LLM_MAX_TOKENS: ${{ vars.EG_LLM_MAX_TOKENS }}
       EG_GAMES_PER_CHAPTER: ${{ vars.EG_GAMES_PER_CHAPTER }}
       # tryb wzbogacenia: pole formularza > zmienna repozytorium > full (repository_dispatch nie ma pól formularza)
-      EG_ENRICH_MODE: ${{ inputs.enrich_mode || vars.EG_ENRICH_MODE || 'full' }}
+      # tryb batchy: zawsze lite (kontrakt batchy: lite, Sonnet z EG_LLM_MODEL, myślenie off)
+      EG_ENRICH_MODE: ${{ needs.params.outputs.mode == 'batches' && 'lite' || (inputs.enrich_mode || vars.EG_ENRICH_MODE || 'full') }}
       EG_LEXICON_PER_REQUEST: ${{ vars.EG_LEXICON_PER_REQUEST }}
       # myślenie modelu: puste = off w trybie lite, default w full (pipeline/README.md)
       EG_LLM_THINKING: ${{ vars.EG_LLM_THINKING }}
@@ -204,6 +250,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      # Tryb batchy: status „processing” w manifeście na gałęzi od razu na starcie joba (biblioteka standardowa, przed
+      # instalacją zależności). Gdy manifestu z batchami jeszcze nie ma, ustawi go pipeline zaraz po wyznaczeniu granic.
+      # Atrapa NIE pisze na gałąź `books` (dane aplikacji) — tylko na gałęzie testowe.
+      - name: Status batcha -> processing (gałąź docelowa)
+        if: needs.params.outputs.mode == 'batches' && (needs.params.outputs.mock != 'true' || needs.params.outputs.target != 'books')
+        env:
+          NUM: ${{ needs.params.outputs.num }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: python3 -m eg_pipeline.ghbranch status --book "$NUM" --batches "$CHAPTER" --to processing --only-from pending
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -254,10 +311,10 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: pipeline/out/book/llm-cache
-          key: llm-chcache-${{ needs.params.outputs.num }}-c${{ matrix.chapter }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: llm-chcache-${{ needs.params.outputs.num }}-${{ env.UNIT }}-${{ github.run_id }}-${{ github.run_attempt }}
           # najpierw cache tego rozdziału, potem ostatni cache całej książki (przebiegi sprzed podziału na rozdziały)
           restore-keys: |
-            llm-chcache-${{ needs.params.outputs.num }}-c${{ matrix.chapter }}-
+            llm-chcache-${{ needs.params.outputs.num }}-${{ env.UNIT }}-
             llm-cache-${{ needs.params.outputs.num }}-
 
       # tryb lite: glosy lematów znane z wcześniejszych rozdziałów (gałąź docelowa) — płacimy tylko za nowe lematy.
@@ -283,6 +340,10 @@ jobs:
           NUM: ${{ needs.params.outputs.num }}
           MOCK: ${{ needs.params.outputs.mock }}
           UPLOAD: ${{ needs.params.outputs.upload }}
+          # tryb batchy: zapis na gałąź docelową przez Contents API (ghbranch.py)
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BASE_SHA: ${{ github.sha }}
           EG_JOB_ID: ${{ needs.params.outputs.job_id }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           PIPELINE_TOKEN: ${{ secrets.PIPELINE_TOKEN }}
@@ -294,13 +355,19 @@ jobs:
           args=(run --book "$NUM" --out out/book)
           [ "$MOCK" = "true" ] && args+=(--mock)
           [ "$UPLOAD" = "true" ] && args+=(--upload)
-          [ "$CHAPTER" != "all" ] && args+=(--chapters "$CHAPTER")
+          if [ "$MODE" = "batches" ]; then
+            args+=(--batches "$CHAPTER")
+            # atrapa nie pisze na gałąź `books` (dane aplikacji); prawdziwy przebieg i atrapa na gałęzi testowej — tak
+            if [ "$MOCK" != "true" ] || [ "$TARGET_BRANCH" != "books" ]; then args+=(--branch-sink); fi
+          elif [ "$CHAPTER" != "all" ]; then
+            args+=(--chapters "$CHAPTER")
+          fi
           rc=0
           python -m eg_pipeline "${args[@]}" || rc=$?
           if [ "$rc" -eq 3 ]; then
             # „do wznowienia”: nie błąd — cache zapisze się w kolejnym kroku, kolejny przebieg podejmie pracę
             echo "incomplete=true" >> "$GITHUB_OUTPUT"
-            echo "::warning title=Przebieg do wznowienia::Pipeline przerwany (limit czasu / anulowana partia, kod 3). Uruchom workflow ponownie dla książki $NUM, rozdział $CHAPTER."
+            echo "::warning title=Przebieg do wznowienia::Pipeline przerwany (limit czasu / anulowana partia, kod 3). Uruchom workflow ponownie dla książki $NUM, $MODE $CHAPTER."
             echo "### Przebieg do wznowienia (kod 3)" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
@@ -311,10 +378,10 @@ jobs:
         with:
           path: pipeline/out/book/llm-cache
           # run_attempt w kluczu: ponowne uruchomienie tego samego przebiegu („Re-run”) też zapisuje swój cache
-          key: llm-chcache-${{ needs.params.outputs.num }}-c${{ matrix.chapter }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: llm-chcache-${{ needs.params.outputs.num }}-${{ env.UNIT }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Zapisz rozdział na gałęzi books
-        if: success() && steps.pipeline.outputs.incomplete != 'true' && needs.params.outputs.mock != 'true'
+        if: success() && steps.pipeline.outputs.incomplete != 'true' && needs.params.outputs.mock != 'true' && needs.params.outputs.mode != 'batches'
         working-directory: .
         env:
           NUM: ${{ needs.params.outputs.num }}
@@ -401,12 +468,29 @@ jobs:
           print("### Raport pipeline'u\n")
           if "error" in r:
               print("Błąd:", r["error"]); raise SystemExit
-          print("- zdania:", r["counts"]["sentences"], "| rozdziały:", r["chapters_requested"][:1], "...", r["chapters_requested"][-1:])
+          if r.get("mode") == "batches":
+              p = r["plan"]
+              print("- batche:", r["batches_processed"], "z", r["batches_total"], "| postęp książki:", r["progress_pct"], "%",
+                    "| rozmiary batchy (zdania): min", p["min"], "mediana", p["median"], "max", p["max"], "| bajty:", r["batch_bytes"])
+              print("- czas na batch (s):", r["timing"]["per_batch_s"])
+          else:
+              print("- rozdziały:", r["chapters_requested"][:1], "...", r["chapters_requested"][-1:])
+          print("- zdania:", r["counts"]["sentences"])
           print("- czas całkowity:", r["timing"]["wall_total_s"], "s; etapy:", r["timing"]["totals_s"])
           print("- model:", r["model"], "| prompt:", r["prompt_version"], "| tryb:", r.get("enrich_mode", "full"), "| słownik:", r.get("lexicon"))
           print("- LLM:", {k: r["llm"][k] for k in ("mode", "requests", "input_tokens", "output_tokens", "estimated_cost", "cost_note")})
           print("- walidacja schematem:", r["schema_validation"]["status"])
           PY
+
+      # Tryb batchy: przy błędzie, anulowaniu albo przebiegu „do wznowienia” batch wraca z `processing` do `pending`
+      # (pipeline robi to sam przy błędzie; ten krok obejmuje anulowanie i awarie poza pipeline'em). `ready` się nie cofa.
+      - name: Status batcha -> pending (błąd / anulowanie)
+        if: (failure() || cancelled() || steps.pipeline.outputs.incomplete == 'true') && needs.params.outputs.mode == 'batches' && (needs.params.outputs.mock != 'true' || needs.params.outputs.target != 'books')
+        env:
+          NUM: ${{ needs.params.outputs.num }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: python3 -m eg_pipeline.ghbranch status --book "$NUM" --batches "$CHAPTER" --to pending --only-from processing || true
 
       - name: Zgłoś błąd do API (gdy pipeline nie zdążył sam)
         if: failure() || cancelled()
@@ -434,10 +518,11 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: book-${{ needs.params.outputs.num || 'unknown' }}-${{ github.run_id }}-c${{ matrix.chapter }}
+          name: book-${{ needs.params.outputs.num || 'unknown' }}-${{ github.run_id }}-${{ env.UNIT }}
           path: |
             pipeline/out/book/manifest.json
             pipeline/out/book/chapters/*.json
+            pipeline/out/book/batches/*.json
             pipeline/out/book/report.json
           if-no-files-found: ignore
           retention-days: 7
