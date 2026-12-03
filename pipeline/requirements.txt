@@ -15,6 +15,8 @@ nltk==3.10.4
 # przy pierwszym użyciu; w Actions cache `~/.cache/huggingface`). Bez tego pakietu (albo przy EG_FIT_MODEL=off) podstawienia
 # „pokrewne” są odrzucane, więc w puli zostają tylko oczywiste.
 transformers==5.25.0
+# align.py (pole ctx bez LLM): ten sam pakiet transformers + torch, model aneuraz/awesome-align-with-co (mBERT dostrojony do
+# dopasowań słów, BSD-3, ok. 0,7 GB z Hugging Face przy pierwszym użyciu; cache `~/.cache/huggingface`). Bez nowych pakietów.
 referencing==0.37.0
 # model spaCy (wheel z GitHub Releases explosion/spacy-models, status 200 zmierzony 02.12.2026)
 en_core_web_sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl

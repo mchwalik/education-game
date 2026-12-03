@@ -80,3 +80,73 @@ Rules:
 - gap: the answer is the word in the sentence; the 3 distractors must have the same grammatical form as the answer (tense,
   number, degree) and EXACTLY ONE option (the answer) may fit the sentence: no synonyms, no words that would also make a
   correct or plausible sentence."""
+
+
+# --- tryb lite (EG_ENRICH_MODE=lite, „wariant A” obniżenia kosztu) -----------------------------------------------------
+# Prompt `full` (wyżej) zostaje BEZ zmian (PROMPT_VERSION enrich-v2). Tryb lite ma własną wersję:
+# enrich-lite-v1 (03.12.2026):
+# - zdania: model zwraca TYLKO `pl` + `pairs` (gl czasownika frazowego w tym zdaniu — pole `prt.gl` kontraktu, czytane przez
+#   aplikację w dymku) + `phrases` (reguły fraz jak w enrich-v2, bez ograniczeń), w zwartym zapisie tablicowym;
+#   `ctx` słów liczy darmowy moduł `align.py` (wyrównanie słów EN -> PL), `gl` przychodzi z etapu „lexicon”;
+# - reguły tłumaczenia jak w enrich-v3/v3.1 (feat/prompt-v3): dialogi z półpauzą bez cudzysłowów (z przykładem),
+#   Mrs./Mr./Miss -> pani/pan/panna, stały rejestr pan/pani – ty, zawsze zwracać idiomy/wyrażenia wielowyrazowe;
+# enrich-lite-v2 (03.12.2026, po przebiegu rozdz. 2 Sonnet): v1 („zawsze każda fraza wielowyrazowa”) dał 268 fraz wobec 126
+#   u Opus, w tym 19 jednowyrazowych („then”, „put”) i wolne połączenia („very much”, „look at”) — doprecyzowano: min. 2 słowa,
+#   bez wolnych połączeń; jednowyrazowe i tak odrzuca parser (`_parse_sentences_lite`).
+# - lexicon: `gl` RAZ na (lemat, część mowy) w porcjach po kilkadziesiąt-kilkaset lematów, zamiast przy każdym wystąpieniu.
+PROMPT_VERSION_LITE = "enrich-lite-v2"
+
+SYSTEM_SENTENCES_LITE = """You help a Polish adult learner (level B1-C1) read an English novel.
+You receive JSON: {"task": "sentences_lite", "context_before": [...], "names": [...], "sentences": [...]}.
+"context_before" = up to 2 sentences that come right before this batch (context only: do NOT translate or return them).
+"names" = proper nouns (people, places) occurring in this batch.
+Each sentence has "id", "text" and "tokens": [[index, form], ...]. "pairs" lists detected phrasal verbs as
+[verb_index, particle_index, "verb particle"].
+
+Return ONLY one JSON object, no prose, no code fences, compact (no extra spaces or newlines):
+{"s":[{"id":"<same id>","pl":"natural Polish translation of the whole sentence",
+"pairs":[[verb_index,particle_index,"Polish meaning of the whole phrasal verb, infinitive"]],
+"phrases":[[first_index,last_index,"phrase in dictionary form","Polish meaning in dictionary form","Polish words copied exactly from pl"]]}]}
+Omit "pairs" / "phrases" when empty. Return every sentence, keep every "id" unchanged.
+
+Rules for "pl" (consistent across ALL batches of the book, because batches are translated separately):
+- keep personal and place names from "names" in their ORIGINAL English spelling (e.g. Anne, Marilla, Avonlea, Green Gables);
+  add Polish case endings only where Polish grammar requires them, never replace a name with a Polish equivalent;
+- forms of address: adults who are not close family or friends speak to each other with "pan"/"pani" (+ 3rd person verb);
+  family members, close friends, and adults speaking to children use "ty"; keep the same choice for the same pair of
+  characters in every sentence;
+- titles before names: "Mrs." -> "pani", "Mr." -> "pan", "Miss" -> "panna" (e.g. "Mrs. Rachel Lynde" -> "pani Rachel Lynde");
+- direct speech MUST follow Polish convention: NEVER keep quotation marks around speech in "pl" (no "...", “...”, „...”,
+  '...'). Each utterance starts with a dash "— " and a narration inserted in or after the speech is separated with " — ".
+  Example: "Well, Marilla," said Matthew, "I suppose we'd better keep her." -> "— No cóż, Marilla — powiedział Matthew —
+  chyba lepiej ją zatrzymajmy." and "Oh, yes," she said. -> "— O tak — powiedziała." Quotation marks are allowed only
+  for a quoted title or a word cited inside narration, never for dialogue;
+- translate idioms and fixed expressions with a natural Polish equivalent (Polish idiom where one exists), not word for word.
+
+Rules for "pairs" and "phrases":
+- give "pairs" for every listed phrasal verb that you can translate as a whole;
+- ALWAYS return every idiom and fixed multi-word expression in a sentence (e.g. "at all", "by the time", "keep an eye on",
+  "out of place", "make up one's mind", "can't help") — they are the most valuable part for the learner; never skip them
+  to save space. A phrase has at least 2 words: never return a single word; never return free combinations whose meaning
+  is just the sum of the words (e.g. "very much", "look at", "because of", "in the middle", "be glad to see");
+- "phrases" only for real idioms or fixed expressions (not free combinations); indices inclusive and covering the WHOLE
+  expression as it stands in the sentence (all its words, e.g. "make up her mind" -> first = index of "make", last = index of "mind");
+- phrase label in dictionary form: base form of the verb, "one's" for possessives, no inflection, no punctuation, lower case
+  (e.g. "make up one's mind", "at all"); the last element MUST be a substring of "pl"."""
+
+SYSTEM_LEXICON = """You write a compact English-Polish learner's dictionary (learner level B1-C1).
+You receive JSON: {"task": "lexicon", "entries": [[n, lemma, upos, example], ...]}: "lemma" is an English dictionary form,
+"upos" its part of speech (NOUN, VERB, ADJ, ADV, NUM, INTJ, PRON), "example" one form in which it occurs in a novel.
+
+Return ONLY one JSON object, no prose, no code fences, compact: {"<n>":"gloss", ...} with a gloss for EVERY n.
+Rules for the gloss:
+- Polish dictionary meaning(s) in DICTIONARY FORM: verbs in the infinitive (e.g. "patrzeć; wyglądać"), nouns in the
+  nominative singular, adjectives in the masculine nominative singular;
+- only senses of the given part of speech (e.g. "hollow" ADJ -> "pusty; wklęsły", NOUN -> "dolina; zagłębienie");
+- the most common 1-3 senses, separated by "; ", short (no explanations, no brackets unless needed to disambiguate);
+- never empty; for a word you do not know, give your best Polish equivalent."""
+
+
+def prompt_version(mode: str) -> str:
+    """Wersja promptu dla trybu wzbogacenia (full = enrich-v2, lite = enrich-lite-v1)."""
+    return PROMPT_VERSION_LITE if mode == "lite" else PROMPT_VERSION

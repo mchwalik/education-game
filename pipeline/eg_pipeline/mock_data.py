@@ -43,10 +43,39 @@ def _games_answer(payload: dict) -> dict:
     return {"definition": defs, "substitution": subs, "gap": gaps}
 
 
+def _sentences_lite_answer(payload: dict) -> dict:
+    """Tryb lite: tylko pl + pary + frazy (zapis tablicowy), te same reguły atrapy co `_sentences_answer`."""
+    out = []
+    for s in payload["sentences"]:
+        e: dict = {"id": s["id"]}
+        pairs = [[p[0], p[1], f"gl({p[2]})"] for p in s.get("pairs", [])]
+        phrases = []
+        n = int(s["id"].rsplit(":s", 1)[1])
+        if n % 7 == 0 and len(s["tokens"]) >= 3:
+            label = " ".join(str(tk[1]).lower() for tk in s["tokens"][:3])
+            phrases.append([0, 2, label, f"gl({label})", f"ctx({label})"])
+        ctxs = " ".join(p[4] for p in phrases)
+        e["pl"] = f"[PL] {s['text']}" + (f" — {ctxs}" if ctxs else "")
+        if pairs:
+            e["pairs"] = pairs
+        if phrases:
+            e["phrases"] = phrases
+        out.append(e)
+    return {"s": out}
+
+
+def _lexicon_answer(payload: dict) -> dict:
+    return {str(n): f"gl({lem})" for n, lem, _upos, _ex in payload["entries"]}
+
+
 def mock_answer(payload: dict) -> dict:
     task = payload.get("task")
     if task == "sentences":
         return _sentences_answer(payload)
+    if task == "sentences_lite":
+        return _sentences_lite_answer(payload)
+    if task == "lexicon":
+        return _lexicon_answer(payload)
     if task == "games":
         return _games_answer(payload)
     raise ValueError(f"nieznane zadanie atrapy: {task!r}")
