@@ -6,7 +6,7 @@ name: book
 #  - workflow_dispatch: ręcznie z zakładki Actions (np. próba w trybie mock).
 # Sekrety (Settings -> Secrets and variables -> Actions): ANTHROPIC_API_KEY, PIPELINE_TOKEN, API_BASE_URL oraz — gdy Worker
 # stoi za Cloudflare Access — CF_ACCESS_CLIENT_ID i CF_ACCESS_CLIENT_SECRET (service token Access, oba albo żaden).
-# Zmienne repozytorium (Variables): EG_LLM_MODEL (model — decyzja Marcina) i opcjonalnie pozostałe EG_* z pipeline/README.md
+# Zmienne repozytorium (Variables): EG_LLM_MODEL (wybrany model) i opcjonalnie pozostałe EG_* z pipeline/README.md
 # (EG_LLM_MODE sync|batch, EG_SENTENCES_PER_REQUEST, EG_LLM_MAX_TOKENS, EG_GAMES_PER_CHAPTER, EG_TOKEN_BUDGET,
 # EG_PRICE_INPUT_PER_MTOK, EG_PRICE_OUTPUT_PER_MTOK, EG_PRICE_CACHE_READ_PER_MTOK, EG_PRICE_CACHE_WRITE_PER_MTOK, EG_BATCH_DISCOUNT, EG_BATCH_POLL_SECONDS, EG_BATCH_TIMEOUT_SECONDS,
 # EG_CHAPTERS_PER_WAVE, EG_RUN_DEADLINE_SECONDS, EG_FIT_MODEL).
@@ -31,6 +31,14 @@ on:
         description: 'Atrapa modelu językowego (bez Claude API, bez kosztów)'
         type: boolean
         default: true
+      model:
+        description: 'Model (puste = zmienna EG_LLM_MODEL), np. claude-haiku-5-5 do testu'
+        required: false
+        default: ''
+      target_branch:
+        description: 'Gałąź na gotowe rozdziały (books = aplikacja; do testów np. books-haiku)'
+        required: false
+        default: 'books'
       upload:
         description: 'Wyślij wynik do API (wymaga sekretów API_BASE_URL i PIPELINE_TOKEN; za Access także CF_ACCESS_*)'
         type: boolean
@@ -130,10 +138,14 @@ jobs:
     # gotowe po kilku minutach. Rozdziały idą od początku książki, po kilka naraz (limit zapytań API).
     strategy:
       fail-fast: false
-      max-parallel: 4
+      max-parallel: 8
       matrix:
         chapter: ${{ fromJSON(needs.params.outputs.chapters) }}
     name: rozdział ${{ matrix.chapter }}
+    # zapis gotowych rozdziałów na gałąź `books` (aplikacja-artefakt pobiera je stamtąd; artefaktów Actions nie da się
+    # pobrać z przeglądarki bez tokenu API)
+    permissions:
+      contents: write
     # ten sam rozdział tej samej książki liczy się raz naraz (45 i gutenberg:45 to ta sama grupa)
     concurrency:
       group: book-${{ needs.params.outputs.num }}-c${{ matrix.chapter }}
@@ -144,8 +156,11 @@ jobs:
     env:
       # Wartości z zewnątrz trafiają do powłoki wyłącznie przez zmienne środowiskowe (nie przez ${{ }} w skrypcie).
       CHAPTER: ${{ matrix.chapter }}
-      EG_LLM_MODEL: ${{ vars.EG_LLM_MODEL }}
-      EG_LLM_MODE: ${{ vars.EG_LLM_MODE || 'batch' }}
+      EG_LLM_MODEL: ${{ inputs.model || vars.EG_LLM_MODEL }}
+      # od 03.12.2026 domyślnie zwykłe zapytania (sync) — bez kolejki Batch API (~5 min na rundę); decyzja Marcina
+      EG_LLM_MODE: ${{ vars.EG_LLM_MODE || 'sync' }}
+      EG_SYNC_CONCURRENCY: ${{ vars.EG_SYNC_CONCURRENCY || '4' }}
+      TARGET_BRANCH: ${{ inputs.target_branch || 'books' }}
       EG_SENTENCES_PER_REQUEST: ${{ vars.EG_SENTENCES_PER_REQUEST }}
       EG_LLM_MAX_TOKENS: ${{ vars.EG_LLM_MAX_TOKENS }}
       EG_GAMES_PER_CHAPTER: ${{ vars.EG_GAMES_PER_CHAPTER }}
@@ -172,14 +187,25 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.13'
-          cache: pip
-          cache-dependency-path: pipeline/requirements.txt
 
-      - name: Zależności (torch w wersji CPU, potem reszta przypięta)
+      # Całe środowisko Pythona w cache (torch CPU + zależności): start joba bez instalacji, gdy wymagania się nie zmieniły
+      - name: Cache środowiska Pythona
+        id: venv-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.venv-eg
+          key: venv-${{ runner.os }}-py3.13-torch2.15.0-${{ hashFiles('pipeline/requirements.txt', 'pipeline/requirements-dev.txt') }}
+
+      - name: Zależności (tylko gdy brak środowiska w cache)
+        if: steps.venv-cache.outputs.cache-hit != 'true'
         run: |
-          python -m pip install --upgrade pip
-          pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu
-          pip install -r requirements-dev.txt
+          python -m venv ~/.venv-eg
+          ~/.venv-eg/bin/python -m pip install --upgrade pip
+          ~/.venv-eg/bin/pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu
+          ~/.venv-eg/bin/pip install -r requirements-dev.txt
+
+      - name: Aktywuj środowisko
+        run: echo "$HOME/.venv-eg/bin" >> "$GITHUB_PATH"
 
       - name: Cache modeli stanza
         id: stanza-cache
@@ -248,6 +274,54 @@ jobs:
           path: pipeline/out/book/llm-cache
           # run_attempt w kluczu: ponowne uruchomienie tego samego przebiegu („Re-run”) też zapisuje swój cache
           key: llm-chcache-${{ needs.params.outputs.num }}-c${{ matrix.chapter }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Zapisz rozdział na gałęzi books
+        if: success() && steps.pipeline.outputs.incomplete != 'true' && needs.params.outputs.mock != 'true'
+        working-directory: .
+        env:
+          NUM: ${{ needs.params.outputs.num }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BASE_SHA: ${{ github.sha }}
+        run: |
+          python3 - <<'PY'
+          # zapis przez REST API (Contents): bez lokalnego gita; równoległe joby -> przy konflikcie 409/422 ponów
+          import base64, glob, json, os, time, urllib.request, urllib.error
+          api = "https://api.github.com/repos/" + os.environ["REPO"]
+          hdr = {"Authorization": "Bearer " + os.environ["GH_TOKEN"], "Accept": "application/vnd.github+json",
+                 "X-GitHub-Api-Version": "2022-11-28"}
+          def call(method, url, body=None):
+              req = urllib.request.Request(url, method=method, headers=hdr,
+                                           data=None if body is None else json.dumps(body).encode())
+              try:
+                  with urllib.request.urlopen(req, timeout=60) as r:
+                      return r.status, json.loads(r.read() or b"{}")
+              except urllib.error.HTTPError as e:
+                  return e.code, json.loads(e.read() or b"{}")
+          br = os.environ.get("TARGET_BRANCH") or "books"
+          st, _ = call("GET", api + "/git/ref/heads/" + br)
+          if st == 404:
+              call("POST", api + "/git/refs", {"ref": "refs/heads/" + br, "sha": os.environ["BASE_SHA"]})
+          num, ch = os.environ["NUM"], os.environ["CHAPTER"]
+          files = [(f, "books/%s/chapters/%s" % (num, os.path.basename(f))) for f in sorted(glob.glob("pipeline/out/book/chapters/*.json"))]
+          files += [("pipeline/out/book/manifest.json", "books/%s/meta/manifest-c%s.json" % (num, ch)),
+                    ("pipeline/out/book/report.json", "books/%s/meta/report-c%s.json" % (num, ch))]
+          for local, path in files:
+              if not os.path.exists(local):
+                  continue
+              content = base64.b64encode(open(local, "rb").read()).decode()
+              for attempt in range(8):
+                  st, cur = call("GET", api + "/contents/" + path + "?ref=" + br)
+                  body = {"message": "książka %s, rozdział %s: %s" % (num, ch, os.path.basename(path)), "content": content, "branch": br}
+                  if st == 200 and cur.get("sha"):
+                      body["sha"] = cur["sha"]
+                  st, res = call("PUT", api + "/contents/" + path, body)
+                  if st in (200, 201):
+                      print("zapisano", path); break
+                  print("ponawiam", path, st, str(res)[:200]); time.sleep(2 + attempt * 3)
+              else:
+                  print("::warning::Nie udało się zapisać %s na gałęzi %s" % (path, br))
+          PY
 
       - name: Podsumowanie (czas, tokeny, koszt)
         if: always()

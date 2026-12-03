@@ -298,3 +298,31 @@ def test_batch_parses_real_sdk_types():
     a, b = c.complete([LLMRequest("a", "s", "u", 5), LLMRequest("b", "s", "u", 5)])
     assert a.text == '{"ok": true}' and (a.input_tokens, a.output_tokens) == (11, 4) and c.model_version == "m-sdk"
     assert b.text is None and "errored" in b.error and "zły parametr" in b.error
+
+
+def test_sync_parallel_keeps_order_and_counts_usage():
+    # 03.12.2026: tryb sync wysyła porcje równolegle (EG_SYNC_CONCURRENCY), kolejność odpowiedzi jak żądań
+    import threading, time as _t
+    from types import SimpleNamespace
+    from eg_pipeline.config import LLMConfig
+    from eg_pipeline.llm import AnthropicSyncClient, LLMRequest
+    active = [0]; peak = [0]; lock = threading.Lock()
+
+    class Msgs:
+        def create(self, **kw):
+            with lock:
+                active[0] += 1; peak[0] = max(peak[0], active[0])
+            _t.sleep(0.05)
+            with lock:
+                active[0] -= 1
+            u = kw["messages"][0]["content"]
+            return SimpleNamespace(model="m-1", stop_reason="end_turn", content=[SimpleNamespace(type="text", text="echo:" + u)],
+                                   usage=SimpleNamespace(input_tokens=10, output_tokens=5, cache_read_input_tokens=0, cache_creation_input_tokens=0))
+
+    cfg = LLMConfig(model="m", token_budget=10_000_000, sync_concurrency=4)
+    c = AnthropicSyncClient(cfg, client=SimpleNamespace(messages=Msgs()))
+    reqs = [LLMRequest(f"r{i}", "sys", f"u{i}", 100, "sentences") for i in range(10)]
+    out = c.complete(reqs)
+    assert [r.custom_id for r in out] == [f"r{i}" for i in range(10)]
+    assert [r.text for r in out] == [f"echo:u{i}" for i in range(10)]
+    assert 1 < peak[0] <= 4 and c.usage.total == 150

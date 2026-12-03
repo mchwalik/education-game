@@ -32,6 +32,9 @@ class LLMConfig:
     mode: str = field(default_factory=lambda: os.environ.get("EG_LLM_MODE", "sync"))
     max_tokens: int = field(default_factory=lambda: _int("EG_LLM_MAX_TOKENS", 8000))
     sentences_per_request: int = field(default_factory=lambda: _int("EG_SENTENCES_PER_REQUEST", 12))
+    # sync: ile żądań naraz (wątki). Kolejne porcje rozdziału nie zależą od siebie, więc równoległość skraca rozdział
+    # z kilku minut do czasu najdłuższej odpowiedzi. 1 = po kolei jak dawniej.
+    sync_concurrency: int = field(default_factory=lambda: _int("EG_SYNC_CONCURRENCY", 8))
     batch_poll_seconds: int = field(default_factory=lambda: _int("EG_BATCH_POLL_SECONDS", 30))
     batch_timeout_seconds: int = field(default_factory=lambda: _int("EG_BATCH_TIMEOUT_SECONDS", 3600 * 2))
     # Budżet: twardy limit tokenów wejścia+wyjścia na przebieg. WYMAGANY w prawdziwym przebiegu (brak = odmowa startu,
