@@ -155,9 +155,15 @@ class GitHubBranch:
 
 
 def merge_lexicon(remote: dict | None, mine: dict) -> dict | None:
-    """Dopisuje do słownika z gałęzi wpisy, których tam nie ma (istniejące wygrywają). None = nic nowego."""
+    """Dopisuje do słownika z gałęzi wpisy, których tam nie ma (istniejące wygrywają, chyba że ich glosa ma złą formę dla
+    części mowy — wtedy wygrywa poprawiona). None = nic nowego."""
+    from .lexicon import Lexicon
+
     entries = dict((remote or {}).get("entries", {}))
-    added = [k for k in (mine.get("entries") or {}) if k not in entries]
+    rlex = Lexicon(entries)
+    # nowe klucze + poprawki wpisów, których glosa na gałęzi ma złą formę dla części mowy (lexicon.Lexicon.stale, U009)
+    added = [k for k, v in (mine.get("entries") or {}).items()
+             if k not in entries or (rlex.stale(k) and isinstance(v, dict) and v.get("gl") != entries[k].get("gl"))]
     if not added and remote is not None:
         return None
     for k in added:

@@ -148,7 +148,7 @@ def run(
     error_event_id = uuid7()
     job_id = job_id_from_env()
     cache_path = Path(cache_dir) if cache_dir else out_dir / "llm-cache"
-    PROMPT_VERSION = prompt_version(cfg.enrich_mode)  # full: enrich-v3.3, lite: enrich-lite-v3
+    PROMPT_VERSION = prompt_version(cfg.enrich_mode)  # full: enrich-v3.4, lite: enrich-lite-v4
     lexicon: Lexicon | None = None
     lexicon_path = Path(cfg.lexicon_path) if cfg.lexicon_path else out_dir / "lexicon.json"
     if cfg.enrich_mode == "lite":

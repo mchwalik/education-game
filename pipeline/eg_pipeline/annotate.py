@@ -11,6 +11,7 @@ import re
 from dataclasses import dataclass, field
 
 from .labels import blk_label, is_func, pos_label
+from .posfix import _wn, fix_pos_lemma
 from .segment import SentenceRec
 
 _SPLIT_DASH = re.compile(r"(?<=\S)--(?=[\"']?[A-Za-z0-9])")
@@ -109,6 +110,7 @@ PROPN_FIX = {"amod": "ADJ", "acomp": "ADJ", "advmod": "ADV", "npadvmod": "ADV", 
 
 def annotate_sentences(recs: list[SentenceRec], gutenberg_id: int, nlp) -> list[ASentence]:
     docs = list(nlp.pipe([r.text for r in recs], batch_size=64))
+    wn = _wn()  # poprawki części mowy / lematu (posfix.py: U008 „bloomi”, U009 „triangular” jako NOUN)
     out: list[ASentence] = []
     for rec, doc in zip(recs, docs):
         chunks = chunk_text(rec.text)
@@ -143,12 +145,15 @@ def annotate_sentences(recs: list[SentenceRec], gutenberg_id: int, nlp) -> list[
             if upos == "PROPN" and tok.text[:1].islower():
                 # nazwa własna zawsze z wielkiej litery: spaCy (model sm) myli zwykłe słowa (headlong, brook, red, alarm, earl…)
                 upos = PROPN_FIX.get(dep or "", "NOUN")
+            lem = (tok.lemma_ or tok.text).lower()
+            if upos in ("NOUN", "VERB", "ADJ", "ADV") and dep != "prt":
+                lem, upos = fix_pos_lemma(tok.text.lower(), lem, upos, wn)
             head_chunk = tok2chunk.get(tok.head.i) if tok.head.i != tok.i else None
             func = is_func(upos, ptype, dep)
             pn = upos == "PROPN"
             at = AToken(
                 t=t, sep=ch.sep if i else " ", k=normalize_form(raw) or raw.lower(),
-                lem=(tok.lemma_ or tok.text).lower(), upos=upos, func=func, pn=pn, dep=dep,
+                lem=lem, upos=upos, func=func, pn=pn, dep=dep,
                 head=head_chunk, pron_type=ptype,
                 italic="_" in t,
             )

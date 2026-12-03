@@ -80,7 +80,7 @@ nagłówki, ponowienia, zgłoszenie błędu; CLI).
 | `EG_PRICE_CACHE_READ_PER_MTOK`, `EG_PRICE_CACHE_WRITE_PER_MTOK` | ceny za milion tokenów promptu czytanych z / zapisywanych do cache promptów API; wymagane tylko, gdy przebieg miał takie tokeny | brak (przy niezerowych tokenach cache) → `estimated_cost: null` |
 | `EG_BATCH_DISCOUNT` | zniżka Batch API w szacunku kosztu | 0.5 (z dokumentacji, patrz niżej) |
 | `EG_BATCH_POLL_SECONDS`, `EG_BATCH_TIMEOUT_SECONDS` | odpytywanie partii | 30 s, 7200 s |
-| `EG_ENRICH_MODE` | `lite` („wariant A”, prompt `enrich-lite-v3`: model zwraca tylko pl + pary + frazy; `ctx` liczy `align.py`, `gl` etap „lexicon” raz na lemat+UPOS) albo `full` (prompt `enrich-v3.3`: pl + `gl`/`ctx` każdego słowa + frazy); reguły tłumaczenia i fraz wspólne dla obu (stałe w `prompts.py`); w workflow także pole formularza `enrich_mode`. Produkcja (decyzja Marcina 03.12.2026): lite + Sonnet 5.5, myślenie `off`, `EG_LLM_MAX_TOKENS=16000` | `lite` |
+| `EG_ENRICH_MODE` | `lite` („wariant A”, prompt `enrich-lite-v4`: model zwraca tylko pl + pary + frazy; `ctx` liczy `align.py`, `gl` etap „lexicon” raz na lemat+UPOS) albo `full` (prompt `enrich-v3.4`: pl + `gl`/`ctx` każdego słowa + frazy); reguły tłumaczenia i fraz wspólne dla obu (stałe w `prompts.py`); w workflow także pole formularza `enrich_mode`. Produkcja (decyzja Marcina 03.12.2026): lite + Sonnet 5.5, myślenie `off`, `EG_LLM_MAX_TOKENS=16000` | `lite` |
 | `EG_ALIGN_MODEL`, `EG_ALIGN_LAYER`, `EG_ALIGN_METHOD`, `EG_ALIGN_THRESHOLD`, `EG_ALIGN_FALLBACK`, `EG_ALIGN_THREADS` | tryb lite: model i ustawienia dopasowania EN-PL (`align.py`); `EG_ALIGN_THREADS` = `torch.set_num_threads` (0 = bez zmian); model w cache `~/.cache/huggingface` workflow | `aneuraz/awesome-align-with-co`, 8, `softmax`, `1e-6`, wyłączony, 1 |
 | `EG_LEXICON_PER_REQUEST` | tryb lite: lematów na jedno zapytanie etapu „lexicon” | 120 |
 | `EG_LEXICON_PATH` | tryb lite: plik słownika glos (`lemat\|UPOS` → `gl`), wspólny dla rozdziałów; workflow pobiera go z gałęzi docelowej (`books/<num>/meta/lexicon.json`) i po rozdziale dopisuje nowe wpisy | `<out>/lexicon.json` |
@@ -200,7 +200,7 @@ Po stronie Workera dispatch wymaga `GITHUB_DISPATCH_TOKEN` i `GITHUB_REPO` (patr
    Dokumentacja Anthropic opisuje rodzinę modeli i ceny; wybór (jakość tłumaczeń i glos kontekstowych vs. koszt) wymaga próby na kilku rozdziałach.
 2. **Wartość budżetu tokenów** (`EG_TOKEN_BUDGET`, wymagana) i tryb `sync` vs `batch` (batch tańszy wg dokumentacji, ale asynchroniczny — pierwszy rozdział
    pojawia się po zakończeniu pierwszej partii, nie po sekundach).
-3. **Walidatory gier 3 i 4** są (`definition-leak@1`, `substitution-check@1`, patrz docstring `validators.py`); progi gry 4 są „DO KALIBRACJI”
+3. **Walidatory gier 3 i 4** są (`definition-leak@1`, `substitution-check@2` — od 03.12.2026 podstawienie musi czynić zdanie wyraźnie niedorzecznym (U007), patrz docstring `validators.py`; części mowy i lematy spaCy poprawia `posfix.py`, formę glos słownika — `lexicon.clean_gloss` + żądanie naprawcze); progi gry 4 są „DO KALIBRACJI”
    na kilkudziesięciu ocenionych ręcznie przykładach po pierwszym prawdziwym przebiegu. Gra 4 używa modelu językowego (distilgpt2, `transformers`,
    wagi ok. 337 MB z Hugging Face): w Actions trzeba cache'ować `~/.cache/huggingface`; bez modelu podstawienia pokrewne są odrzucane.
 4. Jakość i prompty `enrich-v1` (`prompts.py`) — napisane pod format, nie dostrojone na prawdziwym modelu (brak klucza). Każda zmiana promptu = nowy `PROMPT_VERSION`.

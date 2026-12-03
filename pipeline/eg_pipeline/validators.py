@@ -4,7 +4,9 @@ Pole `validator` w paczce ma postać `nazwa@wersja` (kontrakt: ^[a-z][a-z0-9-]*@
 
 Gra 3 — `definition-leak@1`: wyciek odpowiedzi w definicji (forma dokładna / fleksyjna / derywacyjna) + dystraktory tej samej
 części mowy, nie z pola synonimów celu.
-Gra 4 — `substitution-check@1`: odrzuca zadania, w których podstawione słowo daje zdanie równie poprawne jak oryginał.
+Gra 4 — `substitution-check@2`: odrzuca zadania, w których podstawione słowo nie czyni zdania wyraźnie niedorzecznym (ta sama
+kategoria znaczeniowa / wąska klasa, antonim, zdanie nadal poprawne) — uwaga Marcina U007, 03.12.2026; @1 odrzucał tylko
+zdania „równie poprawne” wg modelu językowego i przepuścił months -> weeks.
 
 Zasoby lokalne (bez sieci w czasie walidacji gry 3; gra 4 potrzebuje jeszcze modelu dopasowania kontekstu, patrz niżej):
 - WordNet 3.0 w zwartym indeksie `data/validators/wordnet_index.json.gz` (licencja Princeton: `WORDNET-LICENSE.txt`; kopie wolno
@@ -90,30 +92,42 @@ class GapAmbiguityValidator(GapStructureValidator):
 
     name, version = "gap-ambiguity", 2
 
+    def option_issue(self, s, token_index: int, ans: str, lemma: str, pos: str, w: str, ctx: ValidationContext,
+                     scorer=None) -> str | None:
+        """Powód, dla którego opcja `w` jest złym dystraktorem luki (None = dobry). Używane też przy wyborze 3 z 5
+        dystraktorów modelu (enrich.apply_games), zanim walidator oceni całe zadanie."""
+        if w.lower() == ans.lower():
+            return "to odpowiedź"
+        wn = wordnet()
+        if wn.covers(pos):
+            bases = wn.bases(w, pos) or [w.lower()]
+            if lemma.lower() in bases:
+                return "inna forma tego samego słowa"
+            if any(wn.relation(lemma, b, pos, SENSES_K)[0] >= 3 for b in bases):
+                return "synonim odpowiedzi (WordNet)"
+        if scorer is not None and s is not None:
+            pair = substituted_texts(s, token_index, ans, w)
+            if pair is not None:
+                lift = scorer.lift(pair[0], pair[1], ans, w)
+                if lift > LIFT_MIN:
+                    return f"pasuje w kontekście (lift {lift:.2f} > {LIFT_MIN})"
+        return None
+
     def validate(self, item: dict, ctx: ValidationContext) -> ValidationResult:
         base = super().validate(item, ctx)
         if not base.ok:
             return base
         s = ctx.sentences.get(item["sentence_id"])
         ans, lemma, pos = item["answer"], str(item.get("lemma") or item["answer"]).lower(), item.get("pos", "")
-        wn = wordnet()
         scorer = ctx.fit_scorer if ctx.fit_scorer is not None else default_fit_scorer()
         amb = []
         for o in item["opts"]:
             w = o["w"]
             if w.lower() == ans.lower():
                 continue
-            if wn.covers(pos):
-                bases = wn.bases(w, pos) or [w.lower()]
-                if any(wn.relation(lemma, b, pos, SENSES_K)[0] >= 3 for b in bases):
-                    amb.append({"w": w, "why": "synonim odpowiedzi (WordNet)"})
-                    continue
-            if scorer is not None:
-                pair = substituted_texts(s, item["token_index"], ans, w)
-                if pair is not None:
-                    lift = scorer.lift(pair[0], pair[1], ans, w)
-                    if lift > LIFT_MIN:
-                        amb.append({"w": w, "why": f"pasuje w kontekście (lift {lift:.2f} > {LIFT_MIN})"})
+            why = self.option_issue(s, item["token_index"], ans, lemma, pos, w, ctx, scorer)
+            if why:
+                amb.append({"w": w, "why": why})
         if amb:
             return ValidationResult(False, [f"luka niejednoznaczna: {a['w']} — {a['why']}" for a in amb], {"ambiguous": amb})
         return ValidationResult(True, [])
@@ -454,14 +468,116 @@ def idiom_break(sentence, token_index: int, lemma: str, sub_lemma: str) -> str |
     return None
 
 
-class SubstitutionCheckValidator:
-    """Gra 4. Warstwy: (0) struktura i oznaczenie `bad` od modelu; (1) sub musi być słowem znanym WordNet-owi, tej samej części
-    mowy, innym lematem niż orig; (2) brak związku znaczeniowego w WordNet => podstawienie nie pasuje => zadanie dobre;
-    (3) idiom/kolokacja z WordNet rozbita przez sub => zadanie dobre; (4) pokrewne znaczeniowo: ocena dopasowania do kontekstu
-    modelem językowym — sub dopasowany co najmniej tak jak orig (lift > LIFT_MIN) => zdanie równie poprawne => odrzucone.
-    Gdy modelu nie ma, pokrewnych nie oceniamy (odrzucamy: lepiej stracić zadanie niż wpuścić takie bez dobrej odpowiedzi)."""
+# --- Podstawienie @2 (03.12.2026, uwaga Marcina U007: „months” -> „weeks” przeszło, choć zdanie dalej było poprawne) ---------
+# Zasada: podstawione słowo ma czynić zdanie WYRAŹNIE niespójnym / niedorzecznym (zła kategoria znaczeniowa), a nie tylko
+# zmieniać szczegół. Odrzucamy więc (niezależnie od oceny modelu): słowa pokrewne w WordNet (synonimy, nad-/podrzędne,
+# rodzeństwo — poziom >= REL_SAME), wspólną wąską klasę (jednostki czasu i miary, dni, miesiące, pory roku, kolory, liczby,
+# kierunki, krewni, części ciała, posiłki), antonimy i pary z przeczeniem (happy/unhappy), oraz zadania, w których model sam
+# pisze w „why”, że zdanie jest nadal poprawne. Słowa niepowiązane przechodzą, chyba że model językowy oceni, że pasują do
+# kontekstu co najmniej tak jak oryginał (lift > LIFT_MIN) — wtedy zdanie nie jest „wyraźnie niedorzeczne”.
+REL_SAME = 1  # poziom relation(): 1 = rodzeństwo / drugi stopień, 2 = bezpośrednie nad-/podrzędne, 3 = synonimy
+_NARROW_ANCHORS = (  # (lemat WordNet, numer sensu od 0) — wspólny przodek z tej listy = ta sama wąska klasa
+    ("time_unit", 0), ("time_period", 0), ("calendar_month", 0), ("day_of_the_week", 0), ("calendar_day", 0),
+    ("unit_of_measurement", 0), ("chromatic_color", 0), ("color", 0), ("season", 0), ("season", 1), ("compass_point", 0),
+    ("relative", 0), ("body_part", 0), ("meal", 0), ("digit", 0), ("integer", 0), ("number", 0), ("number", 1),
+)
+# szersze kategorie (zamiana w obrębie kategorii zwykle zostawia sensowne zdanie: horse -> cow, doctor -> farmer, tea -> milk);
+# sprawdzane tylko dla PIERWSZEGO (dominującego) sensu obu słów, żeby rzadkie sensy nie łączyły słów z różnych kategorii
+_CATEGORY_ANCHORS = (
+    ("animal", 0), ("person", 0), ("food", 0), ("food", 1), ("beverage", 0), ("furniture", 0), ("conveyance", 0),
+    ("building", 0), ("dwelling", 0), ("plant", 1), ("tree", 0), ("flower", 0), ("clothing", 0), ("body_of_water", 0),
+    ("feeling", 0), ("tableware", 0), ("tool", 0),
+)
+_NARROW_WORDS = {  # przymiotniki/liczebniki (WordNet nie ma dla nich hierarchii) i słowa spoza hierarchii rzeczowników
+    "liczba": set("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen "
+                  "seventeen eighteen nineteen twenty thirty forty fifty sixty seventy eighty ninety hundred thousand million "
+                  "first second third fourth fifth sixth seventh eighth ninth tenth last dozen score couple".split()),
+    "kolor": set("red blue green yellow white black brown grey gray pink purple orange golden silver scarlet crimson violet "
+                 "auburn ginger".split()),
+    "czas": set("second minute hour day week fortnight month year decade century morning afternoon evening night noon "
+                "midnight dawn dusk today tomorrow yesterday spring summer autumn fall winter".split()),
+    "dzień/miesiąc": set("monday tuesday wednesday thursday friday saturday sunday january february march april may june july "
+                         "august september october november december".split()),
+    "kierunek": set("north south east west northern southern eastern western left right up down".split()),
+}
+_ANTONYMS = [tuple(p.split("/")) for p in (
+    "big/small large/small big/little large/little long/short tall/short high/low old/young old/new good/bad hot/cold "
+    "warm/cool warm/cold early/late happy/sad fast/slow quick/slow rich/poor light/dark light/heavy open/closed open/shut "
+    "first/last wet/dry clean/dirty easy/hard easy/difficult strong/weak full/empty thick/thin fat/thin wide/narrow "
+    "deep/shallow loud/quiet loud/soft hard/soft right/wrong true/false alive/dead love/hate always/never often/seldom "
+    "come/go give/take buy/sell push/pull begin/end start/finish win/lose laugh/cry remember/forget ask/answer "
+    "before/after above/below inside/outside more/less most/least many/few much/little near/far beautiful/ugly "
+    "pretty/plain kind/cruel brave/cowardly clever/stupid wise/foolish polite/rude day/night man/woman boy/girl "
+    "husband/wife brother/sister mother/father son/daughter aunt/uncle morning/evening sunrise/sunset summer/winter"
+).split()]
+_NEG_PREFIX = ("un", "in", "im", "il", "ir", "dis", "non", "mis")
+_WHY_STILL_OK = re.compile(
+    r"(nadal|wciąż|dalej|również|też|także|równie|pozostaje|pozostanie|byłoby|jest)\W+(?:\w+\W+){0,3}?"
+    r"(poprawn|sensown|naturaln|logiczn|gramatyczn|prawdopodobn|możliw)"
+    r"|zmienia\W+(?:\w+\W+){0,2}?(liczb|szczeg|ilo|czas|okres|dług)"
+    r"|still\W+(?:\w+\W+){0,3}?(correct|natural|grammatical|plausible|makes sense|sensible|fine)",
+    re.IGNORECASE,
+)
 
-    name, version = "substitution-check", 1
+
+def _anchor_ids(wn, anchors=_NARROW_ANCHORS) -> set[int]:
+    out = set()
+    for lem, k in anchors:
+        ids = wn.senses(lem, "noun")
+        if k < len(ids):
+            out.add(ids[k])
+    return out
+
+
+def _ancestors(wn, i: int, depth: int = 12) -> set[int]:
+    acc, frontier = {i}, [i]
+    for _ in range(depth):
+        frontier = [h for x in frontier for h in wn.ss[x][2] if h not in acc]
+        if not frontier:
+            break
+        acc.update(frontier)
+    return acc
+
+
+def narrow_class(wn, a: str, b: str, pos: str, k: int = 3) -> str | None:
+    """Wspólna wąska klasa obu słów (np. „jednostka czasu”, „kolor”) albo None."""
+    a, b = a.lower(), b.lower()
+    for name, words in _NARROW_WORDS.items():
+        if a in words and b in words:
+            return name
+    if pos != "noun":
+        return None
+    def closure(w: str, kk: int) -> set[int]:
+        return set().union(set(), *(_ancestors(wn, i) for i in wn.senses(w, pos, kk)))
+
+    common = closure(a, k) & closure(b, k) & _anchor_ids(wn)
+    if not common:
+        common = closure(a, 1) & closure(b, 1) & _anchor_ids(wn, _CATEGORY_ANCHORS)
+    if common:
+        return wn.ss[min(common)][1][0].replace("_", " ")
+    return None
+
+
+def antonym_like(a: str, b: str) -> str | None:
+    a, b = a.lower(), b.lower()
+    for x, y in _ANTONYMS:
+        if {a, b} == {x, y}:
+            return f"antonimy ({x}/{y})"
+    for p in _NEG_PREFIX:
+        if a == p + b or b == p + a:
+            return f"przeczenie przedrostkiem ({a}/{b})"
+    return None
+
+
+class SubstitutionCheckValidator:
+    """Gra 4 (@2). Warstwy: (0) struktura i oznaczenie `bad` od modelu, „why” modelu mówiące, że zdanie jest nadal poprawne;
+    (1) sub musi być słowem znanym WordNet-owi, tej samej części mowy, innym lematem niż orig; (2) ta sama wąska klasa
+    (czas, miara, kolor, liczba, dzień, krewni…), antonim albo przeczenie => odrzucone; (3) związek znaczeniowy w WordNet
+    (poziom >= REL_SAME: rodzeństwo, nad-/podrzędne, synonimy) => ta sama kategoria => odrzucone; (4) niepowiązane: ocena
+    dopasowania do kontekstu modelem językowym — sub pasuje co najmniej tak jak orig (lift > LIFT_MIN) => zdanie nie jest
+    wyraźnie niedorzeczne => odrzucone. Bez modelu niepowiązane przechodzą (WordNet: inna kategoria znaczeniowa)."""
+
+    name, version = "substitution-check", 2
 
     def validate(self, item: dict, ctx: ValidationContext) -> ValidationResult:
         wn = wordnet()
@@ -471,6 +587,9 @@ class SubstitutionCheckValidator:
             return ValidationResult(False, [f"część mowy „{pos}” poza zakresem walidatora (noun/verb/adj/adv)"])
         if item.get("bad"):
             return ValidationResult(False, ["model oznaczył podstawienie jako poprawne (bad=true)"], {"bad": True})
+        why = str(item.get("why", ""))
+        if _WHY_STILL_OK.search(why):
+            return ValidationResult(False, [f"model w „why” stwierdza, że zdanie jest nadal poprawne: {why[:120]!r}"], {"bad": True})
         if not sub or " " in sub:
             return ValidationResult(False, ["sub: oczekiwane jedno słowo"])
         s = ctx.sentences.get(item["sentence_id"])
@@ -484,23 +603,30 @@ class SubstitutionCheckValidator:
             return ValidationResult(False, [why])
         if lemma in sub_bases or sub.lower() == orig.lower():
             return ValidationResult(False, ["sub to ta sama forma/lemat co orig"])
+        for b in [sub.lower(), *sub_bases]:
+            cls = narrow_class(wn, lemma, b, pos) or narrow_class(wn, orig, sub, pos) or antonym_like(lemma, b)
+            if cls:
+                return ValidationResult(False, [f"ta sama wąska klasa / zmiana szczegółu: {cls} ({orig} → {sub})"],
+                                        {"bad": True, "narrow_class": cls})
         level, why_rel = max((wn.relation(lemma, b, pos, SENSES_K) for b in sub_bases), key=lambda r: r[0])
         detail = {"relation": why_rel, "relation_level": level}
-        if level < REL_MIN:
-            return ValidationResult(True, [], detail)  # brak związku znaczeniowego: zdanie zmienia sens, nie jest „równie poprawne”
         idiom = idiom_break(s, ti, lemma, sub_bases[0])
         if idiom:
-            return ValidationResult(True, [], {**detail, "idiom": idiom})
+            detail["idiom"] = idiom
+        if level >= REL_SAME:
+            return ValidationResult(False, [f"sub z tej samej kategorii znaczeniowej co orig ({why_rel}) — zdanie może być nadal sensowne"],
+                                    {**detail, "bad": True})
         scorer = ctx.fit_scorer if ctx.fit_scorer is not None else default_fit_scorer()
         if scorer is None:
-            return ValidationResult(False, [f"sub pokrewny znaczeniowo ({why_rel}), a model oceny kontekstu niedostępny — nie oceniono"], detail)
+            return ValidationResult(True, [], detail)  # brak związku znaczeniowego: inna kategoria, zdanie traci sens
         pair = substituted_texts(s, ti, orig, sub)
         if pair is None:
             return ValidationResult(False, ["nie znaleziono tokenu w tekście zdania"], detail)
         lift = scorer.lift(pair[0], pair[1], orig, sub)
         detail["lift"] = round(lift, 2)
-        if lift > LIFT_MIN or (LIFT_MAX is not None and lift > LIFT_MAX):
-            return ValidationResult(False, [f"zdanie po podstawieniu równie poprawne (lift {lift:.2f} > {LIFT_MIN})"], {**detail, "bad": True})
+        if lift > LIFT_MIN:
+            return ValidationResult(False, [f"sub pasuje do kontekstu (lift {lift:.2f} > {LIFT_MIN}) — zdanie nie jest wyraźnie niedorzeczne"],
+                                    {**detail, "bad": True})
         return ValidationResult(True, [], detail)
 
 

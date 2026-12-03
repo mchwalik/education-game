@@ -26,13 +26,17 @@ def sents(nlp):
 
 
 def test_prompt_version_bumped_and_rules_present():
-    assert prompts.PROMPT_VERSION == "enrich-v3.3"
+    assert prompts.PROMPT_VERSION == "enrich-v3.4"
     s, g = prompts.SYSTEM_SENTENCES, prompts.SYSTEM_GAMES
     for needle in ("copied EXACTLY", "DICTIONARY FORM", "No comments", "ORIGINAL English spelling", '"pan"/"pani"', "dash",
                    "Polish idiom", "WHOLE", "dictionary form", "context_before"):
         assert needle in s, needle
-    for needle in ("EVERY candidate", "SAME semantic field", "EXACTLY ONE option", "BASE (dictionary) form"):
+    for needle in ("EVERY candidate", "CLEARLY DIFFERENT semantic category", "months -> weeks", "EXACTLY ONE option",
+                   "BASE (dictionary) form"):
         assert needle in g, needle
+    assert "SAME semantic field" not in g  # U007: podstawienie z tej samej kategorii zostawiało sensowne zdanie
+    lx = prompts.SYSTEM_LEXICON
+    assert "same part of speech" in lx and "trójkątny" in lx and "bloomiest" in lx  # U009 / U008
 
 
 def test_v3_compact_json_glossed_only_and_dialogue_rules():
@@ -121,7 +125,7 @@ def test_mock_ctx_is_in_translation_so_no_warnings(sents):
 
 def test_v32_phrase_negatives_dash_continuation_and_gendered_address():
     s = prompts.SYSTEM_SENTENCES
-    assert prompts.PROMPT_VERSION == "enrich-v3.3"
+    assert prompts.PROMPT_VERSION == "enrich-v3.4"
     for bad in ("a little", "a lot", "look at", "good night", "haven't you"):
         assert f'"{bad}"' in s, bad
     assert "do NOT return" in s and "ONCE per sentence" in s
@@ -133,7 +137,7 @@ def test_v32_phrase_negatives_dash_continuation_and_gendered_address():
 
 def test_v33_inflected_idioms_normalized_and_narrowed_negatives():
     s = prompts.SYSTEM_SENTENCES
-    assert prompts.PROMPT_VERSION == "enrich-v3.3"
+    assert prompts.PROMPT_VERSION == "enrich-v3.4"
     for src, label in (("felt sorry", "feel sorry"), ("make much real difference", "make a difference"),
                        ("out of the kindness of his heart", "out of the kindness of one's heart"),
                        ("came out of her reverie", "come out of one's reverie"), ("I should say", "I should say")):

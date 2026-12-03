@@ -17,9 +17,9 @@ from .config import LLMConfig
 from .labels import LEMMA_POS
 from .cache import ResponseCache
 from .llm import LLMClient, LLMRequest, LLMResponse, StopWithPartial, parse_json_text
-from .lexicon import Lexicon, lex_key
-from .prompts import PROMPT_VERSION_LITE, SYSTEM_GAMES, SYSTEM_LEXICON, SYSTEM_SENTENCES, SYSTEM_SENTENCES_LITE
-from .validators import REGISTRY, ValidationContext
+from .lexicon import Lexicon, clean_gloss, lex_key
+from .prompts import LEXICON_REPAIR_NOTE, PROMPT_VERSION_LITE, SYSTEM_GAMES, SYSTEM_LEXICON, SYSTEM_SENTENCES, SYSTEM_SENTENCES_LITE
+from .validators import REGISTRY, ValidationContext, default_fit_scorer
 from .validators import apply as apply_validator
 
 try:  # prawdziwy moduł wyrównania (gałąź feat/align, W6a); do czasu scalenia — atrapa o tej samej sygnaturze
@@ -474,22 +474,42 @@ def enrich_sentences(sents: list[ASentence], chapter: int, llm: LLMClient, cfg: 
 LEXICON_MIN_COVERAGE = 0.9  # odpowiedź z mniejszym odsetkiem glos jest ponawiana (pojedyncze braki -> ostrzeżenie)
 
 
-def _lexicon_request(cid: str, items: list[tuple[str, str, str]], max_tokens: int) -> LLMRequest:
+def _lexicon_request(cid: str, items: list[tuple[str, str, str]], max_tokens: int, rejected: dict | None = None) -> LLMRequest:
     payload = {"task": "lexicon", "entries": [[n, lem, upos, ex] for n, (lem, upos, ex) in enumerate(items)]}
+    if rejected:  # żądanie naprawcze: odrzucone glosy (zła forma dla części mowy) + polecenie poprawy
+        payload["rejected"] = {str(n): rejected[lex_key(lem, upos)] for n, (lem, upos, _ex) in enumerate(items)
+                               if lex_key(lem, upos) in rejected}
+        payload["note"] = LEXICON_REPAIR_NOTE
     return LLMRequest(cid, SYSTEM_LEXICON, json.dumps(payload, ensure_ascii=False, separators=(",", ":")), max_tokens, "enrich_lexicon")
 
 
-def _parse_lexicon(items: list[tuple[str, str, str]]):
+def _parse_lexicon(items: list[tuple[str, str, str]], rejected: dict | None = None, lenient: bool = False):
+    """Parser porcji słownika. Glosy sprawdzane `clean_gloss` (U009): sensy innej części mowy są zdejmowane, a glosa bez
+    żadnego zgodnego sensu trafia do `rejected` (klucz -> glosa modelu) zamiast do słownika — naprawia ją jedno dodatkowe
+    żądanie (`repair_lexicon`). Odrzucone liczą się do pokrycia (nie powtarzamy przez nie całej porcji).
+    `lenient` (żądanie naprawcze): glosa nadal niezgodna z heurystyką jest przyjmowana (lepsza niż pusta), z adnotacją."""
+
     def parse(rq: LLMRequest, data: dict) -> dict:
         if not isinstance(data, dict):
             raise ValueError("oczekiwano obiektu {n: glosa}")
-        out = {}
+        out, bad = {}, {}
         for n, (lem, upos, _ex) in enumerate(items):
             g = data.get(str(n))
-            if isinstance(g, str) and g.strip():
-                out[lex_key(lem, upos)] = g.strip()
-        if len(out) < LEXICON_MIN_COVERAGE * len(items):
+            if not (isinstance(g, str) and g.strip()):
+                continue
+            key = lex_key(lem, upos)
+            cg, issue = clean_gloss(g.strip(), upos, lem)
+            if cg:
+                out[key] = cg
+            elif lenient:
+                out[key] = g.strip()
+                bad[key] = g.strip()
+            else:
+                bad[key] = g.strip()
+        if len(out) + (0 if lenient else len(bad)) < LEXICON_MIN_COVERAGE * len(items):
             raise ValueError(f"za mało glos: {len(out)}/{len(items)}")
+        if rejected is not None:
+            rejected.update(bad)
         return out
 
     return parse
@@ -501,27 +521,51 @@ def lexicon_items(sents: list[ASentence], lexicon: Lexicon) -> list[tuple[str, s
     forms: dict[tuple[str, str], dict[str, int]] = {}
     for s in sents:
         for t in s.tokens:
-            if is_content(t) and lex_key(t.lem, t.upos) not in lexicon:
+            if is_content(t) and (lex_key(t.lem, t.upos) not in lexicon or lexicon.stale(lex_key(t.lem, t.upos))):
                 f = forms.setdefault((t.lem, t.upos), {})
                 c = _core(t.t).lower() or t.lem
                 f[c] = f.get(c, 0) + 1
     return [(lem, upos, sorted(fs.items(), key=lambda kv: (-kv[1], kv[0]))[0][0]) for (lem, upos), fs in sorted(forms.items())]
 
 
-def build_lexicon_requests(items: list[tuple[str, str, str]], tag: str, cfg: LLMConfig, lex_chunks: dict | None = None):
+def build_lexicon_requests(items: list[tuple[str, str, str]], tag: str, cfg: LLMConfig, lex_chunks: dict | None = None,
+                           rejected: dict | None = None):
     n = max(1, cfg.lexicon_per_request)
     requests, parsers = [], {}
     for ci in range(0, len(items), n):
         part = items[ci : ci + n]
         cid = f"x-{tag}-{ci // n:04d}"
         requests.append(_lexicon_request(cid, part, cfg.max_tokens))
-        parsers[cid] = _parse_lexicon(part)
+        parsers[cid] = _parse_lexicon(part, rejected)
         if lex_chunks is not None:
             lex_chunks[cid] = part
     return requests, parsers
 
 
-def make_lexicon_splitter(lex_chunks: dict, base_split):
+def repair_lexicon(llm: LLMClient, cfg: LLMConfig, items: list[tuple[str, str, str]], rejected: dict, tag: str,
+                   cache: ResponseCache | None = None) -> tuple[dict, list[str]]:
+    """Jedno dodatkowe żądanie (zwykle kilka lematów na falę) dla glos odrzuconych przez `clean_gloss`: model dostaje
+    odrzuconą glosę i polecenie podania znaczenia w formie właściwej dla części mowy. Zwraca (klucz -> glosa, ostrzeżenia).
+    Błąd naprawy nie wywraca fali: lemat zostaje bez glosy (ostrzeżenie „pusty glos” przy zdaniu) i wraca w kolejnej fali."""
+    todo = [it for it in items if lex_key(it[0], it[1]) in rejected]
+    if not todo:
+        return {}, []
+    warns: list[str] = []
+    still: dict = {}
+    rq = _lexicon_request(f"x-{tag}-fix", todo, cfg.max_tokens, rejected)
+    try:
+        res = run_json(llm, [rq], _parse_lexicon(todo, still, lenient=True), attempts=1, cache=cache)[rq.custom_id]
+    except EnrichError as e:
+        return {}, [f"lexicon: naprawa glos nieudana ({len(todo)} lematów): {e}"[:300]]
+    for key, g in still.items():
+        warns.append(f"lexicon: {key}: glosa po naprawie nadal niezgodna z heurystyką części mowy: {g!r}")
+    for key in rejected:
+        if key not in res and any(lex_key(a, b) == key for a, b, _ in todo):
+            warns.append(f"lexicon: {key}: brak glosy po naprawie (odrzucona: {rejected[key]!r})")
+    return {k: (g, k in still) for k, g in res.items()}, warns
+
+
+def make_lexicon_splitter(lex_chunks: dict, base_split, rejected: dict | None = None):
     """Ucięta odpowiedź słownika -> dwie połówki porcji lematów; inne żądania -> zwykły podział (`make_splitter`)."""
 
     def split(rq: LLMRequest):
@@ -535,7 +579,7 @@ def make_lexicon_splitter(lex_chunks: dict, base_split):
         for suffix, half in (("a", part[:mid]), ("b", part[mid:])):
             cid = f"{rq.custom_id}-{suffix}"
             lex_chunks[cid] = half
-            out.append((_lexicon_request(cid, half, rq.max_tokens), _parse_lexicon(half)))
+            out.append((_lexicon_request(cid, half, rq.max_tokens), _parse_lexicon(half, rejected)))
         return out
 
     return split
@@ -572,6 +616,7 @@ def apply_sentence_results_lite(sents: list[ASentence], requests: list[LLMReques
 POOL_SIZE = 60
 SCRAMBLE_MIN_WORDS, SCRAMBLE_MAX_WORDS = 5, 8  # długość zdań rozsypanki (wyrazy z literami), wg makiety
 SCRAMBLE_PER_CHAPTER = 30
+GAP_DISTRACTORS_ASKED = 5  # enrich-v3.4: model daje do 5 dystraktorów luki, do paczki idą 3 najlepsze (kontrakt: 4 opcje)
 
 
 def word_count(s: ASentence) -> int:
@@ -674,7 +719,7 @@ def apply_games(data: dict, cands: list[ASentence], chapter: int, state: BookSta
             if w and w.lower() not in seen:
                 out.append(w)
                 seen.add(w.lower())
-        return out[:n] if len(out) >= n else None
+        return out[:n] if len(out) >= min(n, 3) else None
 
     for it in data.get("definition", []):
         s, i = tok_of(it)
@@ -709,9 +754,19 @@ def apply_games(data: dict, cands: list[ASentence], chapter: int, state: BookSta
                 "gloss": {"orig": {"lemma": t.lem, "gl": str(it.get("gl_orig", t.gl or ""))}, "sub": {"lemma": sub, "gl": str(it.get("gl_sub", ""))}},
             }, ctx)
         )
+    gap_v = REGISTRY["gap"]
     for it in data.get("gap", []):
         s, i = tok_of(it)
-        d = dist(it, s.tokens[i].lem, answer_form=_core(s.tokens[i].t)) if s else None
+        d = dist(it, s.tokens[i].lem, n=GAP_DISTRACTORS_ASKED, answer_form=_core(s.tokens[i].t)) if s else None
+        if d is not None and len(d) > 3 and hasattr(gap_v, "option_issue"):
+            # model podaje do 5 dystraktorów (enrich-v3.4): wybieramy 3 pierwsze, które przechodzą test walidatora luki
+            # (inna forma odpowiedzi, synonim, pasuje w kontekście); gdy dobrych jest mniej — pierwsze 3 (walidator odrzuci)
+            t = s.tokens[i]
+            scorer = ctx.fit_scorer if ctx.fit_scorer is not None else default_fit_scorer()
+            good = [w for w in d if not gap_v.option_issue(s, i, _core(t.t), t.lem, LEMMA_POS[t.upos], w, ctx, scorer)]
+            d = (good + [w for w in d if w not in good])[:3]
+        elif d is not None:
+            d = d[:3]
         if s is None or d is None:
             state.warnings.append(f"c{chapter}: odrzucony element gap")
             continue
@@ -776,10 +831,11 @@ def enrich_wave(jobs: list[ChapterJob], llm: LLMClient, cfg: LLMConfig, cache: R
     chunks: dict = {}
     befores: dict = {}
     lex_chunks: dict = {}
+    rejected: dict = {}  # glosy odrzucone przez clean_gloss (U009) — naprawiane jednym dodatkowym żądaniem po fali
     plans = []
     if lite:
         items = lexicon_items([s for job in jobs for s in job.sents], lexicon)
-        lreqs, lparsers = build_lexicon_requests(items, f"c{jobs[0].chapter:02d}" if jobs else "c00", cfg, lex_chunks)
+        lreqs, lparsers = build_lexicon_requests(items, f"c{jobs[0].chapter:02d}" if jobs else "c00", cfg, lex_chunks, rejected)
         requests += lreqs
         parsers.update(lparsers)
     for job in jobs:
@@ -794,13 +850,21 @@ def enrich_wave(jobs: list[ChapterJob], llm: LLMClient, cfg: LLMConfig, cache: R
         plans.append((job, sreqs, built))
     split = make_splitter(chunks, cfg, befores)
     if lite:
-        split = make_lexicon_splitter(lex_chunks, split)
+        split = make_lexicon_splitter(lex_chunks, split, rejected)
     results = run_json(llm, requests, lambda rq, data: parsers[rq.custom_id](rq, data), cache=cache, split=split)
     if lite:
         model = getattr(llm, "model_version", "") or getattr(llm, "model_name", "")
         for cid in lreqs:
             for key, g in results[cid.custom_id].items():
-                lexicon.add(key, g, model, PROMPT_VERSION_LITE)
+                lexicon.add(key, g, model, PROMPT_VERSION_LITE, replace=True)
+        rejected = {k: g for k, g in rejected.items() if k not in lexicon or lexicon.stale(k)}
+        if rejected:
+            fixed, warns = repair_lexicon(llm, cfg, items, rejected, f"c{jobs[0].chapter:02d}", cache)
+            for key, (g, unsure) in fixed.items():
+                lexicon.add(key, g, model, PROMPT_VERSION_LITE, replace=True, checked=unsure)
+            if jobs:
+                jobs[0].state.warnings.extend(
+                    [f"lexicon: {len(rejected)} glos w złej formie dla części mowy -> naprawa: {', '.join(sorted(rejected)[:10])}"] + warns)
     for job, sreqs, built in plans:
         if lite:
             apply_sentence_results_lite(job.sents, sreqs, results, job.state, lexicon)

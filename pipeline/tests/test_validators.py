@@ -1,4 +1,4 @@
-"""Testy walidatorów gier 3 i 4 (definition-leak@1, substitution-check@1) na złotym zbiorze z zamrożonego mockupu
+"""Testy walidatorów gier 3 i 4 (definition-leak@1, substitution-check@2) na złotym zbiorze z zamrożonego mockupu
 (docs/mockup/utrwalanie.html: G3 — 12 definicji, G4 — 8 podstawień), plus testy jednostkowe warstw.
 
 Złoty zbiór jest MAŁY (12 i 8 przykładów, wszystkie z jednej książki): liczby precyzji/trafności niżej opisują zgodność z
@@ -202,65 +202,75 @@ def _g4_items(G4, nlp):
     return sents, items
 
 
-def test_g4_gold_with_language_model(G4, nlp, fit):
+def test_g4_mockup_same_field_items_rejected_by_v2(G4, nlp, fit):
+    """@2 (U007): złoty zbiór mockupu to podstawienia z TEJ SAMEJ kategorii (strike/knock, sitting/perching, love/adore,
+    brook/river…) — zdanie po podstawieniu bywa nadal sensowne (Marcin: „nie da się zgadnąć”). Żadne nie przechodzi."""
     sents, items = _g4_items(G4, nlp)
     ctx = V.ValidationContext(sents, nlp=nlp, fit_scorer=fit)
-    pred = {}
     for g, it in zip(G4, items):
         r = V.apply("substitution", dict(it), ctx)
-        pred[(g["orig"], g["sub"])] = r["validated"]
-        assert r["validator"] == "substitution-check@1"
-    # przypadki z zadania: love/adore i brook/river odrzucone; strike/knock, sitting/perching przyjęte
-    assert not pred[("love", "adore")] and not pred[("brook", "river")]
-    assert pred[("strike", "knock")] and pred[("sitting", "perching")] and pred[("turning", "rotating")]
-    gold_good = [not g["bad"] for g in G4]
-    pred_good = [pred[(g["orig"], g["sub"])] for g in G4]
-    tp = sum(a and b for a, b in zip(gold_good, pred_good))
-    precision, recall = tp / sum(pred_good), tp / sum(gold_good)
-    caught_bad = sum((not a) and (not b) for a, b in zip(gold_good, pred_good)) / (len(G4) - sum(gold_good))
-    # precyzja 4/4 (żadne zadanie bez dobrej odpowiedzi nie przeszło), trafność 4/6: asylum/hovel i thought/reasoned odrzucone
-    # (zdanie jest płynne, różnica jest znaczeniowa — poza zasięgiem WordNet + modelu dopasowania; patrz raport)
-    assert (precision, caught_bad) == (1.0, 1.0)
-    assert recall == pytest.approx(4 / 6)
-    assert not pred[("asylum", "hovel")] and not pred[("thought", "reasoned")]  # znane niedociągnięcie, udokumentowane
+        assert r["validator"] == "substitution-check@2"
+        assert r["validated"] is False, (g["orig"], g["sub"])
 
 
-def test_g4_idiom_guard_accepts_strike_dumb_without_model(G4, nlp, monkeypatch):
-    monkeypatch.setattr(V, "default_fit_scorer", lambda: None)
-    sents, items = _g4_items(G4, nlp)
-    ctx = V.ValidationContext(sents, nlp=nlp)
-    r = V.SubstitutionCheckValidator().validate(items[0], ctx)  # strike → knock: WordNet zna „strike dumb”
-    assert r.ok and r.detail["idiom"] == "strike dumb"
+SUB_CASES = [  # (zdanie, orig, lemat, pos, sub, oczekiwane validated)
+    ("I've only been in it four months, but that was enough.", "months", "month", "noun", "weeks", False),  # U007
+    ("I've only been in it four months, but that was enough.", "months", "month", "noun", "years", False),
+    ("I've only been in it four months, but that was enough.", "months", "month", "noun", "spoons", True),
+    ("She poured the tea into the cups.", "tea", "tea", "noun", "coffee", False),
+    ("She poured the tea into the cups.", "tea", "tea", "noun", "ladder", True),
+    ("He had a red handkerchief.", "red", "red", "adj", "blue", False),
+    ("He was a big man.", "big", "big", "adj", "small", False),
+    ("He drove the horse home.", "horse", "horse", "noun", "cow", False),
+    ("It was on Monday that she came.", "Monday", "monday", "noun", "Friday", False),
+    ("Her mother was angry.", "mother", "mother", "noun", "aunt", False),
+    ("Her mother was angry.", "mother", "mother", "noun", "teapot", True),
+    ("She raised her hand slowly.", "hand", "hand", "noun", "foot", False),
+    ("Matthew walked to the barn.", "walked", "walk", "verb", "melted", True),
+]
 
 
-def test_g4_without_model_never_approves_close_synonyms(G4, nlp, monkeypatch):
-    monkeypatch.setattr(V, "default_fit_scorer", lambda: None)
-    sents, items = _g4_items(G4, nlp)
-    ctx = V.ValidationContext(sents, nlp=nlp)
-    love = V.SubstitutionCheckValidator().validate(items[5], ctx)
-    assert not love.ok and "niedostępny" in love.reasons[0]
+@pytest.mark.parametrize("text,orig,lemma,pos,sub,ok", SUB_CASES)
+def test_substitution_v2_requires_absurd_sentence(nlp, text, orig, lemma, pos, sub, ok):
+    s = make_sentence(nlp, text)
+    item = make_item(s, "a", orig, lemma, pos, sub)
+    r = V.SubstitutionCheckValidator().validate(item, V.ValidationContext({"a": s}, nlp=nlp, fit_scorer=FakeFit(-5.0)))
+    assert r.ok is ok, (orig, sub, r.reasons)
 
 
-def test_substitution_layers_with_fake_scorer(nlp):
+def test_substitution_v2_rejects_why_saying_still_correct(nlp):
+    s = make_sentence(nlp, "Her mother was angry.")
+    item = make_item(s, "a", "mother", "mother", "noun", "teapot")
+    ctx = V.ValidationContext({"a": s}, nlp=nlp, fit_scorer=FakeFit(-5.0))
+    for why in ("Zamiana na 'weeks' zmienia liczbę, ale zdanie nadal jest poprawne i naturalne.",
+                "Zdanie z 'flowers' jest nadal poprawne gramatycznie.", "The sentence is still correct."):
+        r = V.apply("substitution", {**item, "why": why}, ctx)
+        assert r["validated"] is False and r["bad"] is True, why
+    assert V.SubstitutionCheckValidator().validate({**item, "why": "Czajnik nie może się złościć."}, ctx).ok
+
+
+def test_substitution_v2_language_model_layer(nlp, monkeypatch):
     s = make_sentence(nlp, "The dog barked at the mailman.")
     sents = {"a": s}
     base = make_item(s, "a", "dog", "dog", "noun", "idea")
     v = V.SubstitutionCheckValidator()
-    fake = FakeFit(5.0)
-    ctx = V.ValidationContext(sents, nlp=nlp, fit_scorer=fake)
-    # brak związku znaczeniowego: dobre zadanie bez wywołania modelu
-    r = v.validate(base, ctx)
-    assert r.ok and fake.calls == 0 and r.detail["relation_level"] == 0
-    # pokrewny, model mówi „pasuje równie dobrze” → odrzucone i oznaczone bad
-    close = {**base, "sub": "puppy"}
-    rr = v.validate(close, ctx)
-    assert not rr.ok and rr.detail["bad"] and fake.calls == 1
-    item = V.apply("substitution", dict(close), ctx)
+    # niepowiązane, model mówi „pasuje wyraźnie gorzej” → dobre
+    fake = FakeFit(-4.0)
+    r = v.validate(base, V.ValidationContext(sents, nlp=nlp, fit_scorer=fake))
+    assert r.ok and fake.calls == 1 and r.detail["relation_level"] == 0
+    # niepowiązane, ale model mówi „pasuje równie dobrze” → zdanie nie jest wyraźnie niedorzeczne → odrzucone, bad
+    item = V.apply("substitution", dict(base), V.ValidationContext(sents, nlp=nlp, fit_scorer=FakeFit(5.0)))
     assert item["validated"] is False and item["bad"] is True
-    # pokrewny, model mówi „pasuje wyraźnie gorzej” → dobre
-    assert v.validate(close, V.ValidationContext(sents, nlp=nlp, fit_scorer=FakeFit(-4.0))).ok
-    # próg: dokładnie na progu = odrzucone nie jest (lift > LIFT_MIN odrzuca)
-    assert v.validate(close, V.ValidationContext(sents, nlp=nlp, fit_scorer=FakeFit(V.LIFT_MIN))).ok
+    # próg: dokładnie na progu przechodzi (odrzuca lift > LIFT_MIN)
+    assert v.validate(base, V.ValidationContext(sents, nlp=nlp, fit_scorer=FakeFit(V.LIFT_MIN))).ok
+    # pokrewne (puppy) odrzucone bez pytania modelu
+    fake = FakeFit(-9.0)
+    rr = v.validate({**base, "sub": "puppy"}, V.ValidationContext(sents, nlp=nlp, fit_scorer=fake))
+    assert not rr.ok and rr.detail["bad"] and fake.calls == 0
+    # bez modelu: niepowiązane przechodzą (inna kategoria w WordNet), pokrewne nie
+    monkeypatch.setattr(V, "default_fit_scorer", lambda: None)
+    ctx0 = V.ValidationContext(sents, nlp=nlp)
+    assert v.validate(base, ctx0).ok and not v.validate({**base, "sub": "puppy"}, ctx0).ok
 
 
 def test_substitution_structural_rejections(nlp):
@@ -268,9 +278,10 @@ def test_substitution_structural_rejections(nlp):
     sents = {"a": s}
     ctx = V.ValidationContext(sents, nlp=nlp, fit_scorer=FakeFit(-9.0))
     v = V.SubstitutionCheckValidator()
-    base = make_item(s, "a", "opened", "open", "verb", "closed")
+    base = make_item(s, "a", "opened", "open", "verb", "baked")
     assert v.validate(base, ctx).ok
     assert "bad=true" in v.validate({**base, "bad": True}, ctx).reasons[0]
+    assert not v.validate({**base, "sub": "closed"}, ctx).ok  # antonim — zmienia szczegół, zdanie sensowne
     assert not v.validate({**base, "sub": "xqzvbn"}, ctx).ok  # nieznane słowo nie może być „niepasującym”
     assert "inną część mowy" in v.validate({**base, "sub": "idea"}, ctx).reasons[0]
     assert not v.validate({**base, "sub": "opens"}, ctx).ok  # ten sam lemat
@@ -291,4 +302,4 @@ def test_wordnet_index_and_morphology():
 
 def test_registry_versions():
     assert (V.REGISTRY["definition"].name, V.REGISTRY["definition"].version) == ("definition-leak", 1)
-    assert (V.REGISTRY["substitution"].name, V.REGISTRY["substitution"].version) == ("substitution-check", 1)
+    assert (V.REGISTRY["substitution"].name, V.REGISTRY["substitution"].version) == ("substitution-check", 2)

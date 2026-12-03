@@ -43,11 +43,20 @@ enrich-v3.3 (03.12.2026, po przebiegach v3.2 off/think rozdz. 2: idiomy w formie
   wyrażenie w zdaniu, także wtrącone słowa;
 - zakazy zawężone do question tags oraz a little / a lot / look at / good night / in this case / just as (v3.2 zakazywał też
   in front i krótkich odpowiedzi — podejrzenie: zbyt zachowawczy model); reszta reguł v3.2 bez zmian.
+enrich-v3.4 (03.12.2026, uwaga Marcina U007 z aplikacji: „months” -> „weeks” — zdanie dalej poprawne, nie da się zgadnąć):
+- gra Podstawienie (SYSTEM_GAMES, wspólny z trybem lite): „sub” z INNEJ kategorii znaczeniowej niż oryginał, tak żeby zdanie
+  stało się wyraźnie niespójne / niedorzeczne w kontekście (four months -> four spoons), a nie tylko zmieniło szczegół;
+  zakaz liczb, liczebników, jednostek czasu i miary, dni, miesięcy, pór roku, kolorów, kierunków, członków rodziny,
+  synonimów, antonimów i słów z tej samej wąskiej klasy; „field” = kategoria słowa „sub”, „why” = dlaczego zdanie jest
+  niedorzeczne. W kodzie: walidator substitution-check@2 (validators.py) odrzuca takie podstawienia niezależnie od modelu.
+- gra Luka (uwaga toru N1: w batchach 1–2 książki 45 wszystkie luki odrzucone przez gap-ambiguity@2): model dawał jako
+  dystraktory formy tego samego słowa (meet -> met/meets/meeting) albo słowa pasujące (parlor -> bedroom, four -> six);
+  teraz 5 dystraktorów innych słów, zdanie z każdym wyraźnie błędne; kod wybiera 3 przechodzące test walidatora.
 """
 
-PROMPT_VERSION = "enrich-v3.3"
+PROMPT_VERSION = "enrich-v3.4"
 
-# --- wspólne reguły trybów full i lite (enrich-v3.3 / enrich-lite-v3) -------------------------------------------------
+# --- wspólne reguły trybów full i lite (enrich-v3.4 / enrich-lite-v4) -------------------------------------------------
 # Jedno źródło: zmiana tutaj zmienia OBA prompty — trzeba podnieść PROMPT_VERSION i PROMPT_VERSION_LITE.
 _RULES_PL = '''- keep personal and place names from "names" in their ORIGINAL English spelling (e.g. Anne, Marilla, Avonlea, Green Gables);
   add Polish case endings only where Polish grammar requires them, never replace a name with a Polish equivalent;
@@ -133,9 +142,9 @@ no spaces after ":" or ",":
 {"definition": [{"sentence_id": "...", "token_index": <i>, "def": "English definition WITHOUT the word or its forms",
                  "distractors": ["lemma", "lemma", "lemma"]}],
  "substitution": [{"sentence_id": "...", "token_index": <i>, "sub": "replacement word",
-                   "bad": <true if the replaced sentence is still correct>, "field": "semantic field",
+                   "bad": <true if the replaced sentence is still correct>, "field": "semantic category of sub",
                    "why": "Polish explanation why the replacement does not fit", "gl_orig": "PL", "gl_sub": "PL"}],
- "gap": [{"sentence_id": "...", "token_index": <i>, "distractors": ["word", "word", "word"]}]}
+ "gap": [{"sentence_id": "...", "token_index": <i>, "distractors": ["word", "word", "word", "word", "word"]}]}
 
 Rules:
 - return exactly ONE item in EACH of "definition", "substitution" and "gap" for EVERY candidate (use only the provided
@@ -143,11 +152,22 @@ Rules:
 - distractors must have the same part of speech as the answer;
 - definition: define the BASE (dictionary) form of the lemma in the sense used in this sentence; distractors are lemmas
   (base forms), preferably from "pool", none of them a synonym of the answer;
-- substitution: "sub" is ONE word from the SAME semantic field as the original word (state the field in "field"), same part of
-  speech and grammatical form, that does NOT fit this sentence; set "bad": true if the sentence with "sub" would still be
-  correct and natural; "gl_orig"/"gl_sub" are Polish dictionary forms;
-- gap: the answer is the word in the sentence; the 3 distractors must have the same grammatical form as the answer (tense,
-  number, degree) and EXACTLY ONE option (the answer) may fit the sentence: no synonyms, no words that would also make a
+- substitution: "sub" is ONE common English word with the same part of speech and grammatical form (tense, number,
+  degree) as the original, but from a CLEARLY DIFFERENT semantic category, so that the sentence with "sub" becomes
+  obviously inconsistent or absurd in its context and a careful reader can spot the odd word without knowing the original
+  (e.g. "I've only been in it four months" -> "four spoons", "she poured the tea" -> "she poured the ladder", "he drove the
+  horse" -> "he drove the idea"). NEVER substitute a word that only changes a detail and leaves a sensible sentence: no
+  numbers or numerals, no units of time or measure (second, minute, day, week, month, year, mile, pound...), no days,
+  months, seasons, colours, directions, family members, no synonyms, antonyms (big/small, early/late) or words of the same
+  narrow class as the original (months -> weeks, red -> blue, walked -> ran, cat -> dog are all WRONG). "field" = the
+  semantic category of "sub" (different from the original's); "why" = Polish explanation why the sentence with "sub" is
+  absurd (never write that it is still correct); set "bad": true if the sentence with "sub" could still be correct and
+  natural — then choose another "sub" instead; "gl_orig"/"gl_sub" are Polish dictionary forms;
+- gap: the answer is the word in the sentence; give 5 distractors (the best 3 are used): DIFFERENT words, never another
+  form of the answer's lemma (for "meet" NOT "met"/"meets"/"meeting"), each in the same grammatical form as the answer
+  (tense, person, number, degree: answer "dipped" -> e.g. "painted", "borrowed"), chosen so that the sentence with any of
+  them is clearly wrong or absurd in context: EXACTLY ONE option (the answer) may fit — no synonyms, no words of the same
+  narrow class (numbers, colours, units of time, rooms: "parlor" -> NOT "bedroom"), no words that would also make a
   correct or plausible sentence."""
 
 
@@ -168,7 +188,13 @@ Rules:
 #   Mrs./Mr./Miss -> pani/pan/panna małą literą, półpauza w KAŻDYM zdaniu mowy niezależnej, idiomy odmienione/rozdzielone
 #   sprowadzane do formy słownikowej (z przykładami), zawężone zakazy (question tags, a little, a lot, look at, good night,
 #   in this case, just as); frazy min. 2 słowa (jak v2).
-PROMPT_VERSION_LITE = "enrich-lite-v3"
+# enrich-lite-v4 (03.12.2026, uwagi Marcina z aplikacji U007 i U009):
+# - gra Podstawienie: wspólny SYSTEM_GAMES z enrich-v3.4 („sub” z innej kategorii znaczeniowej, zdanie wyraźnie niedorzeczne;
+#   zakaz liczb, jednostek czasu, dni, kolorów, synonimów/antonimów, wąskiej klasy oryginału);
+# - słownik (SYSTEM_LEXICON): glosa MUSI mieć część mowy i formę zgodną z upos (triangular ADJ -> „trójkątny”, nie „trójkąt”),
+#   formy stopniowane -> znaczenie formy podstawowej (bloomiest -> „kwitnący”, nie „najbardziej kwitnący”); w kodzie kontrola
+#   `lexicon.clean_gloss` + jedno żądanie naprawcze (LEXICON_REPAIR_NOTE) dla odrzuconych glos.
+PROMPT_VERSION_LITE = "enrich-lite-v4"
 
 SYSTEM_SENTENCES_LITE = """You help a Polish adult learner (level B1-C1) read an English novel.
 You receive JSON: {"task": "sentences_lite", "context_before": [...], "names": [...], "sentences": [...]}.
@@ -204,9 +230,18 @@ Return ONLY one JSON object, no prose, no code fences, compact: {"<n>":"gloss", 
 Rules for the gloss:
 - Polish dictionary meaning(s) in DICTIONARY FORM: verbs in the infinitive (e.g. "patrzeć; wyglądać"), nouns in the
   nominative singular, adjectives in the masculine nominative singular;
-- only senses of the given part of speech (e.g. "hollow" ADJ -> "pusty; wklęsły", NOUN -> "dolina; zagłębienie");
+- the gloss MUST have the same part of speech as "upos": ADJ -> Polish adjectives (e.g. "triangular" ADJ -> "trójkątny",
+  NEVER the noun "trójkąt"), NOUN -> nouns, VERB -> infinitives, ADV -> adverbs; only senses of that part of speech
+  (e.g. "hollow" ADJ -> "pusty; wklęsły", NOUN -> "dolina; zagłębienie"), never mix parts of speech in one gloss;
+- the lemma is the base form: gloss the BASE meaning even when the example is a comparative or superlative (e.g.
+  "bloomy" with example "bloomiest" -> "kwitnący; ukwiecony", not "najbardziej kwitnący");
 - the most common 1-3 senses, separated by "; ", short (no explanations, no brackets unless needed to disambiguate);
 - never empty; for a word you do not know, give your best Polish equivalent."""
+
+# Dopisek żądania naprawczego słownika (enrich.repair_lexicon): pole "rejected" = glosy odrzucone przez kontrolę formy.
+LEXICON_REPAIR_NOTE = ("\"rejected\" holds your previous glosses that have the WRONG part of speech or form for the given upos "
+                       "(e.g. a noun for an ADJ, a noun for a VERB). Give a new gloss for every n in that part of speech: "
+                       "ADJ -> adjectives in the masculine nominative singular, VERB -> infinitives, NOUN -> nouns.")
 
 
 def prompt_version(mode: str) -> str:

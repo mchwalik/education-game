@@ -69,7 +69,7 @@ def test_games_items_and_validator_state(sents):
     assert all(it["validated"] for it in g["gap"]) and {it["validator"] for it in g["gap"]} == {"gap-ambiguity@2"}
     # gry 3 i 4: prawdziwe walidatory @1; atrapa modelu daje podstawienie `lemat-sub` (nieistniejące słowo) — walidator je odrzuca
     assert {it["validator"] for it in g["definition"]} == {"definition-leak@1"}
-    assert {it["validator"] for it in g["substitution"]} == {"substitution-check@1"}
+    assert {it["validator"] for it in g["substitution"]} == {"substitution-check@2"}
     assert not any(it["validated"] for it in g["substitution"])
     assert all(isinstance(it["validated"], bool) for it in g["definition"])
     gap = g["gap"][0]

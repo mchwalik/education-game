@@ -34,7 +34,7 @@ def _run(tmp_path, synth_file, segmenter, nlp, cfg, **kw):
 
 
 def test_prompt_versions():
-    assert PROMPT_VERSION == "enrich-v3.3" and PROMPT_VERSION_LITE == "enrich-lite-v3"
+    assert PROMPT_VERSION == "enrich-v3.4" and PROMPT_VERSION_LITE == "enrich-lite-v4"
     assert prompt_version("full") == PROMPT_VERSION
     assert prompt_version("lite") == PROMPT_VERSION_LITE != PROMPT_VERSION
     assert '"task": "sentences_lite"' in SYSTEM_SENTENCES_LITE
