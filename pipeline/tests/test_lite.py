@@ -111,8 +111,9 @@ def test_parse_lite_compact_format():
         tokens = [T("He"), T("made"), T("up"), T("his"), T("mind.")]
 
     parse = enrich_mod._parse_sentences_lite([S()])
-    got = parse(None, {"s": [{"id": "g1:c01:s0001", "pl": "Zdecydował się.", "pairs": [[1, 2, "zmyślić"]],
-                               "phrases": [[1, 4, "make up one's mind", "zdecydować się", "Zdecydował się"], [3, 9, "x", "y", "z"]]}]})
+    got = parse(None, {"s": [{"id": "g1:c01:s0001", "pl": "Zdecydował się.", "pairs": [[1, 2, "zmyślić"], [None, 2, "x"]],
+                               "phrases": [[1, 4, "make up one's mind", "zdecydować się", "Zdecydował się"], [3, 9, "x", "y", "z"],
+                                           [None, 2, "x", "y", "z"]]}, ]})
     e = got["g1:c01:s0001"]
     assert e["pairs"] == [{"a": 1, "b": 2, "gl": "zmyślić"}]
     assert [p["label"] for p in e["phrases"]] == ["make up one's mind"]  # indeks poza zdaniem odrzucony

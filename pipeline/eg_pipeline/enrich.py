@@ -368,15 +368,21 @@ def _parse_sentences_lite(chunk: list[ASentence]):
             for p in e.get("pairs", []) or []:
                 if isinstance(p, dict):
                     p = [p.get("a"), p.get("b"), p.get("gl")]
-                if isinstance(p, list) and len(p) >= 3 and isinstance(p[2], str):
-                    pairs.append({"a": int(p[0]), "b": int(p[1]), "gl": p[2]})
+                try:  # pojedyncza zła para (np. indeks null — Haiku) nie wywraca całej porcji: pomijamy
+                    if isinstance(p, list) and len(p) >= 3 and isinstance(p[2], str):
+                        pairs.append({"a": int(p[0]), "b": int(p[1]), "gl": p[2]})
+                except (TypeError, ValueError):
+                    continue
             phrases = []
             for p in e.get("phrases", []) or []:
                 if isinstance(p, dict):
                     p = [p.get("a"), p.get("b"), p.get("label"), p.get("gl"), p.get("ctx", p.get("gl"))]
                 if not (isinstance(p, list) and len(p) >= 4):
                     continue  # zła fraza: pomijamy (jak w trybie full)
-                a, b = int(p[0]), int(p[1])
+                try:
+                    a, b = int(p[0]), int(p[1])
+                except (TypeError, ValueError):
+                    continue  # zła fraza (np. indeks null): pomijamy
                 if 0 <= a <= b < n:
                     phrases.append({"a": a, "b": b, "label": str(p[2]), "gl": str(p[3]), "ctx": str(p[4] if len(p) > 4 else p[3])})
             got[sid] = {"id": sid, "pl": pl, "words": [], "pairs": pairs, "phrases": phrases}
