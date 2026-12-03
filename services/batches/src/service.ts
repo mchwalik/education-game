@@ -1,7 +1,15 @@
 import { config, type AppEnv, type Config } from './env';
 import type { Coordinator, DailyUsage } from './coordinator';
-import { dispatchBatches, getFile, GitHubError, invalidate, type Fetcher } from './github';
-import { batchOf, expandRange, parseSid, plan, readBatches, readyFront } from './plan';
+import { dispatchBatches, getFile, getRun, GitHubError, invalidate, type Fetcher } from './github';
+import {
+  batchOf,
+  expandRange,
+  parseSid,
+  plan,
+  readBatches,
+  readyFront,
+  type ManifestBatch,
+} from './plan';
 import { checkBook, searchBooks, type BookCheck } from './books';
 
 /** Logika wspólna dla trasy REST (/v1/...) i narzędzi MCP. */
@@ -177,6 +185,72 @@ export class Service {
   }
 
   /**
+   * Wykrywanie nieudanych przebiegów (03.12.2026): dla wysłanych batchy z run_id pyta GitHub o stan runu
+   * (najwyżej raz na RUN_CHECK_SECONDS na batch). Run trwa -> przedłużenie blokady. Run zakończony, a batch
+   * w świeżym manifeście niegotowy -> natychmiastowe zwolnienie blokady i jedno automatyczne ponowienie
+   * (pipeline ma cache odpowiedzi modelu); po MAX_ATTEMPTS próbach status „failed” (widoczny w aplikacji).
+   */
+  async checkRuns(
+    num: string,
+    batches: ManifestBatch[],
+  ): Promise<{ retried: number[]; failed: number[]; retry_result?: ProgressResult }> {
+    const now = this.deps.now();
+    const rows = await this.coord().runsToCheck(num, now, this.cfg.runCheckMs);
+    const out: { retried: number[]; failed: number[]; retry_result?: ProgressResult } = {
+      retried: [],
+      failed: [],
+    };
+    if (!rows.length) return out;
+    const token = this.token();
+    const byRun = new Map<string, number[]>();
+    for (const r of rows) byRun.set(r.run_id, [...(byRun.get(r.run_id) ?? []), r.n]);
+    const running: number[] = [];
+    const finished: number[] = [];
+    for (const [runId, ns] of [...byRun].slice(0, 5)) {
+      const st = await getRun(this.cfg, token, this.deps.fetch, runId);
+      if (!st) continue; // nie wiadomo — zostaje zwykła blokada czasowa
+      if (st.status === 'completed') finished.push(...ns);
+      else running.push(...ns);
+    }
+    if (running.length) await this.coord().touch(num, running, now);
+    if (!finished.length) return out;
+    // świeży manifest: batch mógł zostać zapisany jako ready tuż przed końcem runu
+    let fresh = batches;
+    try {
+      const m = await this.manifestText(num, 0);
+      fresh = readBatches(JSON.parse(m.body)) ?? batches;
+    } catch {
+      /* zostaje manifest z wywołania */
+    }
+    const status = new Map(fresh.map((b) => [b.n, b.status]));
+    const notReady = finished.filter((n) => status.get(n) !== 'ready');
+    if (!notReady.length) return out;
+    const r = await this.coord().markFailed(num, notReady, now, this.cfg.maxAttempts);
+    out.failed = r.failed;
+    if (r.retry.length) {
+      const res = await this.dispatchPending(
+        num,
+        0,
+        { window: r.retry, pending: r.retry, processing: [] },
+        token,
+        false,
+      ).catch(() => undefined);
+      if (res) {
+        out.retried = res.requested;
+        out.retry_result = res;
+      }
+    }
+    return out;
+  }
+
+  /** Stan Workera dla aplikacji: batche w toku (blokada), wstrzymane po porażkach. */
+  async workerState(num: string): Promise<{ failed: number[] }> {
+    return {
+      failed: await this.coord().failedBatches(num, this.deps.now(), this.cfg.failedHoldMs),
+    };
+  }
+
+  /**
    * POST /v1/books/<num>/progress {sentence_id}
    * Oblicza okno 1…k+2, wybiera batche pending, rezerwuje je w Durable Object (blokada + limity dzienne)
    * i uruchamia workflow tylko dla nich. Ponowne wywołanie z tym samym postępem niczego nie uruchamia.
@@ -204,6 +278,8 @@ export class Service {
       // batchy sam zakłada manifest. Blokada i limity jak zwykle (DO), więc ponowne wywołania nie dublują.
       if (e instanceof ServiceError && e.code === 'manifest_not_found') {
         if (!validated) await this.validateNewBook(num);
+        // nieudany przebieg startowy (manifest nie powstał) -> od razu ponowienie / failed
+        await this.checkRuns(num, []);
         return this.dispatchPending(
           num,
           0,
@@ -241,11 +317,13 @@ export class Service {
     // Bezpiecznik kosztów (J8, 03.12.2026): k nie może wyjść poza front gotowych batchy (najwyższe m, dla którego
     // batche 1..m są ready). Zdanie z batcha niegotowego (np. stary postęp z pełnych rozdziałów) = czytelnik na
     // froncie -> najwyżej batche front+1…front+1+LOOKAHEAD, nigdy kaskada w głąb książki.
+    const chk = await this.checkRuns(num, batches);
     const front = readyFront(batches);
     const k = Math.min(kSid, front);
     const p = plan(batches, k, this.cfg.lookahead);
     const r = await this.dispatchPending(num, k, p, token, false);
-    return k < kSid ? { ...r, k_reported: kSid } : r;
+    const runInfo = chk.retried.length ? { retried: chk.retried } : {};
+    return k < kSid ? { ...r, ...runInfo, k_reported: kSid } : { ...r, ...runInfo };
   }
 
   /** Rezerwuje w Durable Object (blokada + limity) batche `p.pending` i uruchamia dla nich workflow. */
@@ -260,6 +338,7 @@ export class Service {
     const r = await this.coord().reserve(num, p.pending, {
       now,
       lockTtlMs: this.cfg.lockTtlMs,
+      failedHoldMs: this.cfg.failedHoldMs,
       maxPerCall: this.cfg.maxBatchesPerCall,
       maxBatchesPerDay: this.cfg.maxBatchesPerDay,
       maxDispatchesPerDay: this.cfg.maxDispatchesPerDay,
@@ -288,6 +367,7 @@ export class Service {
       in_progress: [...new Set([...p.processing, ...r.inFlight])].sort((a, b) => a - b),
       deferred: r.deferred,
       limited: r.limited,
+      failed_batches: r.failed,
       runs,
       failed,
       usage: r.usage,
@@ -324,4 +404,8 @@ export interface ProgressResult {
   bootstrap?: boolean;
   /** batch zgłoszonego zdania, gdy k przycięto do frontu gotowych batchy (J8) */
   k_reported?: number;
+  /** z okna: batche wstrzymane po MAX_ATTEMPTS nieudanych przebiegach (status failed, FAILED_HOLD_SECONDS) */
+  failed_batches: number[];
+  /** batche ponowione automatycznie w tym wywołaniu po nieudanym runie */
+  retried?: number[];
 }

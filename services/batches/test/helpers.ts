@@ -52,6 +52,8 @@ export class FakeGitHub {
   dispatchStatus = 204;
   runId = 1000;
   failNextDispatch = 0;
+  /** stan runów workflow: run_id -> {status, conclusion} (GET /actions/runs/{id}) */
+  runs = new Map<string, { status: string; conclusion: string | null }>();
   /** odpowiedzi spoza API GitHuba (GITenberg raw, Gutendex): url -> [status, body, headers] */
   ext = new Map<string, [number, string, Record<string, string>?]>();
 
@@ -79,6 +81,11 @@ export class FakeGitHub {
         return Response.json({ workflow_run_id: ++this.runId, run_url: 'x', html_url: 'y' });
       }
       return new Response(null, { status: this.dispatchStatus });
+    }
+    const run = /^\/repos\/octo\/eg-test\/actions\/runs\/(\d+)$/.exec(u.pathname);
+    if (run && method === 'GET') {
+      const st = this.runs.get(run[1]!) ?? { status: 'in_progress', conclusion: null };
+      return Response.json({ id: Number(run[1]), ...st });
     }
     const cont = /^\/repos\/octo\/eg-test\/contents\/(.+)$/.exec(u.pathname);
     if (cont && method === 'GET') {

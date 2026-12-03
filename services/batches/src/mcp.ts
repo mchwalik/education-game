@@ -237,7 +237,18 @@ async function callTool(name: string, args: Record<string, unknown>, svc: Servic
         mm.batches_ready = bs.filter((b) => b.status === 'ready').length;
         mm.progress_pct = progressPct(bs);
       }
-      return toolOk({ book_id: `gutenberg:${num}`, etag: m.etag, manifest });
+      // stan przebiegów: nieudany run wykryty od razu (auto-ponowienie / failed), nie po wygaśnięciu blokady
+      let worker: Record<string, unknown> = { failed: [], retried: [] };
+      if (bs) {
+        try {
+          const chk = await svc.checkRuns(num, bs);
+          const st = await svc.workerState(num);
+          worker = { failed: st.failed, retried: chk.retried };
+        } catch {
+          /* diagnostyka nie może psuć odczytu manifestu */
+        }
+      }
+      return toolOk({ book_id: `gutenberg:${num}`, etag: m.etag, manifest, worker });
     }
     case 'book_batch': {
       const b = await svc.batchText(num, args.n);

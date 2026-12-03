@@ -79,8 +79,11 @@ Autoryzacja REST: `Authorization: Bearer <REST_TOKEN>` (brak sekretu = `503`). C
 - Uruchamiane są wyłącznie batche `pending` z okna `1…k+LOOKAHEAD`, najwcześniejsze najpierw, najwyżej `MAX_BATCHES_PER_CALL` (3) naraz.
   Nie da się podać własnego zakresu, modelu, gałęzi ani trybu.
 - Blokada przed podwójnym uruchomieniem: Durable Object (wywołania przetwarzane po kolei) — batch wysłany nie jest wysyłany
-  ponownie przez `LOCK_TTL_SECONDS` (30 min), nawet przy równoległych zgłoszeniach. Po tym czasie, jeśli manifest wciąż mówi
-  `pending` (np. przebieg padł), może zostać wysłany jeszcze raz. Nieudany dispatch zwalnia blokadę i zwraca limit.
+  ponownie przez `LOCK_TTL_SECONDS` (300 s), nawet przy równoległych zgłoszeniach. Nieudany dispatch zwalnia blokadę i zwraca limit.
+- Stan runu (od 03.12.2026): dispatch z `return_run_details` daje `run_id`; przy `book_progress`/`book_manifest` Worker pyta
+  GitHub o run (najwyżej co `RUN_CHECK_SECONDS`). Run trwa → blokada przedłużona; run zakończony, a batch niegotowy →
+  natychmiastowe zwolnienie i jedno auto-ponowienie (`MAX_ATTEMPTS`=2), potem `failed` (wstrzymany `FAILED_HOLD_SECONDS`, 6 h;
+  widoczny jako `failed_batches` / `worker.failed`).
 - Dzienne limity (doba UTC): `MAX_BATCHES_PER_DAY` (20), `MAX_DISPATCHES_PER_DAY` (20), `MAX_USD_PER_DAY` (10) przy
   `EST_USD_PER_BATCH` (0,52 = zmierzony batch 250 zdań, tryb lite + Sonnet sync, 03.12.2026).
 - Limit zapytań na minutę: na IP (`RATE_PER_IP_PER_MIN`, REST) i globalny (`RATE_GLOBAL_PER_MIN`, REST + MCP).

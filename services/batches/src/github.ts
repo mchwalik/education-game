@@ -123,6 +123,9 @@ export async function dispatchBatches(
       batches: range,
       mock: cfg.dispatchMock ? 'true' : 'false',
     },
+    // od 19.02.2026 GitHub zwraca 200 z workflow_run_id (https://github.blog/changelog/2026-02-19-workflow-dispatch-api-now-returns-run-ids)
+    // — potrzebne do wykrywania nieudanych przebiegów (getRun) zamiast czekania na wygaśnięcie blokady
+    return_run_details: true,
   };
   let res: Response;
   try {
@@ -141,8 +144,9 @@ export async function dispatchBatches(
     let runId: string | null = null;
     if (res.status === 200) {
       try {
-        const j = (await res.json()) as { workflow_run_id?: number };
-        if (j.workflow_run_id != null) runId = String(j.workflow_run_id);
+        const j = (await res.json()) as { workflow_run_id?: number; id?: number; run_url?: string };
+        const id = j.workflow_run_id ?? j.id ?? /\/runs\/(\d+)/.exec(j.run_url ?? '')?.[1];
+        if (id != null) runId = String(id);
       } catch {
         /* brak treści — sukces i tak */
       }
@@ -153,4 +157,34 @@ export async function dispatchBatches(
   }
   await res.body?.cancel().catch(() => undefined);
   return { ok: false, status: res.status, runId: null, error: `github_http_${res.status}` };
+}
+
+export interface RunState {
+  /** queued | in_progress | completed | … (GitHub) */
+  status: string;
+  /** success | failure | cancelled | timed_out | … ; null dopóki trwa */
+  conclusion: string | null;
+}
+
+/** Stan przebiegu workflow: GET /repos/{o}/{r}/actions/runs/{id} (token: Actions: read). null = nie udało się sprawdzić. */
+export async function getRun(
+  cfg: Config,
+  token: string,
+  doFetch: Fetcher,
+  runId: string,
+): Promise<RunState | null> {
+  if (!/^\d{1,20}$/.test(runId)) return null;
+  try {
+    const r = await doFetch(`${cfg.apiBase}/repos/${cfg.repo}/actions/runs/${runId}`, {
+      headers: headers(token, 'application/vnd.github+json'),
+    });
+    if (!r.ok) {
+      await r.body?.cancel().catch(() => undefined);
+      return null;
+    }
+    const j = (await r.json()) as { status?: string; conclusion?: string | null };
+    return { status: String(j.status ?? ''), conclusion: j.conclusion ?? null };
+  } catch {
+    return null;
+  }
 }

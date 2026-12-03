@@ -26,6 +26,7 @@ describe('POST /v1/books/<num>/progress', () => {
     expect(d[0]!.body).toEqual({
       ref: 'main',
       inputs: { book_id: `gutenberg:${t.book}`, batches: '2', mock: 'false' },
+      return_run_details: true,
     });
     expect(d[0]!.headers.authorization).toBe('Bearer test-gh-token');
   });

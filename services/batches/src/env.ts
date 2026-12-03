@@ -28,13 +28,16 @@ export interface AppEnv {
   OPEN_BOOKS?: string; // "true" = inne książki po walidacji (GITenberg, angielski, rozmiar)
   MIN_BOOK_BYTES?: string;
   MAX_BOOK_BYTES?: string;
-  LOOKAHEAD?: string; // reguła wyprzedzenia: k + LOOKAHEAD (kontrakt: 2)
+  LOOKAHEAD?: string; // reguła wyprzedzenia: okno 1..k+LOOKAHEAD (produkcja: 1 = po skończeniu k rusza k+2)
   MAX_BATCHES_PER_CALL?: string;
   MAX_BATCHES_PER_DAY?: string;
   MAX_DISPATCHES_PER_DAY?: string;
   EST_USD_PER_BATCH?: string; // tylko do raportu dziennego limitu kosztu
   MAX_USD_PER_DAY?: string;
-  LOCK_TTL_SECONDS?: string; // jak długo batch „wysłany” blokuje ponowne uruchomienie
+  LOCK_TTL_SECONDS?: string; // jak długo batch „wysłany” blokuje ponowne uruchomienie (trwający run przedłuża)
+  MAX_ATTEMPTS?: string; // prób na batch: nieudany run -> auto-ponowienie do tej liczby, potem „failed”
+  FAILED_HOLD_SECONDS?: string; // jak długo batch „failed” nie jest zlecany ponownie
+  RUN_CHECK_SECONDS?: string; // co ile najczęściej sprawdzać stan runu w GitHubie (na batch)
   RATE_PER_IP_PER_MIN?: string; // REST: zapytania na minutę z jednego IP
   RATE_GLOBAL_PER_MIN?: string; // wszystkie zapytania (REST + MCP) na minutę
   MANIFEST_CACHE_SECONDS?: string;
@@ -76,6 +79,9 @@ export interface Config {
   estUsdPerBatch: number;
   maxUsdPerDay: number;
   lockTtlMs: number;
+  maxAttempts: number;
+  failedHoldMs: number;
+  runCheckMs: number;
   ratePerIpPerMin: number;
   rateGlobalPerMin: number;
   manifestCacheMs: number;
@@ -105,6 +111,9 @@ export function config(env: AppEnv): Config {
     estUsdPerBatch: num(env.EST_USD_PER_BATCH, 0.52),
     maxUsdPerDay: num(env.MAX_USD_PER_DAY, 5),
     lockTtlMs: num(env.LOCK_TTL_SECONDS, 1800) * 1000,
+    maxAttempts: Math.max(1, num(env.MAX_ATTEMPTS, 2)),
+    failedHoldMs: num(env.FAILED_HOLD_SECONDS, 21_600) * 1000,
+    runCheckMs: num(env.RUN_CHECK_SECONDS, 20) * 1000,
     ratePerIpPerMin: num(env.RATE_PER_IP_PER_MIN, 30),
     rateGlobalPerMin: num(env.RATE_GLOBAL_PER_MIN, 120),
     manifestCacheMs: num(env.MANIFEST_CACHE_SECONDS, 15) * 1000,

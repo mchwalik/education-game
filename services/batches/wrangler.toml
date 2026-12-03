@@ -44,8 +44,15 @@ MAX_DISPATCHES_PER_DAY = "20"
 # 10 USD / 0,52 = 19 batchy dziennie (limit kwotowy zadziała przed MAX_BATCHES_PER_DAY = 20).
 EST_USD_PER_BATCH = "0.52"
 MAX_USD_PER_DAY = "10"
-# Po ilu sekundach wysłany, a wciąż "pending" w manifeście batch można wysłać ponownie (np. po nieudanym przebiegu).
-LOCK_TTL_SECONDS = "600"
+# Blokada wysłanego batcha (s). Od 03.12.2026 Worker zna run_id (return_run_details) i sprawdza stan runu przy
+# book_progress/book_manifest: trwający run przedłuża blokadę, nieudany zwalnia ją od razu -> TTL to tylko zapas.
+LOCK_TTL_SECONDS = "300"
+# Nieudany run (batch niegotowy po zakończeniu): automatyczne ponowienie do MAX_ATTEMPTS prób (cache odpowiedzi modelu),
+# potem status "failed" widoczny w aplikacji; batch failed nie jest zlecany przez FAILED_HOLD_SECONDS.
+MAX_ATTEMPTS = "2"
+FAILED_HOLD_SECONDS = "21600"
+# Co ile najczęściej pytać GitHub o stan runu (na batch).
+RUN_CHECK_SECONDS = "20"
 RATE_PER_IP_PER_MIN = "30"
 RATE_GLOBAL_PER_MIN = "120"
 MANIFEST_CACHE_SECONDS = "15"

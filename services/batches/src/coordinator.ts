@@ -15,6 +15,8 @@ import { toRanges } from './plan';
 export interface ReserveOptions {
   now: number;
   lockTtlMs: number;
+  /** jak długo batch „failed” (po ostatniej próbie) nie jest zlecany ponownie */
+  failedHoldMs?: number;
   maxPerCall: number;
   maxBatchesPerDay: number;
   maxDispatchesPerDay: number;
@@ -31,6 +33,8 @@ export interface ReserveResult {
   inFlight: number[];
   /** batche pominięte przez limity */
   deferred: number[];
+  /** batche wstrzymane po nieudanych próbach (status failed) */
+  failed: number[];
   limited: null | 'per_call' | 'daily_batches' | 'daily_usd' | 'daily_dispatches';
   usage: DailyUsage;
 }
@@ -73,6 +77,95 @@ export class Coordinator extends DurableObject {
       CREATE TABLE IF NOT EXISTS rate (
         bucket TEXT PRIMARY KEY, count INTEGER NOT NULL, minute INTEGER NOT NULL);
     `);
+    // migracja 03.12.2026: liczba prób (auto-ponowienie nieudanego przebiegu) i czas ostatniego sprawdzenia runu
+    for (const col of [
+      'attempts INTEGER NOT NULL DEFAULT 0',
+      'checked INTEGER NOT NULL DEFAULT 0',
+    ]) {
+      try {
+        this.sql.exec(`ALTER TABLE requests ADD COLUMN ${col}`);
+      } catch {
+        /* kolumna już jest */
+      }
+    }
+  }
+
+  /**
+   * Wysłane batche z run_id do sprawdzenia w GitHubie (najwyżej raz na checkEveryMs na batch; ostatnie 6 h).
+   * Oznacza je jako sprawdzane teraz.
+   */
+  runsToCheck(book: string, now: number, checkEveryMs: number): { n: number; run_id: string }[] {
+    const rows = this.sql
+      .exec<{ n: number; run_id: string }>(
+        `SELECT n, run_id FROM requests WHERE book = ? AND status = 'dispatched' AND run_id IS NOT NULL
+         AND at > ? AND checked < ? ORDER BY n`,
+        book,
+        now - 6 * 3_600_000,
+        now - checkEveryMs,
+      )
+      .toArray();
+    for (const r of rows)
+      this.sql.exec('UPDATE requests SET checked = ? WHERE book = ? AND n = ?', now, book, r.n);
+    return rows;
+  }
+
+  /** Przebieg wciąż trwa: przedłuż blokadę (krótki LOCK_TTL nie wyśle drugi raz batcha z trwającego runu). */
+  touch(book: string, ns: number[], now: number): void {
+    for (const n of ns)
+      this.sql.exec(
+        "UPDATE requests SET at = ? WHERE book = ? AND n = ? AND status = 'dispatched'",
+        now,
+        book,
+        n,
+      );
+  }
+
+  /**
+   * Przebieg zakończony, a batch niegotowy: zwolnij blokadę natychmiast. Próba < maxAttempts -> status „retry”
+   * (wolny do ponownego zlecenia), inaczej „failed” (blokuje przez failedHoldMs, widoczne w aplikacji).
+   */
+  markFailed(
+    book: string,
+    ns: number[],
+    now: number,
+    maxAttempts: number,
+  ): { retry: number[]; failed: number[] } {
+    const retry: number[] = [];
+    const failed: number[] = [];
+    for (const n of ns) {
+      const r = this.sql
+        .exec<{ attempts: number; status: string }>(
+          'SELECT attempts, status FROM requests WHERE book = ? AND n = ?',
+          book,
+          n,
+        )
+        .toArray()[0];
+      if (!r || r.status !== 'dispatched') continue;
+      const attempts = r.attempts + 1;
+      const st = attempts >= maxAttempts ? 'failed' : 'retry';
+      this.sql.exec(
+        'UPDATE requests SET status = ?, attempts = ?, at = ? WHERE book = ? AND n = ?',
+        st,
+        attempts,
+        now,
+        book,
+        n,
+      );
+      (st === 'failed' ? failed : retry).push(n);
+    }
+    return { retry, failed };
+  }
+
+  /** Batche ze statusem „failed” jeszcze w okresie wstrzymania. */
+  failedBatches(book: string, now: number, failedHoldMs: number): number[] {
+    return this.sql
+      .exec<{ n: number }>(
+        "SELECT n FROM requests WHERE book = ? AND status = 'failed' AND at > ? ORDER BY n",
+        book,
+        now - failedHoldMs,
+      )
+      .toArray()
+      .map((r) => r.n);
   }
 
   /** Limity zapytań: stałe okno minutowe. Zwraca ok=false, gdy którykolwiek klucz przekroczył limit. */
@@ -123,6 +216,7 @@ export class Coordinator extends DurableObject {
       .sort((a, b) => a - b);
     const inFlight: number[] = [];
     const free: number[] = [];
+    const failedHeld: number[] = [];
     for (const n of cands) {
       const r = this.sql
         .exec<{ status: string; at: number }>(
@@ -137,6 +231,8 @@ export class Coordinator extends DurableObject {
         r.at > o.now - o.lockTtlMs
       )
         inFlight.push(n);
+      else if (r && r.status === 'failed' && r.at > o.now - (o.failedHoldMs ?? 6 * 3_600_000))
+        failedHeld.push(n);
       else free.push(n);
     }
     const u = this.usage(day, o.estUsdPerBatch);
@@ -173,7 +269,8 @@ export class Coordinator extends DurableObject {
       for (const n of chosen) {
         this.sql.exec(
           `INSERT INTO requests (book, n, status, at, run_id, range) VALUES (?, ?, 'dispatching', ?, NULL, NULL)
-           ON CONFLICT(book, n) DO UPDATE SET status = 'dispatching', at = excluded.at, run_id = NULL, range = NULL`,
+           ON CONFLICT(book, n) DO UPDATE SET status = 'dispatching', at = excluded.at, run_id = NULL, range = NULL,
+           checked = 0`,
           book,
           n,
           o.now,
@@ -192,6 +289,7 @@ export class Coordinator extends DurableObject {
       ranges,
       inFlight,
       deferred,
+      failed: failedHeld,
       limited: deferred.length ? limited : null,
       usage: this.usage(day, o.estUsdPerBatch),
     };
@@ -226,8 +324,15 @@ export class Coordinator extends DurableObject {
   /** Podgląd stanu (diagnostyka). */
   snapshot(book: string, now: number, est: number) {
     const rows = this.sql
-      .exec<{ n: number; status: string; at: number; run_id: string | null; range: string | null }>(
-        'SELECT n, status, at, run_id, range FROM requests WHERE book = ? ORDER BY n',
+      .exec<{
+        n: number;
+        status: string;
+        at: number;
+        run_id: string | null;
+        range: string | null;
+        attempts: number;
+      }>(
+        'SELECT n, status, at, run_id, range, attempts FROM requests WHERE book = ? ORDER BY n',
         book,
       )
       .toArray();
