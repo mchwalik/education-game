@@ -28,7 +28,7 @@ Angielski z klasycznych książek: czytanie, tłumaczenia i gry, także offline
 Zgodne z wytycznymi Play dla krótkiego opisu: bez emoji, bez wezwań do działania („pobierz teraz”), bez superlatywów i ranking-słów, bez
 kropki na końcu jednego zdania, bez WIELKICH LITER dla wyróżnienia.
 
-### Pełny opis (limit 4000 znaków; tu 2453) — wariant przyjęty 03.12.2026: bez nazwy „Project Gutenberg”; tekst 1:1 z wersją wpisaną do Play Console
+### Pełny opis (limit 4000 znaków; tu 2461) — wariant przyjęty 03.12.2026: bez nazwy „Project Gutenberg”; tekst 1:1 z wersją wpisaną do Play Console
 
 ```
 Education game to aplikacja do nauki angielskiego przez czytanie prawdziwych książek. Wybierasz lekturę z biblioteki, czytasz ją po angielsku fragment po fragmencie, a to, czego nie rozumiesz, sprawdzasz jednym dotknięciem: znaczenie słowa, tłumaczenie zdania na polski, odsłuch całego wiersza.
@@ -51,7 +51,7 @@ Prywatność
 • Bez kont i logowania.
 • Bez reklam i bez narzędzi analitycznych.
 • Postępy, kolekcja i pobrane książki są zapisane tylko w Twoim telefonie; aplikacja pozwala wykonać eksport i import kopii zapasowej, bo wyczyszczenie danych aplikacji lub witryny usuwa je bezpowrotnie.
-• Do serwera trafiają tylko zapytania potrzebne do działania aplikacji (katalog, pobieranie części książek, wyszukiwanie, postęp czytania, zamówienie lektury) wraz z losowym identyfikatorem urządzenia; serwer widzi też adres IP. Identyfikator i adres IP służą wyłącznie do egzekwowania limitów i ochrony przed nadużyciami. Nie udostępniamy ich nikomu. Na serwerze zapisujemy tylko ich nieodwracalne skróty (SHA-256 z solą) i usuwamy je automatycznie po 2–3 dobach (UTC).
+• Do serwera trafiają tylko zapytania potrzebne do działania aplikacji (katalog, pobieranie części książek, wyszukiwanie, postęp czytania, zamówienie lektury) wraz z losowym identyfikatorem urządzenia; serwer widzi też adres IP. Identyfikator i adres IP służą wyłącznie do egzekwowania limitów i ochrony przed nadużyciami. Nie udostępniamy ich nikomu. Na serwerze zapisujemy tylko ich nieodwracalne skróty (SHA-256 z solą) i usuwamy je automatycznie, najpóźniej po ok. 4 dobach.
 
 Aplikacja jest bezpłatna. Interfejs jest po polsku, a czytane książki są po angielsku.
 
@@ -187,7 +187,7 @@ Do instrukcji dla testerów zamkniętych (do wklejenia w mailu):
 ```
 Dziękuję za pomoc w teście Education game. Zainstaluj aplikację z linku testowego i korzystaj z niej normalnie przez co najmniej 14 dni, nie wypisując się z testu (Google liczy ciągłość zapisu).
 Co sprawdzić: (1) dodaj książkę z biblioteki i przeczytaj kilka stron; (2) stuknij słowo i zdanie, żeby zobaczyć znaczenie i tłumaczenie; (3) dodaj słowa do kolekcji i zagraj w kilka gier z zakładki „Utrwalanie”; (4) pobierz część książki, włącz tryb samolotowy i sprawdź, czy czytanie, gry i kolekcja działają; (5) wykonaj eksport kopii zapasowej w zakładce „Kolekcja”.
-Uwagi wyślij na: [E-MAIL KONTAKTOWY] albo w Sklepie Play (Opinie testowe).
+Uwagi wyślij na: marcin.chwalik@gmail.com albo w Sklepie Play (Opinie testowe).
 ```
 
 ## 9. Źródła (sprawdzone 03.12.2026)
