@@ -79,13 +79,13 @@ describe('nowe książki', () => {
     expect(r.isError).toBe(false);
     expect(r.structuredContent).toMatchObject({
       bootstrap: true,
-      requested: [1, 2],
+      requested: [1, 2, 3],
       info: { title: 'Some Novel', author: 'Doe, Jane', bytes: 500000 },
     });
     expect(t.gh.dispatches()).toHaveLength(1);
     // powtórzenie: nic nowego
     const again = await tool(t, 'book_add', { book: t.book });
-    expect(again.structuredContent).toMatchObject({ requested: [], in_progress: [1, 2] });
+    expect(again.structuredContent).toMatchObject({ requested: [], in_progress: [1, 2, 3] });
     expect(t.gh.dispatches()).toHaveLength(1);
   });
 
@@ -114,7 +114,7 @@ describe('nowe książki', () => {
     const bad = await tool(t, 'book_progress', { book: '2000001' });
     expect(bad.structuredContent).toMatchObject({ error: 'book_not_english' });
     const ok = await tool(t, 'book_progress', { book: t.book });
-    expect(ok.structuredContent).toMatchObject({ bootstrap: true, requested: [1, 2] });
+    expect(ok.structuredContent).toMatchObject({ bootstrap: true, requested: [1, 2, 3] });
   });
 
   it('awaria GITenberg -> source_unavailable (bez zapamiętania)', async () => {
@@ -314,7 +314,7 @@ describe('walidacja z katalogu RDF (PGLAF)', () => {
     const ok = await tool(t, 'book_add', { book: t.book });
     expect(ok.structuredContent).toMatchObject({
       bootstrap: true,
-      requested: [1, 2],
+      requested: [1, 2, 3],
       info: { title: 'Pride and Prejudice', author: 'Austen, Jane', language: 'en', bytes: 772386 },
     });
     t.gh.ext.set(url('2000'), [200, rdf('es', 2_000_000)]);

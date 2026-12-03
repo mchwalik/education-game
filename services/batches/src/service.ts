@@ -15,7 +15,7 @@ import { checkBook, searchBooks, type BookCheck } from './books';
 /** Logika wspólna dla trasy REST (/v1/...) i narzędzi MCP. */
 
 /** Batche zlecane, gdy książka nie ma jeszcze manifestu (pierwsze czytanie). */
-export const BOOTSTRAP_BATCHES = [1, 2];
+export const BOOTSTRAP_BATCHES = [1, 2, 3];
 
 export class ServiceError extends Error {
   constructor(

@@ -207,14 +207,14 @@ describe('POST /v1/books/<num>/progress', () => {
     expect(await res.json()).toMatchObject({
       bootstrap: true,
       k: 0,
-      window: [1, 2],
-      requested: [1, 2],
+      window: [1, 2, 3],
+      requested: [1, 2, 3],
     });
     const d = t.gh.dispatches();
     expect(d).toHaveLength(1);
     expect(d[0]!.body).toMatchObject({
       ref: 'main',
-      inputs: { book_id: `gutenberg:${t.book}`, batches: '1-2' },
+      inputs: { book_id: `gutenberg:${t.book}`, batches: '1-3' },
     });
     // ponowne zgłoszenie (manifestu nadal brak, workflow jeszcze go nie zapisał) — blokada DO, nic nowego
     const again = await t.call(progress(t.book, `g${t.book}:c01:s0005`));
@@ -222,7 +222,7 @@ describe('POST /v1/books/<num>/progress', () => {
     expect(await again.json()).toMatchObject({
       bootstrap: true,
       requested: [],
-      in_progress: [1, 2],
+      in_progress: [1, 2, 3],
     });
     expect(t.gh.dispatches()).toHaveLength(1);
   });

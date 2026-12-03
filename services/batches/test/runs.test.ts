@@ -85,11 +85,11 @@ describe('stan runów GitHub Actions', () => {
     const t = setup({ LOOKAHEAD: '1', RUN_CHECK_SECONDS: '0' });
     t.gh.dispatchStatus = 200;
     const r1 = await t.call(progress(t.book, null));
-    expect(await r1.json()).toMatchObject({ bootstrap: true, requested: [1, 2] });
+    expect(await r1.json()).toMatchObject({ bootstrap: true, requested: [1, 2, 3] });
     t.gh.runs.set('1001', { status: 'completed', conclusion: 'failure' });
     t.clock.tick(5000);
     const r2 = await t.call(progress(t.book, null));
-    expect(await r2.json()).toMatchObject({ bootstrap: true, in_progress: [1, 2] });
-    expect(ranges(t)).toEqual(['1-2', '1-2']);
+    expect(await r2.json()).toMatchObject({ bootstrap: true, in_progress: [1, 2, 3] });
+    expect(ranges(t)).toEqual(['1-3', '1-3']);
   });
 });

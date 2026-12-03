@@ -33,16 +33,17 @@ OPEN_BOOKS = "true"
 MIN_BOOK_BYTES = "20000"
 MAX_BOOK_BYTES = "2500000"
 # Reguła wyprzedzenia (decyzja Marcina 03.12.2026): okno 1..k+LOOKAHEAD, k = batch bieżącego zdania.
-# LOOKAHEAD=1: czytelnik skończył batch k (bieżące zdanie w k+1) -> rusza k+2; jeden batch zapasu.
-LOOKAHEAD = "1"
+# LOOKAHEAD=3 (Marcin 03.12.2026 13:25: „za wolno, dodawać agresywniej”): przy czytaniu batcha k gotowe/zlecone są
+# batche do k+3 (trzy batche zapasu); start nowej książki = batche 1-3 (BOOTSTRAP_BATCHES).
+LOOKAHEAD = "3"
 # Limity kosztów (nasze decyzje, nie limity Cloudflare). Doba liczona w UTC.
 MAX_BATCHES_PER_CALL = "3"
 MAX_BATCHES_PER_DAY = "20"
 # 20 jak MAX_BATCHES_PER_DAY (reguła k+2 = zwykle 1 batch na wywołanie; 12 blokowałoby wcześniej niż limit batchy)
 MAX_DISPATCHES_PER_DAY = "20"
-# Szacunek (decyzja Marcina 03.12.2026): zmierzony batch 2 (250 zdań) = 0,519 USD -> 0,52 USD za batch.
-# 10 USD / 0,52 = 19 batchy dziennie (limit kwotowy zadziała przed MAX_BATCHES_PER_DAY = 20).
-EST_USD_PER_BATCH = "0.52"
+# Szacunek: zmierzone 03.12.2026 batche 3-5 = 0,36-0,54 USD (średnio 0,43) -> 0,45 USD za batch.
+# 10 USD / 0,45 = 22 batche -> wcześniej zadziała MAX_BATCHES_PER_DAY = 20.
+EST_USD_PER_BATCH = "0.45"
 MAX_USD_PER_DAY = "10"
 # Blokada wysłanego batcha (s). Od 03.12.2026 Worker zna run_id (return_run_details) i sprawdza stan runu przy
 # book_progress/book_manifest: trwający run przedłuża blokadę, nieudany zwalnia ją od razu -> TTL to tylko zapas.
