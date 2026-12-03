@@ -1,0 +1,4560 @@
+{
+"version": 1,
+"entries": {
+"able|ADJ": {
+"gl": "zdolny; zdolny do",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"about|ADV": {
+"gl": "około; dookoła",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"above|ADV": {
+"gl": "powyżej; w górze",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"account|VERB": {
+"gl": "rozliczać się; wyjaśniać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"ache|NOUN": {
+"gl": "ból; dolegliwość",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"adopt|VERB": {
+"gl": "adoptować; przyjmować",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"afar|ADV": {
+"gl": "daleko; z oddali",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"afraid|ADJ": {
+"gl": "przestraszony; bojący się",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"afterlight|NOUN": {
+"gl": "poblask; światło po zachodzie słońca",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"after|ADV": {
+"gl": "potem; później",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"again|ADV": {
+"gl": "znowu; ponownie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"age|NOUN": {
+"gl": "wiek; epoka",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"ago|ADV": {
+"gl": "temu",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"ahead|ADV": {
+"gl": "naprzód; z przodu",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"air|NOUN": {
+"gl": "powietrze; atmosfera",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"aisle|NOUN": {
+"gl": "nawa boczna; przejście między rzędami",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"alabaster|NOUN": {
+"gl": "alabaster",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"alive|ADJ": {
+"gl": "żywy; żyjący",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"all|ADV": {
+"gl": "całkiem; zupełnie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"all|PRON": {
+"gl": "wszystko; wszyscy",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"almost|ADV": {
+"gl": "prawie; niemal",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"along|ADV": {
+"gl": "dalej; razem",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"already|ADV": {
+"gl": "już",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"also|ADV": {
+"gl": "także; również",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"always|ADV": {
+"gl": "zawsze",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"amber|NOUN": {
+"gl": "bursztyn",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"angelically|ADV": {
+"gl": "anielsko",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"another|PRON": {
+"gl": "inny; jeszcze jeden",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"answer|VERB": {
+"gl": "odpowiadać; odpowiedzieć",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"anybody|PRON": {
+"gl": "ktokolwiek; nikt",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"anyhow|ADV": {
+"gl": "w każdym razie; byle jak",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"anything|PRON": {
+"gl": "cokolwiek; nic",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"anywhere|ADV": {
+"gl": "gdziekolwiek; nigdzie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"any|PRON": {
+"gl": "jakikolwiek; żaden",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"apple|NOUN": {
+"gl": "jabłko",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"approach|VERB": {
+"gl": "zbliżać się; podchodzić",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"arch|VERB": {
+"gl": "wyginać w łuk; wypukłać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"arm|NOUN": {
+"gl": "ramię; ręka",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"around|ADV": {
+"gl": "dookoła; wokół",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"arrive|VERB": {
+"gl": "przybywać; przyjeżdżać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"ashamed|ADJ": {
+"gl": "zawstydzony",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"ask|VERB": {
+"gl": "pytać; prosić",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"assist|VERB": {
+"gl": "pomagać; asystować",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"astonishing|ADJ": {
+"gl": "zdumiewający; zadziwiający",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"asylum|NOUN": {
+"gl": "azyl; przytułek",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"as|ADV": {
+"gl": "jak; tak",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"attach|VERB": {
+"gl": "przyczepiać; przymocowywać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"attitude|NOUN": {
+"gl": "postawa; stosunek",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"at|ADV": {
+"gl": "w; przy",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"awake|ADJ": {
+"gl": "rozbudzony; czuwający",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"away|ADV": {
+"gl": "daleko; precz",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"awkwardly|ADV": {
+"gl": "niezgrabnie; niezręcznie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"background|NOUN": {
+"gl": "tło; zaplecze",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"back|ADV": {
+"gl": "z powrotem; do tyłu",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"bad|ADJ": {
+"gl": "zły; gorszy",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"bag|NOUN": {
+"gl": "torba; worek",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"balsamy|ADJ": {
+"gl": "balsamiczny; wonny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"bank|NOUN": {
+"gl": "brzeg; bank",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"barely|ADV": {
+"gl": "ledwo; zaledwie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"bark|VERB": {
+"gl": "szczekać; warczeć",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"beard|NOUN": {
+"gl": "broda",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"beard|VERB": {
+"gl": "stawiać czoło; odważyć się",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"bear|VERB": {
+"gl": "rodzić; znosić",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"beat|NOUN": {
+"gl": "uderzenie; rytm",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"beautiful|ADJ": {
+"gl": "piękny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"beauty|NOUN": {
+"gl": "piękno; uroda",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"bed|NOUN": {
+"gl": "łóżko; grządka",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"begin|VERB": {
+"gl": "zaczynać; rozpoczynać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"believe|VERB": {
+"gl": "wierzyć; sądzić",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"bell|NOUN": {
+"gl": "dzwon; dzwonek",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"belong|VERB": {
+"gl": "należeć; pasować",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"below|ADV": {
+"gl": "poniżej; na dole",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"belt|NOUN": {
+"gl": "pasek; pas",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"belt|VERB": {
+"gl": "przepasywać; opasywać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"bend|NOUN": {
+"gl": "zakręt; zgięcie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"be|VERB": {
+"gl": "być",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"big|ADJ": {
+"gl": "duży; wielki",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"birch|NOUN": {
+"gl": "brzoza",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"bird|NOUN": {
+"gl": "ptak",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"bit|NOUN": {
+"gl": "kawałek; odrobina",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"black|ADJ": {
+"gl": "czarny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"blankly|ADV": {
+"gl": "bezmyślnie; tępo",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"bliss|NOUN": {
+"gl": "błogość; szczęście",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"bloomi|ADJ": {
+"gl": "najbardziej kwitnący; najkwiecistszy",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"bloom|NOUN": {
+"gl": "kwiat; rozkwit",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"bloom|VERB": {
+"gl": "kwitnąć; rozkwitać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"blossoming|NOUN": {
+"gl": "kwitnienie; rozkwit",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"blue|ADJ": {
+"gl": "niebieski; smutny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"boarding|NOUN": {
+"gl": "internat; wejście na pokład",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"boat|NOUN": {
+"gl": "łódź; statek",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"body|NOUN": {
+"gl": "ciało; korpus",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"bone|NOUN": {
+"gl": "kość",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"boot|NOUN": {
+"gl": "but",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"bough|NOUN": {
+"gl": "gałąź; konar",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"boy|NOUN": {
+"gl": "chłopiec; chłopak",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"braid|ADJ": {
+"gl": "pleciony; warkoczowy",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"braid|NOUN": {
+"gl": "warkocz; plecionka",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"branch|NOUN": {
+"gl": "gałąź; oddział",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"brand|NOUN": {
+"gl": "marka; gatunek",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"break|VERB": {
+"gl": "łamać; przerywać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"breast--\"it|NOUN": {
+"gl": "pierś; piersi",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"breathlessly|ADV": {
+"gl": "bez tchu; z zapartym tchem",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"breath|NOUN": {
+"gl": "oddech; tchnienie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"bride|NOUN": {
+"gl": "panna młoda",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"bridge|NOUN": {
+"gl": "most; mostek",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"bring|VERB": {
+"gl": "przynosić; przywozić",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"brisk|ADJ": {
+"gl": "żwawy; rześki",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"broad|ADJ": {
+"gl": "szeroki; rozległy",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"brook|NOUN": {
+"gl": "strumień; potok",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"brown|ADJ": {
+"gl": "brązowy; brunatny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"brow|NOUN": {
+"gl": "czoło; brew",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"brush|VERB": {
+"gl": "szczotkować; muskać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"buggy|NOUN": {
+"gl": "bryczka; powozik",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"bush|NOUN": {
+"gl": "krzak; zarośla",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"bustling|ADJ": {
+"gl": "ruchliwy; gwarny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"cagey|NOUN": {
+"gl": "chytry; ostrożny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"calf|NOUN": {
+"gl": "łydka; cielę",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"call|VERB": {
+"gl": "wołać; dzwonić",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"canopy|NOUN": {
+"gl": "baldachim; korony drzew",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"carelessly|ADV": {
+"gl": "beztrosko; niedbale",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"carpet|NOUN": {
+"gl": "dywan; (torba podróżna z dywanowego materiału)",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"carry|VERB": {
+"gl": "nosić; nieść; przewozić",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"case|NOUN": {
+"gl": "przypadek; sprawa; walizka",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"catch|VERB": {
+"gl": "łapać; złapać; chwytać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"cathedral|ADJ": {
+"gl": "katedralny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"certain|ADJ": {
+"gl": "pewny; określony",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"charge|NOUN": {
+"gl": "opłata; zarzut; opieka",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"chatter|NOUN": {
+"gl": "paplanina; szczebiot",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"cheerfully|ADV": {
+"gl": "radośnie; wesoło",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"cheer|VERB": {
+"gl": "wiwatować; rozweselać; dopingować",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"cherry|NOUN": {
+"gl": "wiśnia; czereśnia",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"child|NOUN": {
+"gl": "dziecko",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"chin|NOUN": {
+"gl": "podbródek",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"choice|NOUN": {
+"gl": "wybór",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"chorus|NOUN": {
+"gl": "chór; refren",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"church|NOUN": {
+"gl": "kościół",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"clasp|VERB": {
+"gl": "ściskać; chwytać; zapinać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"clear|ADJ": {
+"gl": "jasny; wyraźny; czysty",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"clever|ADJ": {
+"gl": "mądry; zdolny; sprytny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"climb|VERB": {
+"gl": "wspinać się; wchodzić",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"clothe|NOUN": {
+"gl": "ubranie; ubrania",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"color|NOUN": {
+"gl": "kolor; barwa",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"come|VERB": {
+"gl": "przychodzić; przyjść",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"comfortably|ADV": {
+"gl": "wygodnie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"commonplace|NOUN": {
+"gl": "banał; komunał",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"companion|NOUN": {
+"gl": "towarzysz; kompan",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"completely|ADV": {
+"gl": "całkowicie; zupełnie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"complexion|NOUN": {
+"gl": "cera",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"conceal|VERB": {
+"gl": "ukrywać; zataić",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"conclude|VERB": {
+"gl": "kończyć; wnioskować; dojść do wniosku",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"confess|VERB": {
+"gl": "przyznawać się; wyznawać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"connection|NOUN": {
+"gl": "związek; połączenie; powiązanie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"conscience|NOUN": {
+"gl": "sumienie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"contain|VERB": {
+"gl": "zawierać; obejmować",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"cope|VERB": {
+"gl": "radzić sobie; dawać sobie radę",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"corner|NOUN": {
+"gl": "róg; kąt; narożnik",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"course|NOUN": {
+"gl": "kurs; przebieg; danie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"creature|NOUN": {
+"gl": "stworzenie; istota",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"crest|NOUN": {
+"gl": "grzebień; szczyt; herb",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"crocus|NOUN": {
+"gl": "krokus",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"cruel|ADJ": {
+"gl": "okrutny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"crumple|ADJ": {
+"gl": "pognieciony; zmięty",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"crumple|VERB": {
+"gl": "gnieść; miąć; zgnieść",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"crystal|NOUN": {
+"gl": "kryształ",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"cry|VERB": {
+"gl": "płakać; krzyczeć; wołać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"cucumber|NOUN": {
+"gl": "ogórek",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"curious|ADJ": {
+"gl": "ciekawy; dziwny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"curve|NOUN": {
+"gl": "zakręt; krzywa; łuk",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"cut|VERB": {
+"gl": "ciąć; kroić; ścinać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"dare|VERB": {
+"gl": "ośmielać się; śmieć",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"darkly|ADV": {
+"gl": "ponuro; ciemno; mrocznie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"dark|ADJ": {
+"gl": "ciemny; mroczny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"dart|VERB": {
+"gl": "rzucać się; śmigać; wystrzelić",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"daughter|NOUN": {
+"gl": "córka",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"day|NOUN": {
+"gl": "dzień",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"dazzlingly|ADV": {
+"gl": "olśniewająco",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"dear|ADJ": {
+"gl": "drogi; kochany",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"decidedly|ADV": {
+"gl": "zdecydowanie; wyraźnie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"decide|VERB": {
+"gl": "decydować; postanawiać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"deeply|ADV": {
+"gl": "głęboko; gorąco",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"deep|ADJ": {
+"gl": "głęboki",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"defer|VERB": {
+"gl": "odkładać; ustępować; zdawać się na",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"delightedly|ADV": {
+"gl": "z zachwytem; rozradowany",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"delightful|ADJ": {
+"gl": "zachwycający; uroczy",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"demand|NOUN": {
+"gl": "żądanie; popyt",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"den|NOUN": {
+"gl": "legowisko; nora; pokój do pracy",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"describe|VERB": {
+"gl": "opisywać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"deserted|ADJ": {
+"gl": "opuszczony; pusty",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"detest|VERB": {
+"gl": "nienawidzić; czuć wstręt",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"didn't|INTJ": {
+"gl": "nie (did not)",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"die|VERB": {
+"gl": "umierać; zginąć",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"difference|NOUN": {
+"gl": "różnica",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"different|ADJ": {
+"gl": "inny; różny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"difficult|ADJ": {
+"gl": "trudny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"dimly|ADV": {
+"gl": "słabo; niewyraźnie; mgliście",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"dimple|NOUN": {
+"gl": "dołeczek",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"disappointment|NOUN": {
+"gl": "rozczarowanie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"discern|VERB": {
+"gl": "dostrzegać; rozróżniać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"distance|NOUN": {
+"gl": "odległość; dystans",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"divinely|ADV": {
+"gl": "boskio; cudownie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"dizzy|ADJ": {
+"gl": "zawrotny; oszołomiony; mający zawroty głowy",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"dog|NOUN": {
+"gl": "pies",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"donate|VERB": {
+"gl": "darować; ofiarować",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"doubt|NOUN": {
+"gl": "wątpliwość; zwątpienie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"do|VERB": {
+"gl": "robić; czynić",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"dreadful|ADJ": {
+"gl": "okropny; straszny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"dread|VERB": {
+"gl": "bać się; lękać się",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"dreamy|ADJ": {
+"gl": "rozmarzony; senny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"dream|NOUN": {
+"gl": "sen; marzenie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"dream|VERB": {
+"gl": "śnić; marzyć",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"dress|NOUN": {
+"gl": "sukienka; suknia; ubiór",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"dress|VERB": {
+"gl": "ubierać (się)",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"drive|NOUN": {
+"gl": "przejażdżka; podjazd; napęd",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"drive|VERB": {
+"gl": "prowadzić (pojazd); jechać; pędzić",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"drop|VERB": {
+"gl": "upuszczać; spadać; opuszczać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"dumbness|NOUN": {
+"gl": "niemota; głupota",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"dumb|ADJ": {
+"gl": "niemy; głupi",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"dunno|VERB": {
+"gl": "nie wiem",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"dwell|VERB": {
+"gl": "mieszkać; przebywać; rozwodzić się",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"eager|ADJ": {
+"gl": "chętny; żądny; zapalony",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"early|ADJ": {
+"gl": "wczesny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"earl|NOUN": {
+"gl": "hrabia (angielski)",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"earthly|ADJ": {
+"gl": "ziemski",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"easy|ADJ": {
+"gl": "łatwy; prosty",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"eccentric|ADJ": {
+"gl": "ekscentryczny; dziwaczny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"eight|NUM": {
+"gl": "osiem",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"either|ADV": {
+"gl": "też nie; także; również",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"elbow|NOUN": {
+"gl": "łokieć",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"eleven|NUM": {
+"gl": "jedenaście",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"elusive|ADJ": {
+"gl": "nieuchwytny; trudny do uchwycenia",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"encounter|VERB": {
+"gl": "napotykać; spotykać; zetknąć się",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"end|NOUN": {
+"gl": "koniec; kres",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"end|VERB": {
+"gl": "kończyć (się)",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"energetically|ADV": {
+"gl": "energicznie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"energy|NOUN": {
+"gl": "energia; wigor",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"enjoy|VERB": {
+"gl": "cieszyć się; lubić; czerpać przyjemność",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"enough|ADJ": {
+"gl": "wystarczający; dosyć",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"enough|ADV": {
+"gl": "dość; dostatecznie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"entice|VERB": {
+"gl": "nęcić; wabić; przywabiać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"ethereal|VERB": {
+"gl": "eteryczny; niebiański; zwiewny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"even|ADV": {
+"gl": "nawet; jeszcze (przy porównaniu)",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"everybody|PRON": {
+"gl": "wszyscy; każdy",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"everything|PRON": {
+"gl": "wszystko",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"ever|ADV": {
+"gl": "kiedykolwiek; zawsze",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"evident|ADJ": {
+"gl": "oczywisty; widoczny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"exactly|ADV": {
+"gl": "dokładnie; właśnie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"exact|ADJ": {
+"gl": "dokładny; ścisły",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"exhale|VERB": {
+"gl": "wydychać; wypuszczać powietrze",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"expectation|NOUN": {
+"gl": "oczekiwanie; nadzieja",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"expect|VERB": {
+"gl": "spodziewać się; oczekiwać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"experience|NOUN": {
+"gl": "doświadczenie; przeżycie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"explain|VERB": {
+"gl": "wyjaśniać; tłumaczyć",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"explanation|NOUN": {
+"gl": "wyjaśnienie; wytłumaczenie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"expression|NOUN": {
+"gl": "wyraz; wyrażenie; mina",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"expressive|ADJ": {
+"gl": "wyrazisty; ekspresyjny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"express|VERB": {
+"gl": "wyrażać; wyrazić",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"extend|VERB": {
+"gl": "wyciągać; rozciągać; rozszerzać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"extraordinary|ADJ": {
+"gl": "niezwykły; nadzwyczajny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"extremely|ADV": {
+"gl": "niezwykle; skrajnie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"extreme|ADJ": {
+"gl": "skrajny; ekstremalny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"eye|NOUN": {
+"gl": "oko",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"face|NOUN": {
+"gl": "twarz; oblicze",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"fact|NOUN": {
+"gl": "fakt",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"fade|VERB": {
+"gl": "blednąć; zanikać; więdnąć",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"fail|VERB": {
+"gl": "zawieść; nie udać się; oblać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"fall|VERB": {
+"gl": "spadać; upadać; opadać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"farmer|NOUN": {
+"gl": "rolnik; farmer",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"farmstead|NOUN": {
+"gl": "gospodarstwo; zagroda",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"far|ADV": {
+"gl": "daleko; znacznie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"fashion|NOUN": {
+"gl": "moda; sposób",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"fasten|VERB": {
+"gl": "zapiąć; przymocować",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"feeling|NOUN": {
+"gl": "uczucie; odczucie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"feel|VERB": {
+"gl": "czuć; odczuwać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"few|ADJ": {
+"gl": "niewiele; kilka",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"figure|NOUN": {
+"gl": "postać; sylwetka; liczba; figura",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"filmy|ADJ": {
+"gl": "zwiewny; cienki; mglisty",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"find|VERB": {
+"gl": "znajdować; odnajdywać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"fine|ADJ": {
+"gl": "dobry; piękny; cienki; drobny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"firmly|ADV": {
+"gl": "mocno; stanowczo",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"first|ADJ": {
+"gl": "pierwszy",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"first|ADV": {
+"gl": "najpierw; po raz pierwszy",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"fir|NOUN": {
+"gl": "jodła",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"five|NUM": {
+"gl": "pięć",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"flash|VERB": {
+"gl": "błysnąć; rozbłysnąć",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"flower|NOUN": {
+"gl": "kwiat",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"folk|NOUN": {
+"gl": "ludzie; krewni",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"follow|VERB": {
+"gl": "podążać; iść za; następować",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"foot|NOUN": {
+"gl": "stopa; stopa (miara)",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"forehead|NOUN": {
+"gl": "czoło",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"foreign|ADJ": {
+"gl": "obcy; zagraniczny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"forgot|VERB": {
+"gl": "zapomnieć",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"forward|ADV": {
+"gl": "naprzód; do przodu",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"four|NUM": {
+"gl": "cztery",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"fragrant|ADJ": {
+"gl": "pachnący; wonny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"freckled|ADJ": {
+"gl": "piegowaty",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"freckle|NOUN": {
+"gl": "pieg",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"freckle|VERB": {
+"gl": "pokryć się piegami",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"fringe|VERB": {
+"gl": "obramować; obszyć frędzlami",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"frog|NOUN": {
+"gl": "żaba",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"front|NOUN": {
+"gl": "przód; front",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"full|ADJ": {
+"gl": "pełny; syty",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"funny|ADJ": {
+"gl": "śmieszny; dziwny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"further|ADJ": {
+"gl": "dalszy; kolejny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"garb|VERB": {
+"gl": "ubierać; odziewać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"gaze|NOUN": {
+"gl": "spojrzenie; wzrok",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"gaze|VERB": {
+"gl": "wpatrywać się; patrzeć",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"generally|ADV": {
+"gl": "zwykle; ogólnie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"gently|ADV": {
+"gl": "delikatnie; łagodnie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"gesture|NOUN": {
+"gl": "gest",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"get|VERB": {
+"gl": "dostawać; stawać się; dostać się",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"girl|NOUN": {
+"gl": "dziewczyna; dziewczynka",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"give|VERB": {
+"gl": "dawać; podawać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"gladder|NOUN": {
+"gl": "bardziej zadowolona osoba",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"glad|ADJ": {
+"gl": "zadowolony; rad",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"glance|NOUN": {
+"gl": "spojrzenie; rzut oka",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"glimpse|NOUN": {
+"gl": "przelotne spojrzenie; mignięcie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"glorious|ADJ": {
+"gl": "wspaniały; chwalebny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"glory|NOUN": {
+"gl": "chwała; blask",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"glossy|ADJ": {
+"gl": "błyszczący; lśniący",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"glove|NOUN": {
+"gl": "rękawiczka",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"glow|VERB": {
+"gl": "jarzyć się; żarzyć się; promienieć",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"gobble|VERB": {
+"gl": "pożerać; łapczywie jeść",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"gold|NOUN": {
+"gl": "złoto",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"good|ADJ": {
+"gl": "dobry",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"good|NOUN": {
+"gl": "towary; dobra",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"gorgeously|ADV": {
+"gl": "wspaniale; bogato",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"go|VERB": {
+"gl": "iść; jechać; chodzić",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"grasp|VERB": {
+"gl": "chwytać; ściskać; pojmować",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"gravely|ADV": {
+"gl": "poważnie; ponuro",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"grayness|NOUN": {
+"gl": "szarość",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"gray|ADJ": {
+"gl": "szary; siwy",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"great|ADJ": {
+"gl": "wielki; świetny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"green|ADJ": {
+"gl": "zielony",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"groan|VERB": {
+"gl": "jęczeć; stękać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"ground|NOUN": {
+"gl": "ziemia; grunt",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"grove|NOUN": {
+"gl": "gaj",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"grow|VERB": {
+"gl": "rosnąć; stawać się; uprawiać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"grub|NOUN": {
+"gl": "larwa; robak; jedzenie (pot.)",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"guess|VERB": {
+"gl": "zgadywać; przypuszczać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"guidance|NOUN": {
+"gl": "przewodnictwo; wskazówki",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"gulf|NOUN": {
+"gl": "zatoka; przepaść",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"hair|NOUN": {
+"gl": "włosy",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"half|ADV": {
+"gl": "w połowie; pół",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"hall|NOUN": {
+"gl": "sala; korytarz; hol",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"handle|NOUN": {
+"gl": "uchwyt; rączka; klamka",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"hand|NOUN": {
+"gl": "ręka; dłoń",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"hang|VERB": {
+"gl": "wisieć; wieszać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"happen|VERB": {
+"gl": "zdarzać się; dziać się",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"happy|ADJ": {
+"gl": "szczęśliwy; zadowolony",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"hardly|ADV": {
+"gl": "ledwo; prawie nie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"hard|ADJ": {
+"gl": "twardy; trudny; ciężki",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"hate|VERB": {
+"gl": "nienawidzić; nie cierpieć",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"hat|NOUN": {
+"gl": "kapelusz; czapka",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"have|VERB": {
+"gl": "mieć",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"head|NOUN": {
+"gl": "głowa; kierownik",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"heart|NOUN": {
+"gl": "serce",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"hear|VERB": {
+"gl": "słyszeć; usłyszeć",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"heathenish|NOUN": {
+"gl": "pogaństwo; coś pogańskiego",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"heavy|ADJ": {
+"gl": "ciężki; silny; obfity",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"helplessly|ADV": {
+"gl": "bezradnie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"help|VERB": {
+"gl": "pomagać; pomóc",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"here\"--she|NOUN": {
+"gl": "tutaj",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"hereabouts|ADV": {
+"gl": "w pobliżu; gdzieś tutaj",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"here|ADV": {
+"gl": "tutaj; tu",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"high|ADJ": {
+"gl": "wysoki",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"hill|NOUN": {
+"gl": "wzgórze; pagórek",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"hit|VERB": {
+"gl": "uderzyć; trafić",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"hold|VERB": {
+"gl": "trzymać; utrzymywać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"hollow|ADJ": {
+"gl": "pusty; wklęsły",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"homely|ADV": {
+"gl": "po domowemu; swojsko",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"home|ADV": {
+"gl": "do domu; w domu",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"home|NOUN": {
+"gl": "dom; ognisko domowe",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"hoot|VERB": {
+"gl": "hukać; trąbić",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"hope|VERB": {
+"gl": "mieć nadzieję; spodziewać się",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"horizon|NOUN": {
+"gl": "horyzont",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"horrible|ADJ": {
+"gl": "okropny; straszny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"horrid|ADJ": {
+"gl": "paskudny; wstrętny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"horse|NOUN": {
+"gl": "koń",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"hotel|NOUN": {
+"gl": "hotel",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"hour|NOUN": {
+"gl": "godzina",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"house|NOUN": {
+"gl": "dom",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"however|ADV": {
+"gl": "jednak; jakkolwiek",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"hue|NOUN": {
+"gl": "odcień; barwa",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"huge|ADJ": {
+"gl": "ogromny; olbrzymi",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"hundred|NUM": {
+"gl": "sto",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"hungry|ADJ": {
+"gl": "głodny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"ideal|NOUN": {
+"gl": "ideał",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"idea|NOUN": {
+"gl": "pomysł; idea",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"imagination|NOUN": {
+"gl": "wyobraźnia",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"imaginative|ADJ": {
+"gl": "pomysłowy; obrazowy",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"imagine|VERB": {
+"gl": "wyobrażać sobie; sądzić",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"improve|VERB": {
+"gl": "poprawiać; ulepszać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"indrawing|NOUN": {
+"gl": "wciąganie; zaciąganie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"infancy|NOUN": {
+"gl": "wczesne dzieciństwo",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"inform|VERB": {
+"gl": "informować; powiadamiać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"ingenuously|ADV": {
+"gl": "naiwnie; szczerze",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"inhabit|VERB": {
+"gl": "zamieszkiwać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"innocent|ADJ": {
+"gl": "niewinny; niewinny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"intelligence|NOUN": {
+"gl": "inteligencja; wywiad",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"interesting|ADJ": {
+"gl": "interesujący; ciekawy",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"interrupt|VERB": {
+"gl": "przerywać; przeszkadzać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"iron|NOUN": {
+"gl": "żelazo",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"island|NOUN": {
+"gl": "wyspa",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"isn't|ADV": {
+"gl": "nie jest",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"jack|NOUN": {
+"gl": "scyzoryk",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"jauntily|ADV": {
+"gl": "beztrosko; żwawo",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"jog|VERB": {
+"gl": "truchtać; potrącać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"jolly|ADV": {
+"gl": "bardzo; całkiem",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"just|ADV": {
+"gl": "właśnie; tylko; po prostu",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"keep|VERB": {
+"gl": "trzymać; zatrzymywać; kontynuować",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"kid|ADJ": {
+"gl": "koźlęcy; z koźlej skóry",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"kill|VERB": {
+"gl": "zabijać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"kindness|NOUN": {
+"gl": "życzliwość; dobroć",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"kind|ADV": {
+"gl": "uprzejmie; życzliwie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"kind|NOUN": {
+"gl": "rodzaj; gatunek",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"knack|NOUN": {
+"gl": "zręczność; talent",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"know|VERB": {
+"gl": "wiedzieć; znać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"lack|VERB": {
+"gl": "brakować; nie mieć",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"lacy|NOUN": {
+"gl": "koronkowy; ażurowy",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"lady|NOUN": {
+"gl": "dama; pani",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"lake|NOUN": {
+"gl": "jezioro",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"lamb|NOUN": {
+"gl": "jagnię; baranina",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"lamp|NOUN": {
+"gl": "lampa",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"landscape|NOUN": {
+"gl": "krajobraz",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"lane|NOUN": {
+"gl": "wąska droga; uliczka",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"large|ADJ": {
+"gl": "duży; spory",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"last|ADJ": {
+"gl": "ostatni",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"late|ADJ": {
+"gl": "spóźniony; późny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"laugh|VERB": {
+"gl": "śmiać się",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"leaf|NOUN": {
+"gl": "liść",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"lean|VERB": {
+"gl": "opierać się; pochylać się",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"leave|VERB": {
+"gl": "opuszczać; zostawiać; wyjeżdżać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"left|ADJ": {
+"gl": "lewy",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"let|VERB": {
+"gl": "pozwalać; puszczać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"lie|VERB": {
+"gl": "leżeć",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"lifelong|ADJ": {
+"gl": "całożyciowy; dożywotni",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"life|NOUN": {
+"gl": "życie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"lift|VERB": {
+"gl": "podnosić; unosić",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"light|NOUN": {
+"gl": "światło",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"likely|ADJ": {
+"gl": "prawdopodobny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"like|INTJ": {
+"gl": "jak; no",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"like|VERB": {
+"gl": "lubić; chcieć",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"linger|VERB": {
+"gl": "zwlekać; przeciągać się; lekko się utrzymywać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"lion|NOUN": {
+"gl": "lew",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"listen|VERB": {
+"gl": "słuchać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"little|ADJ": {
+"gl": "mały; niewielki",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"live|VERB": {
+"gl": "żyć; mieszkać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"lock|VERB": {
+"gl": "zamykać na klucz",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"long|ADJ": {
+"gl": "długi",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"long|ADV": {
+"gl": "długo",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"long|VERB": {
+"gl": "tęsknić; pragnąć",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"look|NOUN": {
+"gl": "spojrzenie; wygląd",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"look|VERB": {
+"gl": "patrzeć; wyglądać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"lot|NOUN": {
+"gl": "mnóstwo; los; dużo",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"lovely|ADJ": {
+"gl": "śliczny; uroczy",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"love|VERB": {
+"gl": "kochać; uwielbiać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"low|ADJ": {
+"gl": "niski; dolny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"ludicrously|ADV": {
+"gl": "śmiesznie; absurdalnie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"main|ADJ": {
+"gl": "główny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"make|VERB": {
+"gl": "robić; czynić; tworzyć",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"many|ADJ": {
+"gl": "wiele; liczny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"maple|NOUN": {
+"gl": "klon",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"marble|NOUN": {
+"gl": "marmur; kulka",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"mare|NOUN": {
+"gl": "klacz",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"marigold|ADJ": {
+"gl": "nagietkowy; ciemnożółty",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"marry|VERB": {
+"gl": "żenić się; poślubiać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"marsh|NOUN": {
+"gl": "bagno; moczary",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"matter|ADV": {
+"gl": "sprawa; mieć znaczenie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"maybe|ADV": {
+"gl": "może; być może",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"meadow|NOUN": {
+"gl": "łąka",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"meaning|NOUN": {
+"gl": "znaczenie; sens",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"mean|VERB": {
+"gl": "znaczyć; mieć na myśli",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"meet|VERB": {
+"gl": "spotykać; poznawać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"mellow|ADJ": {
+"gl": "łagodny; dojrzały",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"mental|ADJ": {
+"gl": "umysłowy; psychiczny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"merchant|NOUN": {
+"gl": "kupiec; handlarz",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"mercy|NOUN": {
+"gl": "litość; miłosierdzie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"merry|ADJ": {
+"gl": "wesoły; karuzela",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"middle|NOUN": {
+"gl": "środek; połowa",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"midway|ADV": {
+"gl": "w pół drogi; w połowie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"might|NOUN": {
+"gl": "moc; siła",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"mile|NOUN": {
+"gl": "mila",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"million|NUM": {
+"gl": "milion",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"mind|NOUN": {
+"gl": "umysł; rozum",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"mind|VERB": {
+"gl": "mieć coś przeciwko; przejmować się; uważać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"missionary|NOUN": {
+"gl": "misjonarz",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"mistake|NOUN": {
+"gl": "błąd; pomyłka",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"misty|ADJ": {
+"gl": "mglisty; zamglony",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"mist|NOUN": {
+"gl": "mgła; mgiełka",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"moment|NOUN": {
+"gl": "chwila; moment",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"month|NOUN": {
+"gl": "miesiąc",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"mood|NOUN": {
+"gl": "nastrój; humor",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"moonshine|NOUN": {
+"gl": "bzdury; księżycowa poświata",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"more|ADJ": {
+"gl": "więcej; bardziej",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"morning|NOUN": {
+"gl": "ranek; poranek",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"moss|NOUN": {
+"gl": "mech",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"most|ADJ": {
+"gl": "najwięcej; większość",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"most|ADV": {
+"gl": "najbardziej; najwięcej",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"mournfully|ADV": {
+"gl": "żałośnie; smętnie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"mouthful|ADJ": {
+"gl": "pełna garść; kęs",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"mouth|NOUN": {
+"gl": "usta; buzia; wylot",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"move|VERB": {
+"gl": "ruszać; poruszać; przeprowadzać się",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"much|ADJ": {
+"gl": "dużo; wiele",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"much|ADV": {
+"gl": "bardzo; znacznie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"murder|VERB": {
+"gl": "mordować; zabijać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"mysterious|ADJ": {
+"gl": "tajemniczy; zagadkowy",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"name|NOUN": {
+"gl": "imię; nazwa; nazwisko",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"name|VERB": {
+"gl": "nazwać; wymienić",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"naming|NOUN": {
+"gl": "nadawanie nazw; nazywanie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"nearly|ADV": {
+"gl": "prawie; niemal",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"near|ADJ": {
+"gl": "bliski; pobliski",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"neither|PRON": {
+"gl": "żaden z dwóch; ani jeden, ani drugi",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"never|ADV": {
+"gl": "nigdy",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"new|ADJ": {
+"gl": "nowy",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"next|ADV": {
+"gl": "następnie; potem",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"nice|ADJ": {
+"gl": "miły; ładny; przyjemny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"night|NOUN": {
+"gl": "noc; wieczór",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"nip|VERB": {
+"gl": "uszczypnąć; skubnąć; łyknąć",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"nobody|PRON": {
+"gl": "nikt",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"nodding|NOUN": {
+"gl": "kiwanie głową; drzemka",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"nod|VERB": {
+"gl": "kiwać głową; skinąć",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"note|VERB": {
+"gl": "zauważać; odnotowywać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"notice|VERB": {
+"gl": "zauważać; dostrzegać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"novel|NOUN": {
+"gl": "powieść",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"now|ADV": {
+"gl": "teraz; obecnie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"no|ADV": {
+"gl": "nie; wcale nie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"no|INTJ": {
+"gl": "nie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"nurse|NOUN": {
+"gl": "pielęgniarka; niania",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"observer|NOUN": {
+"gl": "obserwator",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"odd|ADJ": {
+"gl": "dziwnie wyglądający",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"office|NOUN": {
+"gl": "biuro; urząd; gabinet",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"official|NOUN": {
+"gl": "urzędnik; funkcjonariusz",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"often|ADV": {
+"gl": "często",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"of|ADV": {
+"gl": "z; od (część wyrażenia)",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"oh|INTJ": {
+"gl": "och; ach",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"old|ADJ": {
+"gl": "stary",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"once|ADV": {
+"gl": "raz; kiedyś; niegdyś",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"one|NOUN": {
+"gl": "jedynka; ktoś; ten",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"one|NUM": {
+"gl": "jeden",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"only|ADJ": {
+"gl": "jedyny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"only|ADV": {
+"gl": "tylko; jedynie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"open|VERB": {
+"gl": "otwierać; otworzyć",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"opportunity|NOUN": {
+"gl": "okazja; sposobność",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"orchard|NOUN": {
+"gl": "sad",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"ordeal|NOUN": {
+"gl": "ciężka próba; męka",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"ordinary|ADJ": {
+"gl": "zwykły; zwyczajny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"orphan|NOUN": {
+"gl": "sierota",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"other|ADJ": {
+"gl": "inny; drugi",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"other|NOUN": {
+"gl": "inni; pozostali",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"outside|ADV": {
+"gl": "na zewnątrz; na dworze",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"out|ADV": {
+"gl": "na zewnątrz; poza domem; wyjść",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"over--|NOUN": {
+"gl": "koniec; skończone",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"overboard|ADV": {
+"gl": "za burtę",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"over|ADV": {
+"gl": "nad; skończony; przez",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"own|ADJ": {
+"gl": "własny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"paint|VERB": {
+"gl": "malować; pomalować",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"pale|ADJ": {
+"gl": "blady; jasny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"parent|NOUN": {
+"gl": "rodzic",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"partially|ADV": {
+"gl": "częściowo",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"particular|ADJ": {
+"gl": "szczególny; konkretny; wybredny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"partly|ADV": {
+"gl": "częściowo; po części",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"part|NOUN": {
+"gl": "część; udział; rola",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"passenger|NOUN": {
+"gl": "pasażer",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"pass|VERB": {
+"gl": "mijać; przechodzić; podawać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"past|ADV": {
+"gl": "obok; mimo",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"pearl|NOUN": {
+"gl": "perła",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"peculiarly|ADV": {
+"gl": "dziwnie; szczególnie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"peer|VERB": {
+"gl": "wpatrywać się; zerkać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"people|NOUN": {
+"gl": "ludzie; naród",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"perfectly|ADV": {
+"gl": "doskonale; zupełnie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"perhaps|ADV": {
+"gl": "być może; może",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"personage|NOUN": {
+"gl": "osobistość; postać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"person|NOUN": {
+"gl": "osoba; człowiek",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"pick|NOUN": {
+"gl": "wybór; kilof; najlepszy",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"picnic|NOUN": {
+"gl": "piknik",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"piece|NOUN": {
+"gl": "kawałek; sztuka; utwór",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"pile|NOUN": {
+"gl": "stos; sterta",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"pinch|VERB": {
+"gl": "uszczypnąć; ściskać; uwierać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"pity|NOUN": {
+"gl": "litość; szkoda",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"pity|VERB": {
+"gl": "litować się; współczuć",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"place|NOUN": {
+"gl": "miejsce; lokal",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"plain|ADV": {
+"gl": "wyraźnie; zwyczajnie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"plant|VERB": {
+"gl": "sadzić; zasadzić",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"platform|NOUN": {
+"gl": "peron; platforma; podium",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"pleasanter|NOUN": {
+"gl": "przyjemniejszy",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"pleasanter|VERB": {
+"gl": "umilić; uprzyjemnić",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"pleasant|ADJ": {
+"gl": "przyjemny; miły",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"plume|NOUN": {
+"gl": "pióropusz; pióro",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"plump|ADJ": {
+"gl": "pulchny; krągły",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"plum|NOUN": {
+"gl": "śliwka",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"pointed|ADJ": {
+"gl": "spiczasty; ostry",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"point|VERB": {
+"gl": "wskazywać; pokazywać palcem",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"pond|NOUN": {
+"gl": "staw",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"poor|ADJ": {
+"gl": "biedny; kiepski",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"poplar|ADJ": {
+"gl": "topolowy",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"possible|ADJ": {
+"gl": "możliwy",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"possibly|ADV": {
+"gl": "możliwie; ewentualnie; być może",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"prefer|VERB": {
+"gl": "woleć; preferować",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"preparatory|NOUN": {
+"gl": "przygotowawczy; wstępny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"presently|ADV": {
+"gl": "wkrótce; niebawem",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"prettiest|ADJ": {
+"gl": "najładniejszy",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"pretty|ADJ": {
+"gl": "ładny; piękny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"pretty|ADV": {
+"gl": "dość; całkiem",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"prevent|VERB": {
+"gl": "zapobiegać; powstrzymywać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"probably|ADV": {
+"gl": "prawdopodobnie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"process|NOUN": {
+"gl": "proces; przebieg",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"profound|ADJ": {
+"gl": "głęboki; gruntowny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"promise|NOUN": {
+"gl": "obietnica; zapowiedź",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"pronounce|VERB": {
+"gl": "wymawiać; ogłaszać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"prowl|VERB": {
+"gl": "grasować; skradać się",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"pull|VERB": {
+"gl": "ciągnąć; pociągać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"pure|ADJ": {
+"gl": "czysty; szczery",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"purple|ADJ": {
+"gl": "fioletowy; purpurowy",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"purple|NOUN": {
+"gl": "fiolet; purpura",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"put|VERB": {
+"gl": "kłaść; stawiać; umieszczać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"queer|NOUN": {
+"gl": "gej (pejoratywnie); dziwak",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"quench|VERB": {
+"gl": "gasić (pragnienie); ugasić",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"question|NOUN": {
+"gl": "pytanie; kwestia",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"question|VERB": {
+"gl": "pytać; kwestionować",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"quickly|ADV": {
+"gl": "szybko; prędko",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"quiet|ADJ": {
+"gl": "cichy; spokojny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"quite|ADV": {
+"gl": "całkiem; dość",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"raise|VERB": {
+"gl": "podnosić; wychowywać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"rapture|NOUN": {
+"gl": "zachwyt; uniesienie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"rapturously|ADV": {
+"gl": "z zachwytem; entuzjastycznie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"rapt|ADJ": {
+"gl": "zachwycony; pochłonięty",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"rapt|NOUN": {
+"gl": "zachwyt; zasłuchanie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"rash|ADJ": {
+"gl": "pochopny; nierozważny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"rather|ADV": {
+"gl": "raczej; dość",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"raven|NOUN": {
+"gl": "kruk",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"reach|VERB": {
+"gl": "sięgać; docierać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"read|VERB": {
+"gl": "czytać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"really|ADV": {
+"gl": "naprawdę; rzeczywiście",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"real|ADJ": {
+"gl": "prawdziwy; rzeczywisty",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"reasonable|ADJ": {
+"gl": "rozsądny; rozumny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"reason|NOUN": {
+"gl": "powód; rozum",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"reckon|VERB": {
+"gl": "sądzić; liczyć",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"recollect|VERB": {
+"gl": "przypominać sobie; przywoływać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"red|ADJ": {
+"gl": "czerwony",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"reflection|NOUN": {
+"gl": "odbicie; refleksja",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"rein|NOUN": {
+"gl": "wodze; lejce",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"relapse|VERB": {
+"gl": "powracać; nawracać; znów popaść",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"relief|NOUN": {
+"gl": "ulga; wytchnienie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"remember|VERB": {
+"gl": "pamiętać; przypominać sobie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"resignedly|ADV": {
+"gl": "z rezygnacją; pokornie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"respond|VERB": {
+"gl": "odpowiadać; reagować",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"revelation|NOUN": {
+"gl": "objawienie; rewelacja",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"reverie|NOUN": {
+"gl": "zaduma; rozmarzenie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"right|ADJ": {
+"gl": "prawy; właściwy; słuszny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"right|ADV": {
+"gl": "prosto; właśnie; dokładnie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"rigidity|NOUN": {
+"gl": "sztywność; nieugiętość",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"ripple|VERB": {
+"gl": "marszczyć się; falować",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"rise|VERB": {
+"gl": "wznosić się; wstawać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"river|NOUN": {
+"gl": "rzeka",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"road|NOUN": {
+"gl": "droga; szosa",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"room|NOUN": {
+"gl": "pokój; miejsce",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"root|NOUN": {
+"gl": "korzeń; źródło",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"rose|ADJ": {
+"gl": "różowy",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"round|ADJ": {
+"gl": "okrągły; zaokrąglony",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"round|NOUN": {
+"gl": "runda; obchód",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"round|VERB": {
+"gl": "zaokrąglać; obejść",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"royally|ADV": {
+"gl": "po królewsku; wspaniale",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"rumble|ADJ": {
+"gl": "dudniący; huczący",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"ruminate|VERB": {
+"gl": "rozmyślać; przeżuwać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"run|VERB": {
+"gl": "biec; biegać; prowadzić",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"rustle|VERB": {
+"gl": "szeleścić",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"ruther|VERB": {
+"gl": "wolałby (gwarowe)",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"safely|ADV": {
+"gl": "bezpiecznie; szczęśliwie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"sailor|NOUN": {
+"gl": "marynarz; żeglarz",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"sake|NOUN": {
+"gl": "wzgląd; dobro",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"same|ADJ": {
+"gl": "ten sam; taki sam",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"sand|NOUN": {
+"gl": "piasek",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"satisfy|VERB": {
+"gl": "zadowalać; spełniać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"say|VERB": {
+"gl": "mówić; powiedzieć",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"scatter|VERB": {
+"gl": "rozrzucać; rozpraszać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"schoolmaster|ADJ": {
+"gl": "nauczycielski; szkolny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"schoolmaster|NOUN": {
+"gl": "nauczyciel; kierownik szkoły",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"scope|NOUN": {
+"gl": "zakres; pole działania",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"scrawny|ADJ": {
+"gl": "chudy; wychudzony",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"seasick|ADJ": {
+"gl": "cierpiący na chorobę morską",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"secretly|ADV": {
+"gl": "potajemnie; w sekrecie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"seem|VERB": {
+"gl": "wydawać się; zdawać się",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"see|VERB": {
+"gl": "widzieć; rozumieć",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"sell|VERB": {
+"gl": "sprzedawać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"sensible|ADJ": {
+"gl": "rozsądny; praktyczny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"set|VERB": {
+"gl": "ustawiać; kłaść; zachodzić",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"several|ADJ": {
+"gl": "kilka; kilkoro",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"shabby|ADJ": {
+"gl": "obdarty; wytarty",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"shading|NOUN": {
+"gl": "odcień; niuans",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"shadow|NOUN": {
+"gl": "cień",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"shifting|ADJ": {
+"gl": "zmienny; przesuwający się",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"shine|VERB": {
+"gl": "świecić; błyszczeć",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"shingle|NOUN": {
+"gl": "żwir; kamyki; gont",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"shin|VERB": {
+"gl": "wspinać się (po); błyszczeć (gwarowe)",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"short|ADJ": {
+"gl": "krótki; niski",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"shoulder|NOUN": {
+"gl": "ramię; bark",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"shrink|VERB": {
+"gl": "kurczyć się; cofać się",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"shuffle|VERB": {
+"gl": "szurać; człapać; tasować",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"shut|VERB": {
+"gl": "zamykać; zatrzaskiwać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"shyly|ADV": {
+"gl": "nieśmiało; płochliwie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"shy|VERB": {
+"gl": "płoszyć się; unikać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"sickening|NOUN": {
+"gl": "mdłości; obrzydliwość",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"sick|ADJ": {
+"gl": "chory; znudzony",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"sidewise|NOUN": {
+"gl": "bokiem; ukośnie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"side|NOUN": {
+"gl": "strona; bok",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"sidle|VERB": {
+"gl": "podkradać się; przemykać bokiem",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"sight|NOUN": {
+"gl": "wzrok; widok",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"sigh|NOUN": {
+"gl": "westchnienie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"sign|NOUN": {
+"gl": "znak; oznaka; objaw",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"silence|NOUN": {
+"gl": "cisza; milczenie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"silkily|ADV": {
+"gl": "jedwabiście; gładko",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"silk|NOUN": {
+"gl": "jedwab",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"simply|ADV": {
+"gl": "po prostu; zwyczajnie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"sing|VERB": {
+"gl": "śpiewać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"sister|NOUN": {
+"gl": "siostra",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"situation|NOUN": {
+"gl": "sytuacja; położenie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"sit|VERB": {
+"gl": "siedzieć; zasiadać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"sixty|NUM": {
+"gl": "sześćdziesiąt",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"size|NOUN": {
+"gl": "rozmiar; wielkość",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"skinniness|NOUN": {
+"gl": "chudość; wychudzenie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"sky|NOUN": {
+"gl": "niebo",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"slap|VERB": {
+"gl": "uderzyć; spoliczkować",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"sleep|NOUN": {
+"gl": "sen; spanie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"sleep|VERB": {
+"gl": "spać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"slim|ADJ": {
+"gl": "szczupły; smukły",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"slope|NOUN": {
+"gl": "stok; zbocze; nachylenie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"slop|VERB": {
+"gl": "opadać; chylić się",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"slow|ADJ": {
+"gl": "wolniejszy; powolny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"small|ADJ": {
+"gl": "mały; niewielki",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"smile|VERB": {
+"gl": "uśmiechać się",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"snowy|ADJ": {
+"gl": "śnieżny; ośnieżony",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"snug|ADJ": {
+"gl": "przytulny; wygodny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"society|NOUN": {
+"gl": "społeczeństwo; towarzystwo",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"soft|ADJ": {
+"gl": "miękki; delikatny; cichy",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"soil|NOUN": {
+"gl": "gleba; ziemia",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"somebody|PRON": {
+"gl": "ktoś",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"something|PRON": {
+"gl": "coś",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"sometime|ADV": {
+"gl": "kiedyś; któregoś dnia",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"soon|ADV": {
+"gl": "wkrótce; niedługo",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"sorrel|NOUN": {
+"gl": "szczaw; kasztanowaty koń",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"sorrow|NOUN": {
+"gl": "smutek; żal",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"sorry|ADJ": {
+"gl": "przepraszający; zmartwiony; żałujący",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"soul|NOUN": {
+"gl": "dusza",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"southwest|NOUN": {
+"gl": "południowy zachód",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"so|ADV": {
+"gl": "tak; więc; tak bardzo",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"spade|VERB": {
+"gl": "kopać łopatą",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"span|VERB": {
+"gl": "obejmować; rozciągać się; przecinać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"spar|VERB": {
+"gl": "oszczędzać; darować; sparingować",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"speak|VERB": {
+"gl": "mówić; rozmawiać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"spire|NOUN": {
+"gl": "iglica; wieża kościelna",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"spiritual|ADJ": {
+"gl": "duchowy",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"spirit|NOUN": {
+"gl": "duch; duch (nastrój); ducha",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"splendidly|ADV": {
+"gl": "wspaniale; znakomicie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"splendid|VERB": {
+"gl": "błyszczeć; wspaniale się prezentować",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"splendor|NOUN": {
+"gl": "przepych; wspaniałość",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"stainless|ADJ": {
+"gl": "nieskazitelny; bez skazy",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"stand|VERB": {
+"gl": "stać; znosić",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"starry|ADJ": {
+"gl": "gwiaździsty",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"star|NOUN": {
+"gl": "gwiazda",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"stationmaster|NOUN": {
+"gl": "zawiadowca stacji",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"station|NOUN": {
+"gl": "stacja; dworzec",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"stay|VERB": {
+"gl": "zostać; zatrzymać się; przebywać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"steal|VERB": {
+"gl": "kraść; ukraść",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"steep|ADJ": {
+"gl": "stromy; gwałtowny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"still|ADV": {
+"gl": "jeszcze; wciąż; mimo to",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"stir|VERB": {
+"gl": "poruszać się; mieszać; wzruszyć",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"stoop|VERB": {
+"gl": "pochylać się; zgarbić się",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"stop|VERB": {
+"gl": "zatrzymać się; przestać; powstrzymać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"strange|ADJ": {
+"gl": "dziwny; obcy",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"stray|ADJ": {
+"gl": "zabłąkany; bezpański",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"stretch|NOUN": {
+"gl": "odcinek; rozciągłość; rozprostowanie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"strike|VERB": {
+"gl": "uderzyć; trafić; strajkować",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"suddenly|ADV": {
+"gl": "nagle; niespodziewanie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"suit|VERB": {
+"gl": "pasować; odpowiadać; być do twarzy",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"summer|NOUN": {
+"gl": "lato",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"sundry|ADJ": {
+"gl": "różne; rozmaite",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"sunset|NOUN": {
+"gl": "zachód słońca",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"sun|NOUN": {
+"gl": "słońce",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"supper|NOUN": {
+"gl": "kolacja",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"suppose|VERB": {
+"gl": "przypuszczać; zakładać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"sure|ADJ": {
+"gl": "pewny; na pewno",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"surprise|NOUN": {
+"gl": "niespodzianka; zdziwienie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"surround|VERB": {
+"gl": "otaczać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"sweet|ADJ": {
+"gl": "słodki; miły",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"take|VERB": {
+"gl": "brać; zabrać; wziąć",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"talkative|ADJ": {
+"gl": "gadatliwy",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"talk|VERB": {
+"gl": "rozmawiać; mówić",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"tell|VERB": {
+"gl": "powiedzieć; opowiadać; mówić",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"tense|ADJ": {
+"gl": "napięty; spięty",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"that|ADV": {
+"gl": "tak (bardzo); aż tak",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"that|PRON": {
+"gl": "to; tamto; który",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"then|ADV": {
+"gl": "wtedy; potem; następnie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"there|ADV": {
+"gl": "tam; tu",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"there|PRON": {
+"gl": "tam; (wprowadza zdanie) jest",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"the|PRON": {
+"gl": "ten; ta; to",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"thick|ADJ": {
+"gl": "gruby; gęsty",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"thing|NOUN": {
+"gl": "rzecz; sprawa",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"thinking|NOUN": {
+"gl": "myślenie; rozumowanie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"think|VERB": {
+"gl": "myśleć; sądzić",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"thin|ADJ": {
+"gl": "cienki; chudy; rzadki",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"though|ADV": {
+"gl": "jednak; choć; mimo to",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"thousand|NUM": {
+"gl": "tysiąc",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"three|NUM": {
+"gl": "trzy",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"thrill|NOUN": {
+"gl": "dreszcz emocji; podniecenie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"through|ADV": {
+"gl": "na wylot; przez",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"ticket|NOUN": {
+"gl": "bilet",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"tie|VERB": {
+"gl": "wiązać; związać; zawiązać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"tightly|ADV": {
+"gl": "mocno; ciasno",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"tight|ADJ": {
+"gl": "ciasny; ciasno zapięty; napięty",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"tight|ADV": {
+"gl": "mocno; ciasno",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"time|NOUN": {
+"gl": "czas; raz",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"timidly|ADV": {
+"gl": "nieśmiało; bojaźliwie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"tinting|NOUN": {
+"gl": "zabarwienie; odcienie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"tint|NOUN": {
+"gl": "odcień; barwa",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"tip|NOUN": {
+"gl": "czubek; napiwek; wskazówka",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"tired|ADJ": {
+"gl": "zmęczony; znużony",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"today|NOUN": {
+"gl": "dzisiaj; dziś",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"toe|NOUN": {
+"gl": "palec u nogi",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"together|ADV": {
+"gl": "razem; wspólnie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"tongue|NOUN": {
+"gl": "język",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"too|ADV": {
+"gl": "zbyt; także",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"touch|VERB": {
+"gl": "dotknąć; poruszyć; dotykać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"track|NOUN": {
+"gl": "ślad; tor; ścieżka",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"train|NOUN": {
+"gl": "pociąg",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"translucent|ADJ": {
+"gl": "półprzezroczysty; prześwitujący",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"tree|NOUN": {
+"gl": "drzewo",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"tress|NOUN": {
+"gl": "lok; pukiel",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"trip|NOUN": {
+"gl": "podróż; wycieczka",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"troop|VERB": {
+"gl": "gromadzić się; maszerować tłumnie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"trouble|NOUN": {
+"gl": "kłopot; trudność",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"true|ADJ": {
+"gl": "prawdziwy; wierny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"truly|ADV": {
+"gl": "naprawdę; szczerze",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"tumble|VERB": {
+"gl": "upaść; przewrócić się; runąć",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"turn|VERB": {
+"gl": "obrócić się; skręcić; zmieniać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"twenty|NUM": {
+"gl": "dwadzieścia",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"twilight|NOUN": {
+"gl": "zmierzch; półmrok",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"twitch|VERB": {
+"gl": "szarpnąć; drgnąć",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"two|NUM": {
+"gl": "dwa",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"type|NOUN": {
+"gl": "typ; rodzaj",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"ugly|ADJ": {
+"gl": "brzydki; paskudny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"uncomfortable|ADJ": {
+"gl": "niewygodny; nieswój",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"understand|VERB": {
+"gl": "rozumieć; pojmować",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"uneasily|ADV": {
+"gl": "niespokojnie; nieswojo",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"unfortunate|ADJ": {
+"gl": "nieszczęśliwy; niefortunny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"ungainly|ADJ": {
+"gl": "niezgrabny; niezdarny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"up|ADV": {
+"gl": "w górę; do góry",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"use|VERB": {
+"gl": "używać; wykorzystywać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"usual|ADJ": {
+"gl": "zwykły; zwyczajny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"valley|NOUN": {
+"gl": "dolina",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"vantage|NOUN": {
+"gl": "dogodna pozycja; punkt obserwacyjny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"veil|NOUN": {
+"gl": "welon; zasłona",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"venture|VERB": {
+"gl": "ośmielić się; ryzykować",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"very|ADV": {
+"gl": "bardzo",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"village|NOUN": {
+"gl": "wieś; wioska",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"violet|NOUN": {
+"gl": "fiołek; kolor fioletowy",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"vision|NOUN": {
+"gl": "wizja; widzenie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"visitation|NOUN": {
+"gl": "nawiedzenie; wizyta",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"vivacity|NOUN": {
+"gl": "żywość; werwa",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"voice|NOUN": {
+"gl": "głos",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"waif|NOUN": {
+"gl": "bezdomne dziecko; porzucone dziecko",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"waiting|NOUN": {
+"gl": "czekanie; oczekiwanie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"wait|VERB": {
+"gl": "czekać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"walk|VERB": {
+"gl": "chodzić; spacerować",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"want|VERB": {
+"gl": "chcieć; potrzebować",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"watch|NOUN": {
+"gl": "zegarek; warta",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"watch|VERB": {
+"gl": "obserwować; oglądać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"water|NOUN": {
+"gl": "woda; wody",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"wavering|ADJ": {
+"gl": "chwiejny; niepewny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"way|NOUN": {
+"gl": "droga; sposób",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"wear|VERB": {
+"gl": "nosić; mieć na sobie",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"weeny|NOUN": {
+"gl": "maleńki",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"well|ADV": {
+"gl": "lepiej",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"well|INTJ": {
+"gl": "no cóż; no",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"west|NOUN": {
+"gl": "zachód",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"whatever|PRON": {
+"gl": "cokolwiek; wszystko co",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"what|PRON": {
+"gl": "co; jaki",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"which|PRON": {
+"gl": "który; co",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"while|NOUN": {
+"gl": "chwila; pewien czas",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"whisper|VERB": {
+"gl": "szeptać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"whistle|VERB": {
+"gl": "gwizdać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"whitewashed|ADJ": {
+"gl": "pobielony; wybielony",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"white|ADJ": {
+"gl": "biały",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"whom|PRON": {
+"gl": "kogo; komu",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"who|PRON": {
+"gl": "kto; który",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"wicked|ADJ": {
+"gl": "zły; niegodziwy",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"wide|ADV": {
+"gl": "szeroko",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"wild|ADJ": {
+"gl": "dziki; szalony",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"willing|ADJ": {
+"gl": "chętny; skłonny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"wincey|NOUN": {
+"gl": "flanelka bawełniana",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"winding|ADJ": {
+"gl": "kręty; wijący się",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"window|NOUN": {
+"gl": "okno",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"wing|NOUN": {
+"gl": "skrzydło",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"winter|NOUN": {
+"gl": "zima",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"wish|VERB": {
+"gl": "życzyć; pragnąć",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"wistful|ADJ": {
+"gl": "tęskny; zasmucony",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"witch|NOUN": {
+"gl": "czarownica; wiedźma",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"woman|NOUN": {
+"gl": "kobieta",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"wonderful|ADJ": {
+"gl": "wspaniały; cudowny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"wonder|VERB": {
+"gl": "zastanawiać się; dziwić się",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"wood|NOUN": {
+"gl": "las; drewno",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"word|NOUN": {
+"gl": "słowo",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"work|VERB": {
+"gl": "pracować; działać",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"worldly|ADJ": {
+"gl": "światowy; doczesny",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"world|NOUN": {
+"gl": "świat",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"worth|ADJ": {
+"gl": "wart",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"yard|NOUN": {
+"gl": "podwórze; jard",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"year|NOUN": {
+"gl": "rok",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"yellowish|ADJ": {
+"gl": "żółtawy",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"yes|INTJ": {
+"gl": "tak",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"yet|ADV": {
+"gl": "jeszcze; już; jednak",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+},
+"youth|NOUN": {
+"gl": "młodość; młodzieniec",
+"model": "claude-sonnet-5-5",
+"prompt_version": "enrich-lite-v2"
+}
+}
+}
