@@ -43,6 +43,10 @@ on:
         description: 'Bez cache odpowiedzi modelu (pomiar czasu / ponowne generowanie; płatne)'
         type: boolean
         default: false
+      sentences_per_request:
+        description: 'Zdań na zapytanie do modelu (puste = zmienna EG_SENTENCES_PER_REQUEST), np. 4 do porównań'
+        required: false
+        default: ''
       upload:
         description: 'Wyślij wynik do API (wymaga sekretów API_BASE_URL i PIPELINE_TOKEN; za Access także CF_ACCESS_*)'
         type: boolean
@@ -148,9 +152,10 @@ jobs:
     # pobrać z przeglądarki bez tokenu API)
     permissions:
       contents: write
-    # ten sam rozdział tej samej książki liczy się raz naraz (45 i gutenberg:45 to ta sama grupa)
+    # ten sam rozdział tej samej książki na tę samą gałąź liczy się raz naraz (45 i gutenberg:45 to ta sama grupa);
+    # różne gałęzie docelowe (porównania modeli) idą równolegle
     concurrency:
-      group: book-${{ needs.params.outputs.num }}-c${{ matrix.chapter }}
+      group: book-${{ needs.params.outputs.num }}-${{ inputs.target_branch || 'books' }}-c${{ matrix.chapter }}
       cancel-in-progress: false
     defaults:
       run:
@@ -163,7 +168,7 @@ jobs:
       EG_LLM_MODE: ${{ vars.EG_LLM_MODE || 'sync' }}
       EG_SYNC_CONCURRENCY: ${{ vars.EG_SYNC_CONCURRENCY || '4' }}
       TARGET_BRANCH: ${{ inputs.target_branch || 'books' }}
-      EG_SENTENCES_PER_REQUEST: ${{ vars.EG_SENTENCES_PER_REQUEST }}
+      EG_SENTENCES_PER_REQUEST: ${{ inputs.sentences_per_request || vars.EG_SENTENCES_PER_REQUEST }}
       EG_LLM_MAX_TOKENS: ${{ vars.EG_LLM_MAX_TOKENS }}
       EG_GAMES_PER_CHAPTER: ${{ vars.EG_GAMES_PER_CHAPTER }}
       EG_TOKEN_BUDGET: ${{ vars.EG_TOKEN_BUDGET }}
