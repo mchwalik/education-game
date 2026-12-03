@@ -10,7 +10,9 @@ const OUT = join(dirname(fileURLToPath(import.meta.url)), 'screenshots');
 mkdirSync(OUT, { recursive: true });
 const BASE = process.env.BASE_URL || 'http://localhost:4180';
 const chrome = process.env.CHROME_PATH ?? '/usr/bin/google-chrome';
-const browser = await chromium.launch(existsSync(chrome) ? { executablePath: chrome } : { channel: 'chrome' });
+const browser = await chromium.launch(
+  existsSync(chrome) ? { executablePath: chrome } : { channel: 'chrome' },
+);
 const context = await browser.newContext({
   viewport: { width: 412, height: 915 },
   deviceScaleFactor: 2.625,
@@ -50,7 +52,10 @@ for (let i = 0; i < n && added < 10; i += 3) {
   await t.scrollIntoViewIfNeeded();
   await t.click();
   const b = cz.locator('button.save', { hasText: 'Dodaj do kolekcji' });
-  if (await b.isVisible().catch(() => false)) { await b.click(); added++; }
+  if (await b.isVisible().catch(() => false)) {
+    await b.click();
+    added++;
+  }
 }
 console.log('dodano słów:', added);
 await page.evaluate(() => window.scrollTo(0, 0));
