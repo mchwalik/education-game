@@ -41,31 +41,62 @@ table{width:100%;border-collapse:collapse;font-size:14.5px}th,td{text-align:left
   <section class="card" lang="pl">
     <h2>Najważniejsze</h2>
     <ul>
-      <li>Aplikacja nie ma kont i nie wymaga logowania.</li>
-      <li>Nie zbieramy danych osobowych.</li>
-      <li>Nie ma reklam ani analityki.</li>
-      <li>Twoje postępy, kolekcja słów i pobrane książki są zapisane tylko w Twoim telefonie.</li>
+      <li>Aplikacja nie ma kont i nie wymaga logowania. Nie pytamy o imię, e-mail, numer telefonu ani lokalizację.</li>
+      <li>Nie ma reklam ani narzędzi analitycznych.</li>
+      <li>Twoje postępy, kolekcja słów, ustawienia i pobrane książki są zapisane tylko na Twoim urządzeniu.</li>
+      <li>Serwer przetwarza w ograniczonym zakresie dane, które w świetle RODO mogą być danymi osobowymi: adres IP i losowy identyfikator urządzenia. Zapisujemy wyłącznie ich nieodwracalne skróty i usuwamy je automatycznie po kilku dniach. Szczegóły poniżej.</li>
     </ul>
   </section>
   <section class="card" lang="pl">
-    <h2>Co trafia na serwer</h2>
+    <h2>Administrator danych i kontakt</h2>
+    <p>Administratorem danych jest: Marcin Chwalik.</p>
+    <p>Kontakt w sprawach prywatności: <a href="mailto:marcin.chwalik@gmail.com">marcin.chwalik@gmail.com</a></p>
+  </section>
+  <section class="card" lang="pl">
+    <h2>Co trafia na serwer i po co</h2>
     <ul>
-      <li><b>Losowy identyfikator urządzenia.</b> Aplikacja losuje go raz i przechowuje w telefonie. Wysyła go do serwera wyłącznie po to, aby egzekwować limity (np. liczbę nowych lektur przygotowywanych dziennie). Na serwerze nie jest zapisywany w postaci surowej — przechowujemy wyłącznie jego nieodwracalny skrót kryptograficzny (SHA-256 z solą) w dziennych licznikach limitów i automatycznie usuwamy go po 2–3 dobach (UTC).</li>
-      <li><b>Adres IP.</b> Serwer używa adresu IP do egzekwowania limitów i ochrony przed nadużyciami. W naszych licznikach zapisujemy tylko jego nieodwracalny skrót (SHA-256 z solą), usuwany automatycznie po 2–3 dobach (UTC); liczniki zapytań na minutę znikają po kilku minutach. Standardowe dzienniki sieciowe operatora infrastruktury (Cloudflare) mogą zawierać adres IP zgodnie z jego własnymi zasadami.</li>
-      <li>Aplikacja wysyła też zapytania o katalog książek, treść pobieranych części i wyszukiwanie w katalogu książek.</li>
+      <li><b>Losowy identyfikator urządzenia.</b> Aplikacja losuje go raz (UUID v4), przechowuje na urządzeniu i dołącza do zapytań wysyłanych do serwera aplikacji. Nie jest powiązany z Twoim imieniem, kontem ani identyfikatorami systemu Android. Służy do egzekwowania limitów (np. liczby nowych lektur, które można zamówić w ciągu doby) i do ochrony przed nadużyciami.</li>
+      <li><b>Adres IP.</b> Serwer widzi adres IP każdego połączenia. Używamy go do limitu liczby zapytań na minutę i limitu nowych lektur na dobę oraz do ochrony przed nadużyciami. Nie ustalamy na jego podstawie Twojej lokalizacji.</li>
+      <li><b>Jak przechowujemy identyfikator i IP.</b> Serwer nie zapisuje ich w postaci surowej. Zapisuje tylko skróty kryptograficzne (SHA-256 z solą), z których nie da się odtworzyć oryginalnej wartości.</li>
+      <li><b>Numer zamawianej książki.</b> Gdy zamawiasz przygotowanie nowego tytułu, serwer zapisuje numer książki z katalogu razem z datą (doba UTC) oraz skrótami identyfikatora urządzenia i adresu IP — tylko po to, by liczyć dzienne limity.</li>
+      <li><b>Pozycja czytania.</b> Podczas czytania aplikacja wysyła numer książki i oznaczenie zdania, w którym jesteś, aby serwer mógł przygotować kolejne części tekstu. Pozycja czytania nie jest zapisywana razem z identyfikatorem urządzenia ani adresem IP.</li>
+      <li><b>Pozostałe zapytania.</b> Aplikacja pobiera z serwera katalog książek, treść części, które otwierasz, i informację o limitach.</li>
     </ul>
   </section>
   <section class="card" lang="pl">
-    <h2>Dane w telefonie</h2>
-    <p>Postępy, kolekcja słów, ustawienia i pobrane części książek są zapisane lokalnie w telefonie. Nie są synchronizowane z żadnym kontem. Odinstalowanie aplikacji lub wyczyszczenie jej danych usuwa je bezpowrotnie — dlatego aplikacja oferuje eksport i import kopii zapasowej (plik tworzony i przechowywany przez Ciebie).</p>
+    <h2>Wyszukiwanie książek</h2>
+    <p>Treść wpisaną w wyszukiwarkę katalogu serwer aplikacji przekazuje do zewnętrznej, publicznej wyszukiwarki katalogu książek <b>gutendex.com</b>. Zapytanie wysyła nasz serwer, a nie Twoje urządzenie, i nie dołącza do niego ani identyfikatora urządzenia, ani Twojego adresu IP. Wyniki wyszukiwania mogą być przechowywane w pamięci podręcznej infrastruktury do 24 godzin. Nie wpisuj w wyszukiwarkę danych osobowych.</p>
   </section>
   <section class="card" lang="pl">
-    <h2>Reklamy i analityka</h2>
-    <p>Aplikacja nie zawiera reklam ani narzędzi analitycznych.</p>
+    <h2>Jak długo przechowujemy dane</h2>
+    <ul>
+      <li>Wpisy limitu nowych lektur (numer książki, skrót identyfikatora urządzenia, skrót adresu IP) przechowujemy przez dobę zapisu i dwie kolejne doby UTC. Potem są usuwane automatycznie przy najbliższym porządkowaniu bazy, które odbywa się przy kolejnym zamówieniu oraz samoczynnie mniej więcej co 24 godziny — łącznie nie dłużej niż ok. 4 doby.</li>
+      <li>Liczniki zapytań na minutę (skrót adresu IP) są usuwane przy obsłudze kolejnych zapytań, gdy są starsze niż poprzednia minuta.</li>
+    </ul>
   </section>
   <section class="card" lang="pl">
-    <h2>Kontakt</h2>
-    <p>marcin.chwalik@gmail.com</p>
+    <h2>Dostawcy i odbiorcy</h2>
+    <ul>
+      <li><b>Cloudflare</b> — dostawca infrastruktury, na której działa serwer aplikacji (hosting, baza liczników). Przetwarza ruch sieciowy, w tym adres IP, w naszym imieniu; jego standardowe dzienniki sieciowe mogą zawierać adres IP zgodnie z jego zasadami.</li>
+      <li><b>gutendex.com</b> — otrzymuje wyłącznie treść zapytania wyszukiwania, bez identyfikatora i adresu IP (patrz wyżej).</li>
+      <li>Nie sprzedajemy danych i nie udostępniamy ich do celów reklamowych ani marketingowych.</li>
+    </ul>
+  </section>
+  <section class="card" lang="pl">
+    <h2>Dane na urządzeniu</h2>
+    <p>Postępy, kolekcja słów, ustawienia i pobrane części książek są zapisane lokalnie na urządzeniu — w pamięci przeglądarki dla adresu aplikacji (w wersji z Google Play aplikacja działa w przeglądarce Chrome jako Trusted Web Activity). Nie są wysyłane na serwer ani synchronizowane z żadnym kontem. Wyczyszczenie danych aplikacji lub danych tej witryny w przeglądarce usuwa je bezpowrotnie, dlatego aplikacja oferuje eksport i import kopii zapasowej (plik tworzony i przechowywany przez Ciebie). Odsłuch korzysta z syntezatora mowy wbudowanego w system urządzenia.</p>
+  </section>
+  <section class="card" lang="pl">
+    <h2>Podstawa prawna</h2>
+    <p>Adres IP i identyfikator urządzenia przetwarzamy na podstawie prawnie uzasadnionego interesu (art. 6 ust. 1 lit. f RODO): zapewnienie działania usługi, egzekwowanie limitów i ochrona przed nadużyciami.</p>
+  </section>
+  <section class="card" lang="pl">
+    <h2>Twoje prawa</h2>
+    <p>Na zasadach RODO masz prawo do: dostępu do danych, ich sprostowania, usunięcia, ograniczenia przetwarzania oraz wniesienia sprzeciwu wobec przetwarzania opartego na prawnie uzasadnionym interesie. Wnioski kieruj na adres e-mail podany wyżej. Ponieważ przechowujemy tylko skróty bez powiązania z Twoją osobą, możemy nie być w stanie Cię zidentyfikować (art. 11 RODO); dane te i tak są usuwane automatycznie. Masz też prawo wnieść skargę do Prezesa Urzędu Ochrony Danych Osobowych (PUODO, ul. Stawki 2, 00-193 Warszawa, uodo.gov.pl).</p>
+  </section>
+  <section class="card" lang="pl">
+    <h2>Zmiany</h2>
+    <p>O zmianach tej polityki informujemy, aktualizując ją na tej stronie wraz z datą.</p>
   </section>
 
   <h1 id="en" lang="en">Privacy Policy</h1>
@@ -73,31 +104,62 @@ table{width:100%;border-collapse:collapse;font-size:14.5px}th,td{text-align:left
   <section class="card" lang="en">
     <h2>In short</h2>
     <ul>
-      <li>The app has no accounts and requires no sign-in.</li>
-      <li>We do not collect personal data.</li>
-      <li>There are no ads and no analytics.</li>
-      <li>Your progress, word collection and downloaded books are stored only on your phone.</li>
+      <li>The app has no accounts and requires no sign-in. We do not ask for your name, e-mail, phone number or location.</li>
+      <li>There are no ads and no analytics tools.</li>
+      <li>Your progress, word collection, settings and downloaded books are stored only on your device.</li>
+      <li>The server processes a limited amount of data that may count as personal data under the GDPR: your IP address and a random device identifier. We store only irreversible hashes of them and delete them automatically after a few days. Details below.</li>
     </ul>
   </section>
   <section class="card" lang="en">
-    <h2>What reaches the server</h2>
+    <h2>Data controller and contact</h2>
+    <p>The data controller is: Marcin Chwalik.</p>
+    <p>Privacy contact: <a href="mailto:marcin.chwalik@gmail.com">marcin.chwalik@gmail.com</a></p>
+  </section>
+  <section class="card" lang="en">
+    <h2>What reaches the server and why</h2>
     <ul>
-      <li><b>A random device identifier.</b> The app generates it once and keeps it on your phone. It is sent to the server only to enforce usage limits (for example, how many new books can be prepared per day). The server does not store it in raw form: only an irreversible cryptographic hash of it (salted SHA-256) is kept in the daily limit counters and is deleted automatically after 2–3 days (UTC).</li>
-      <li><b>IP address.</b> The server uses the IP address to enforce limits and to protect against abuse. Our counters store only an irreversible hash of it (salted SHA-256), deleted automatically after 2–3 days (UTC); per-minute request counters disappear after a few minutes. Standard network logs of the infrastructure provider (Cloudflare) may contain the IP address under its own policies.</li>
-      <li>The app also sends requests for the book catalogue, the content of the parts you download, and searches in the book catalogue.</li>
+      <li><b>A random device identifier.</b> The app generates it once (UUID v4), keeps it on your device and attaches it to requests sent to the app server. It is not linked to your name, any account or Android system identifiers. It is used to enforce usage limits (for example, how many new books can be ordered per day) and to protect against abuse.</li>
+      <li><b>IP address.</b> The server sees the IP address of every connection. We use it for the per-minute request limit and the daily new-book limit, and to protect against abuse. We do not use it to determine your location.</li>
+      <li><b>How the identifier and IP are stored.</b> The server does not store them in raw form. It stores only cryptographic hashes (salted SHA-256) from which the original value cannot be recovered.</li>
+      <li><b>Number of a book you order.</b> When you order the preparation of a new title, the server stores the catalogue number of the book together with the date (UTC day) and the hashes of your device identifier and IP address — only to count the daily limits.</li>
+      <li><b>Reading position.</b> While you read, the app sends the book number and the identifier of the sentence you are at, so that the server can prepare the next parts of the text. The reading position is not stored together with the device identifier or the IP address.</li>
+      <li><b>Other requests.</b> The app downloads the book catalogue, the content of the parts you open, and information about limits.</li>
     </ul>
   </section>
   <section class="card" lang="en">
-    <h2>Data on your phone</h2>
-    <p>Progress, the word collection, settings and downloaded book parts are stored locally on your phone and are not synchronised with any account. Uninstalling the app or clearing its data deletes them permanently, so the app offers export and import of a backup file (created and kept by you).</p>
+    <h2>Book search</h2>
+    <p>The text you type into the catalogue search is forwarded by the app server to an external public book-catalogue search service, <b>gutendex.com</b>. The request is made by our server, not by your device, and it includes neither your device identifier nor your IP address. Search results may be kept in the infrastructure cache for up to 24 hours. Please do not type personal data into the search box.</p>
   </section>
   <section class="card" lang="en">
-    <h2>Ads and analytics</h2>
-    <p>The app contains no ads and no analytics tools.</p>
+    <h2>How long we keep data</h2>
+    <ul>
+      <li>New-book limit entries (book number, device identifier hash, IP address hash) are kept for the UTC day on which they were written and the following two UTC days. They are then deleted automatically during the next database clean-up, which runs on the next order and on its own roughly every 24 hours — in total no longer than about 4 days.</li>
+      <li>Per-minute request counters (IP address hash) are deleted while later requests are handled, once they are older than the previous minute.</li>
+    </ul>
   </section>
   <section class="card" lang="en">
-    <h2>Contact</h2>
-    <p>marcin.chwalik@gmail.com</p>
+    <h2>Providers and recipients</h2>
+    <ul>
+      <li><b>Cloudflare</b> — the infrastructure provider on which the app server runs (hosting, counter database). It processes network traffic, including IP addresses, on our behalf; its standard network logs may contain the IP address under its own policies.</li>
+      <li><b>gutendex.com</b> — receives only the search query text, without any identifier or IP address (see above).</li>
+      <li>We do not sell data and do not share it for advertising or marketing purposes.</li>
+    </ul>
+  </section>
+  <section class="card" lang="en">
+    <h2>Data on your device</h2>
+    <p>Progress, the word collection, settings and downloaded book parts are stored locally on your device — in the browser storage for the app's address (the Google Play version runs in Chrome as a Trusted Web Activity). They are not sent to the server and are not synchronised with any account. Clearing the app's data or this site's data in the browser deletes them permanently, so the app offers export and import of a backup file (created and kept by you). Text-to-speech uses the speech engine built into your device's system.</p>
+  </section>
+  <section class="card" lang="en">
+    <h2>Legal basis</h2>
+    <p>We process the IP address and the device identifier on the basis of legitimate interests (Art. 6(1)(f) GDPR): operating the service, enforcing usage limits and protecting against abuse.</p>
+  </section>
+  <section class="card" lang="en">
+    <h2>Your rights</h2>
+    <p>Under the GDPR you have the right to access, rectify and erase your data, to restrict processing and to object to processing based on legitimate interests. Send requests to the e-mail address above. Because we store only hashes that are not linked to you, we may be unable to identify you (Art. 11 GDPR); these data are deleted automatically in any case. You also have the right to lodge a complaint with the Polish supervisory authority, the President of the Personal Data Protection Office (PUODO, ul. Stawki 2, 00-193 Warsaw, uodo.gov.pl).</p>
+  </section>
+  <section class="card" lang="en">
+    <h2>Changes</h2>
+    <p>We announce changes to this policy by updating it on this page together with its date.</p>
   </section>
   <p class="small"><a href="/screens/info.html">Offline i internet</a></p>
 </div>

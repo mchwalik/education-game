@@ -17,7 +17,7 @@ Wszystkie zrzuty pochodzą z prawdziwej aplikacji `apps/play` (build z `dist/`) 
 | `make-screenshots.mjs`                  | —           | —                              | Skrypt Playwright (viewport 412 × 915, skala 2,625) generujący zrzuty                                                                         |
 | `make-assets.py`                        | —           | —                              | Grafika funkcji, kopia ikony i kontrola wymiarów/alfy (Pillow)                                                                                |
 
-Zrzuty spełniają limity Play (2–8 sztuk, PNG, ≤ 8 MB, boki 320–3840 px, proporcje 9:16 z zapasem). Do sklepu wystarczy wybrać 2–8 z nich (propozycja: 01–06 lub 01, 02, 03, 05, 06, 08).
+Zrzuty mają 1082 × 2402 px (viewport 412 × 915 × 2,625), czyli proporcję ≈ 2,22 (ok. 9:20) — **nie 9:16**. Mieszczą się w aktualnych limitach Play (2–8 sztuk, PNG 24-bit bez alfy, ≤ 8 MB, boki 320–3840 px, dłuższy bok ≤ 2,3× krótszego; stan strony pomocy 03.12.2026), ale nie w dawnej regule 2:1 ani w zalecanym 9:16. Jeśli Play Console je odrzuci albo potrzebne będzie 9:16, przegenerować z viewportem 412 × 732 (→ 1082 × 1922). Do sklepu: 01–06 i 08 (7 sztuk); `07-kolekcja-kopia.png` pominąć (wadliwy).
 
 Odtworzenie:
 
