@@ -54,7 +54,7 @@ Legenda: **[Marcin]** — wymaga Twojej tożsamości, karty, telefonu lub haseł
 3. Zapłać **25 USD** (karta Visa/Mastercard na to samo nazwisko co dokument).
 4. Zweryfikuj tożsamość (dokument tożsamości, adres, telefon, e-mail — kodami jednorazowymi) i **urządzenie**: zainstaluj aplikację **Play Console** na fizycznym telefonie z Androidem 10+, zaloguj tym samym kontem, „Verify”.
 5. Złóż deklarację **trader / non-trader** (Manage account → Account details → About you); termin 1.02.2027. Aplikacja jest darmowa, bez reklam — ale to Twoja ocena prawna, nie moja.
-6. Przygotuj adres e-mail kontaktowy do sklepu i do polityki prywatności (w `apps/play/src/privacy.html` stoi jeszcze `[EMAIL KONTAKTOWY]`).
+6. Przygotuj adres e-mail kontaktowy do sklepu i do polityki prywatności (w `apps/play/src/privacy.html` stoi jeszcze `marcin.chwalik@gmail.com`).
 
 ### 2. Utworzenie aplikacji w Play Console [Marcin]
 

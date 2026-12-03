@@ -14,7 +14,7 @@ Stan na **03.12.2026**. Teksty są gotowe do wklejenia w Play Console; wszystkie
 | Kategoria                     | **Education** („Edukacja”) — w opisie kategorii Play: _exam preparations, study-aids, vocabulary, educational games, language learning_. Alternatywa: Books and Reference (czytniki, słowniki) — nie rekomenduję, bo sednem jest nauka języka |
 | Tagi (maks. 5)                | nauka języków, angielski (dobór z listy podpowiedzi Play w konsoli — lista tagów jest dynamiczna)                                                                                                                                             |
 | Język domyślny                | polski (pl-PL); wersję angielską (en-US) można dodać później — teksty poniżej są tylko po polsku                                                                                                                                              |
-| E-mail kontaktowy             | **wymagany** w sklepie — do uzupełnienia przez Marcina (ten sam co w `privacy.html`, gdzie stoi `[EMAIL KONTAKTOWY]`)                                                                                                                         |
+| E-mail kontaktowy             | **wymagany** w sklepie — do uzupełnienia przez Marcina (ten sam co w `privacy.html`, gdzie stoi `marcin.chwalik@gmail.com`)                                                                                                                   |
 | Strona / polityka prywatności | `https://<host>/privacy.html` (polityka musi być **w sklepie i w aplikacji** — jest ekran „Offline i internet” z linkiem)                                                                                                                     |
 
 ## 2. Teksty sklepu
