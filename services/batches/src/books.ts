@@ -36,6 +36,7 @@ export interface BookCheck {
     | 'not_english'
     | 'too_small'
     | 'too_large'
+    | 'not_allowed'
     | 'no_text'
     | 'source_unavailable';
   info?: BookInfo;
@@ -151,6 +152,12 @@ export async function checkBook(
   return res;
 }
 
+/** Tematy/półki wskazujące na treści erotyczne (dopasowanie bez rozróżniania wielkości liter). */
+const BLOCKED_SUBJECT = /erotic|pornograph|sexually explicit|obscen/i;
+export function isBlockedSubjects(subjects: string[]): boolean {
+  return subjects.some((s) => BLOCKED_SUBJECT.test(s));
+}
+
 export const RDF_URLS = [
   'https://gutenberg.pglaf.org/cache/epub/{id}/pg{id}.rdf',
   'https://aleph.pglaf.org/cache/epub/{id}/pg{id}.rdf',
@@ -173,6 +180,7 @@ export function parseRdf(xml: string): {
   title: string;
   author: string;
   bytes: number | null;
+  subjects: string[];
 } {
   const type = /<dcterms:type>[\s\S]*?<rdf:value>([^<]*)<\/rdf:value>/.exec(xml)?.[1] ?? '';
   const languages: string[] = [];
@@ -180,6 +188,12 @@ export function parseRdf(xml: string): {
     languages.push(m[1]!.trim().toLowerCase());
   const title = xmlText(/<dcterms:title>([\s\S]*?)<\/dcterms:title>/.exec(xml)?.[1] ?? '');
   const author = xmlText(/<pgterms:name>([\s\S]*?)<\/pgterms:name>/.exec(xml)?.[1] ?? '');
+  // tematy (LCSH) i półki Gutenberga — do filtra treści nieodpowiednich
+  const subjects: string[] = [];
+  for (const m of xml.matchAll(/<dcterms:subject>[\s\S]*?<rdf:value>([^<]*)<\/rdf:value>/g))
+    subjects.push(xmlText(m[1]!));
+  for (const m of xml.matchAll(/<pgterms:bookshelf>[\s\S]*?<rdf:value>([^<]*)<\/rdf:value>/g))
+    subjects.push(xmlText(m[1]!));
   // plik tekstu: preferowany .txt.utf-8 (ten pobiera pipeline jako pg<ID>.txt), potem <ID>-0.txt / <ID>.txt
   let bytes: number | null = null;
   let best = 99;
@@ -199,7 +213,7 @@ export function parseRdf(xml: string): {
       bytes = Number(m[2]);
     }
   }
-  return { type, languages, title, author, bytes };
+  return { type, languages, title, author, bytes, subjects };
 }
 
 /** Walidacja z RDF; null = lustra RDF nie odpowiadają (wtedy ścieżka GITenberg). */
@@ -230,6 +244,7 @@ async function checkBookRdf(
         language: x.languages.join(','),
         bytes: x.bytes,
       };
+      if (isBlockedSubjects(x.subjects)) return { ok: false, reason: 'not_allowed', info };
       if (x.type && x.type !== 'Text') return { ok: false, reason: 'no_text', info };
       if (!x.languages.includes('en')) return { ok: false, reason: 'not_english', info };
       if (x.bytes === null) return { ok: false, reason: 'no_text', info };

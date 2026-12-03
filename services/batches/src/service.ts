@@ -46,7 +46,7 @@ const BOOK_RE = /^[1-9]\d{0,6}$/;
 export class Service {
   readonly cfg: Config;
   constructor(
-    private env: AppEnv,
+    readonly env: AppEnv,
     private deps: Deps,
   ) {
     this.cfg = config(env);
@@ -76,6 +76,12 @@ export class Service {
 
   /** Walidacja nowej książki (pomijana dla ALLOWED_BOOKS); błąd = ServiceError 403/502 z powodem. */
   async validateNewBook(num: string): Promise<BookCheck> {
+    if (this.cfg.blockedBooks.has(num))
+      throw new ServiceError(
+        'book_not_allowed',
+        403,
+        'Ta książka jest zablokowana i nie może zostać dodana jako nowy tytuł.',
+      );
     if (this.cfg.allowedBooks.has(num)) return { ok: true };
     if (!this.cfg.openBooks)
       throw new ServiceError('book_not_allowed', 403, 'Ta książka nie jest na liście dozwolonych.');
@@ -96,6 +102,8 @@ export class Service {
       not_english: 'To nie jest książka po angielsku.',
       too_small: 'Tekst jest za krótki.',
       too_large: 'Tekst jest za długi (limit MAX_BOOK_BYTES).',
+      not_allowed:
+        'Ta książka nie może zostać dodana — jej tematy w katalogu wskazują na treści nieodpowiednie dla aplikacji.',
       no_text: 'Brak pliku tekstowego tej książki.',
     };
     throw new ServiceError(

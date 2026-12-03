@@ -48,6 +48,9 @@ export interface AppEnv {
   PUBLIC_NEW_TITLES_PER_IP_PER_DAY?: string; // /p/v1: nowe tytuły na IP na dobę
   PUBLIC_MAX_NEW_TITLES_PER_DAY?: string; // /p/v1: nowe tytuły globalnie na dobę
   PUBLIC_RATE_PER_IP_PER_MIN?: string; // /p/v1: zapytania na minutę z jednego IP
+  PUBLIC_BLOCKED_BOOKS?: string; // /p/v1: numery książek zablokowane dla nowych tytułów (po przecinku)
+  /** Sól do skrótu SHA-256 identyfikatora urządzenia i IP w /p/v1 (opcjonalny sekret; brak = stała wbudowana). */
+  PUBLIC_HASH_SALT?: string;
   /** Workers Static Assets (PWA z apps/play/dist); w testach brak. */
   ASSETS?: Fetcher;
   ALLOWED_ORIGINS?: string; // CORS dla REST, originy po przecinku; puste = brak CORS
@@ -74,6 +77,8 @@ export interface Config {
   booksRef: string;
   dispatchMock: boolean;
   allowedBooks: Set<string>;
+  /** numery zablokowane dla nowych tytułów (PUBLIC_BLOCKED_BOOKS) */
+  blockedBooks: Set<string>;
   /** true = książki spoza ALLOWED_BOOKS dozwolone po walidacji (GITenberg, angielski, rozmiar) */
   openBooks: boolean;
   minBookBytes: number;
@@ -111,6 +116,7 @@ export function config(env: AppEnv): Config {
     // fail safe: tylko dokładnie "false" włącza prawdziwe (płatne) przebiegi
     dispatchMock: (env.DISPATCH_MOCK ?? 'true').trim().toLowerCase() !== 'false',
     allowedBooks: new Set(list(env.ALLOWED_BOOKS)),
+    blockedBooks: new Set(list(env.PUBLIC_BLOCKED_BOOKS)),
     openBooks: (env.OPEN_BOOKS ?? 'false').trim().toLowerCase() === 'true',
     minBookBytes: num(env.MIN_BOOK_BYTES, 20_000),
     maxBookBytes: num(env.MAX_BOOK_BYTES, 2_500_000),

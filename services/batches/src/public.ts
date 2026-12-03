@@ -42,6 +42,19 @@ export function deviceOf(req: Request): string | null {
   return d;
 }
 
+const DEFAULT_SALT = 'eg-public-v1';
+
+/**
+ * Skrót SHA-256 (z solą PUBLIC_HASH_SALT albo stałą) identyfikatora urządzenia / adresu IP — do Durable Object
+ * trafia tylko ten skrót (32 znaki hex), nigdy surowy uuid ani IP. Skrót jest deterministyczny, więc limity
+ * działają jak dotąd. Prefiks `kind` rozdziela przestrzenie (urządzenie vs IP).
+ */
+export async function hashId(kind: 'dev' | 'ip', value: string, salt?: string): Promise<string> {
+  const data = new TextEncoder().encode(`${salt || DEFAULT_SALT}|${kind}|${value}`);
+  const h = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
+  return [...h.slice(0, 16)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 function secondsToUtcMidnight(now: number): number {
   const d = new Date(now);
   const next = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1);
@@ -134,7 +147,13 @@ export async function handlePublic(req: Request, svc: Service, now: number): Pro
   const url = new URL(req.url);
   const path = url.pathname.replace(/\/+$/, '');
   const cfg = svc.cfg;
-  const ip = req.headers.get('cf-connecting-ip') ?? 'unknown';
+  const ip = await hashId(
+    'ip',
+    req.headers.get('cf-connecting-ip') ?? 'unknown',
+    svc.env.PUBLIC_HASH_SALT,
+  );
+  const hashDevice = async (d: string | null) =>
+    d === null ? null : hashId('dev', d, svc.env.PUBLIC_HASH_SALT);
   const get = req.method === 'GET' || req.method === 'HEAD';
   const notAllowed = (allow: string) =>
     json(errorBody('method_not_allowed', `Tylko ${allow}.`), 405, { allow });
@@ -164,7 +183,7 @@ export async function handlePublic(req: Request, svc: Service, now: number): Pro
   }
   if (m[1] === 'limits') {
     if (!get) return notAllowed('GET');
-    const device = deviceOf(req);
+    const device = await hashDevice(deviceOf(req));
     const coord = svc.coord();
     const [u, usage] = await Promise.all([
       coord.titleUsage(device, ip, now),
@@ -189,9 +208,10 @@ export async function handlePublic(req: Request, svc: Service, now: number): Pro
   const what = m[3]!;
   if (what === 'progress') {
     if (req.method !== 'POST') return notAllowed('POST');
-    const device = deviceOf(req);
-    if (!device)
+    const rawDevice = deviceOf(req);
+    if (!rawDevice)
       throw new ServiceError('device_required', 400, 'Brak nagłówka X-EG-Device (uuid v4).');
+    const device = (await hashDevice(rawDevice))!;
     const r = await publicProgress(svc, req, decodeURIComponent(m[2]!), device, ip, now);
     return json(r, 202);
   }

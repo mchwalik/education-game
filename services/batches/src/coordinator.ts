@@ -87,6 +87,9 @@ export type CatalogRow = {
   checked: number;
 };
 
+/** Ile pełnych dób UTC wstecz (poza bieżącą) trzymamy wpisy z identyfikatorem urządzenia i IP. */
+export const TITLES_RETENTION_DAYS = 2;
+
 export function utcDay(ms: number): string {
   return new Date(ms).toISOString().slice(0, 10);
 }
@@ -389,7 +392,7 @@ export class Coordinator extends DurableObject {
     lim: TitleLimits,
   ): TitleReserve {
     const day = utcDay(now);
-    this.sql.exec('DELETE FROM titles WHERE day < ?', utcDay(now - 7 * 86400000));
+    this.purgeTitles(now);
     const own = this.sql
       .exec('SELECT 1 FROM titles WHERE day = ? AND book = ? AND device = ?', day, book, device)
       .toArray();
@@ -432,7 +435,43 @@ export class Coordinator extends DurableObject {
       device,
       ip,
     );
+    this.scheduleTitlePurge(now);
     return { ok: true, charged: true };
+  }
+
+  /**
+   * Retencja (Data safety): wpisy z identyfikatorem urządzenia i adresem IP (już w postaci skrótów — patrz
+   * public.ts) starsze niż TITLES_RETENTION_DAYS dób UTC są usuwane przy każdym zapisie oraz alarmem DO.
+   * Limity liczą się tylko z bieżącej doby, więc usunięcie starszych nie zmienia ich działania.
+   */
+  purgeTitles(now: number): void {
+    this.sql.exec(
+      'DELETE FROM titles WHERE day < ?',
+      utcDay(now - TITLES_RETENTION_DAYS * 86400000),
+    );
+  }
+
+  private scheduleTitlePurge(now: number): void {
+    // alarm co ~24 h, dopóki są wpisy (bez zapisów nic nie wisi w pamięci); błąd alarmu nie blokuje limitów
+    void this.ctx.storage
+      .getAlarm()
+      .then((a) => (a === null ? this.ctx.storage.setAlarm(now + 86_400_000) : undefined))
+      .catch(() => undefined);
+  }
+
+  async alarm(): Promise<void> {
+    this.purgeTitles(Date.now());
+    const left = this.sql.exec<{ c: number }>('SELECT COUNT(*) AS c FROM titles').one().c;
+    if (left > 0) await this.ctx.storage.setAlarm(Date.now() + 86_400_000);
+  }
+
+  /** Liczba wierszy w titles, opcjonalnie dla jednego (zahaszowanego) urządzenia — diagnostyka / testy retencji. */
+  titleRows(device?: string): number {
+    return device
+      ? this.sql
+          .exec<{ c: number }>('SELECT COUNT(*) AS c FROM titles WHERE device = ?', device)
+          .one().c
+      : this.sql.exec<{ c: number }>('SELECT COUNT(*) AS c FROM titles').one().c;
   }
 
   /** Zwrot limitu, gdy zlecenie nowego tytułu się nie powiodło (nic nie uruchomiono). */

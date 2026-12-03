@@ -2,7 +2,9 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { clearCache } from '../src/github';
 import { GUTENDEX_URL } from '../src/books';
 import type { AppEnv } from '../src/env';
-import { makeManifest, setup, REST, type Status } from './helpers';
+import { makeManifest, setup, REST, DAY, type Status } from './helpers';
+import { hashId } from '../src/public';
+import type { Coordinator } from '../src/coordinator';
 
 beforeEach(() => clearCache());
 
@@ -431,5 +433,58 @@ describe('istniejące trasy bez zmian', () => {
     expect((await t.call(new Request(`${REST}/index.html`))).status).toBe(404);
     const e: AppEnv = t.env;
     expect(e.REST_TOKEN).toBeTruthy();
+  });
+});
+
+describe('/p/v1 — retencja i skróty identyfikatorów', () => {
+  const coordOf = (t: T) =>
+    t.env.COORD.get(t.env.COORD.idFromName('global')) as DurableObjectStub<Coordinator>;
+
+  it('do Coordinatora trafia skrót SHA-256, nie surowy uuid ani IP; limity działają dalej', async () => {
+    const t = setup();
+    const b1 = extra(t, 1);
+    allow(t, b1);
+    expect((await t.call(post(b1, DEV_A))).status).toBe(202);
+    const h = await hashId('dev', DEV_A);
+    expect(h).toMatch(/^[0-9a-f]{32}$/);
+    expect(h).not.toContain(DEV_A);
+    expect(await hashId('dev', DEV_A, 'inna-sol')).not.toBe(h);
+    expect(await hashId('ip', DEV_A)).not.toBe(h);
+    const c = coordOf(t);
+    const u = await c.titleUsage(h, await hashId('ip', IP), t.clock.now);
+    expect(u).toMatchObject({ device: 1, ip: 1 });
+    // surowy identyfikator nie jest znany liczniku
+    expect((await c.titleUsage(DEV_A, IP, t.clock.now)).device).toBe(0);
+    const lim = await (await t.call(pub('/limits', { device: DEV_A }))).json();
+    expect(lim).toMatchObject({ device: { new_titles_today: 1 } });
+  });
+
+  it('wpisy starsze niż 2 doby UTC są usuwane (przy zapisie i przez purgeTitles)', async () => {
+    const t = setup();
+    const b1 = extra(t, 1);
+    allow(t, b1);
+    const c = coordOf(t);
+    const dev = await hashId('dev', DEV_A);
+    expect((await t.call(post(b1, DEV_A))).status).toBe(202);
+    expect(await c.titleRows(dev)).toBe(1);
+    t.clock.tick(2 * DAY); // dzień wpisu = dziś-2: jeszcze trzymany
+    await c.purgeTitles(t.clock.now);
+    expect(await c.titleRows(dev)).toBe(1);
+    t.clock.tick(DAY); // 3 doby wstecz -> usunięty
+    await c.purgeTitles(t.clock.now);
+    expect(await c.titleRows(dev)).toBe(0);
+  });
+
+  it('zapis nowego tytułu czyści stare wpisy tego samego urządzenia', async () => {
+    const t = setup();
+    const b1 = extra(t, 1);
+    const b2 = extra(t, 2);
+    allow(t, b1, b2);
+    const c = coordOf(t);
+    const dev = await hashId('dev', DEV_B);
+    await t.call(post(b1, DEV_B));
+    t.clock.tick(4 * DAY);
+    expect((await t.call(post(b2, DEV_B))).status).toBe(202);
+    expect(await c.titleRows(dev)).toBe(1); // tylko dzisiejszy
   });
 });

@@ -50,8 +50,8 @@ table{width:100%;border-collapse:collapse;font-size:14.5px}th,td{text-align:left
   <section class="card" lang="pl">
     <h2>Co trafia na serwer</h2>
     <ul>
-      <li><b>Losowy identyfikator urządzenia.</b> Aplikacja losuje go raz i przechowuje w telefonie. Wysyła go do serwera wyłącznie po to, aby egzekwować limity (np. liczbę nowych lektur przygotowywanych dziennie). Na serwerze jest przechowywany w postaci liczników dziennych.</li>
-      <li><b>Adres IP.</b> Serwer używa adresu IP do egzekwowania limitów i ochrony przed nadużyciami.</li>
+      <li><b>Losowy identyfikator urządzenia.</b> Aplikacja losuje go raz i przechowuje w telefonie. Wysyła go do serwera wyłącznie po to, aby egzekwować limity (np. liczbę nowych lektur przygotowywanych dziennie). Na serwerze nie jest zapisywany w postaci surowej — przechowujemy wyłącznie jego nieodwracalny skrót kryptograficzny (SHA-256 z solą) w dziennych licznikach limitów i automatycznie usuwamy go po 2–3 dobach (UTC).</li>
+      <li><b>Adres IP.</b> Serwer używa adresu IP do egzekwowania limitów i ochrony przed nadużyciami. W naszych licznikach zapisujemy tylko jego nieodwracalny skrót (SHA-256 z solą), usuwany automatycznie po 2–3 dobach (UTC); liczniki zapytań na minutę znikają po kilku minutach. Standardowe dzienniki sieciowe operatora infrastruktury (Cloudflare) mogą zawierać adres IP zgodnie z jego własnymi zasadami.</li>
       <li>Aplikacja wysyła też zapytania o katalog książek, treść pobieranych części i wyszukiwanie w katalogu książek.</li>
     </ul>
   </section>
@@ -82,8 +82,8 @@ table{width:100%;border-collapse:collapse;font-size:14.5px}th,td{text-align:left
   <section class="card" lang="en">
     <h2>What reaches the server</h2>
     <ul>
-      <li><b>A random device identifier.</b> The app generates it once and keeps it on your phone. It is sent to the server only to enforce usage limits (for example, how many new books can be prepared per day). The server stores it in the form of daily counters.</li>
-      <li><b>IP address.</b> The server uses the IP address to enforce limits and to protect against abuse.</li>
+      <li><b>A random device identifier.</b> The app generates it once and keeps it on your phone. It is sent to the server only to enforce usage limits (for example, how many new books can be prepared per day). The server does not store it in raw form: only an irreversible cryptographic hash of it (salted SHA-256) is kept in the daily limit counters and is deleted automatically after 2–3 days (UTC).</li>
+      <li><b>IP address.</b> The server uses the IP address to enforce limits and to protect against abuse. Our counters store only an irreversible hash of it (salted SHA-256), deleted automatically after 2–3 days (UTC); per-minute request counters disappear after a few minutes. Standard network logs of the infrastructure provider (Cloudflare) may contain the IP address under its own policies.</li>
       <li>The app also sends requests for the book catalogue, the content of the parts you download, and searches in the book catalogue.</li>
     </ul>
   </section>
