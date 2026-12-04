@@ -1,0 +1,1948 @@
+{
+ "version": "phrase-filter@1",
+ "note": "Wspólne przypadki filtra fraz (pytest: pipeline/tests/test_phrase_filter.py, Playwright: artifact-kokoro/test/phrase.spec.cjs). Dane z książek 11 i 45 (gałąź books).",
+ "cases": [
+  {
+   "book": 11,
+   "sentence_id": "g11:c01:s0002",
+   "key": "be worth the trouble",
+   "gl": "być wartym zachodu",
+   "ctx": "jest warta zachodu",
+   "toks": [
+    {
+     "t": "worth",
+     "lem": "worth",
+     "upos": "ADJ",
+     "gl": "wart; wartościowy"
+    },
+    {
+     "t": "the",
+     "lem": "the",
+     "upos": "DET",
+     "gl": null
+    },
+    {
+     "t": "trouble",
+     "lem": "trouble",
+     "upos": "NOUN",
+     "gl": "kłopot; trudność; problem"
+    },
+    {
+     "t": "of",
+     "lem": "of",
+     "upos": "ADP",
+     "gl": null
+    }
+   ],
+   "expect": {
+    "keep": true,
+    "a": 0,
+    "b": 2,
+    "reason": "trim"
+   },
+   "intent": "trim:worth the trouble"
+  },
+  {
+   "book": 11,
+   "sentence_id": "g11:c01:s0008",
+   "key": "look about",
+   "gl": "rozglądać się",
+   "ctx": "rozglądać się",
+   "toks": [
+    {
+     "t": "look",
+     "lem": "look",
+     "upos": "VERB",
+     "gl": "patrzeć; wyglądać"
+    },
+    {
+     "t": "about",
+     "lem": "about",
+     "upos": "ADP",
+     "gl": null
+    }
+   ],
+   "expect": {
+    "keep": true,
+    "a": 0,
+    "b": 1,
+    "reason": ""
+   },
+   "intent": "keep"
+  },
+  {
+   "book": 11,
+   "sentence_id": "g11:c01:s0009",
+   "key": "here and there",
+   "gl": "tu i ówdzie",
+   "ctx": "tu i ówdzie",
+   "toks": [
+    {
+     "t": "here",
+     "lem": "here",
+     "upos": "ADV",
+     "gl": "tutaj; tu"
+    },
+    {
+     "t": "and",
+     "lem": "and",
+     "upos": "CCONJ",
+     "gl": null
+    },
+    {
+     "t": "there",
+     "lem": "there",
+     "upos": "ADV",
+     "gl": "tam; tu"
+    }
+   ],
+   "expect": {
+    "keep": true,
+    "a": 0,
+    "b": 2,
+    "reason": ""
+   },
+   "intent": "keep"
+  },
+  {
+   "book": 11,
+   "sentence_id": "g11:c01:s0019",
+   "key": "good practice",
+   "gl": "dobre ćwiczenie",
+   "ctx": "dobrze było to sobie powtórzyć",
+   "toks": [
+    {
+     "t": "still",
+     "lem": "still",
+     "upos": "ADV",
+     "gl": "jeszcze; nadal; wciąż"
+    },
+    {
+     "t": "it",
+     "lem": "it",
+     "upos": "PRON",
+     "gl": null
+    },
+    {
+     "t": "was",
+     "lem": "be",
+     "upos": "AUX",
+     "gl": null
+    },
+    {
+     "t": "good",
+     "lem": "good",
+     "upos": "ADJ",
+     "gl": "dobry"
+    },
+    {
+     "t": "practice",
+     "lem": "practice",
+     "upos": "NOUN",
+     "gl": "praktyka; ćwiczenie; zwyczaj"
+    }
+   ],
+   "expect": {
+    "keep": false,
+    "a": 3,
+    "b": 4,
+    "reason": "free"
+   },
+   "intent": "reject:free"
+  },
+  {
+   "book": 11,
+   "sentence_id": "g11:c01:s0020",
+   "key": "have no idea",
+   "gl": "nie mieć pojęcia",
+   "ctx": "nie miała pojęcia",
+   "toks": [
+    {
+     "t": "had",
+     "lem": "have",
+     "upos": "VERB",
+     "gl": "mieć"
+    },
+    {
+     "t": "no",
+     "lem": "no",
+     "upos": "DET",
+     "gl": null
+    },
+    {
+     "t": "idea",
+     "lem": "idea",
+     "upos": "NOUN",
+     "gl": "pomysł; idea"
+    }
+   ],
+   "expect": {
+    "keep": true,
+    "a": 0,
+    "b": 2,
+    "reason": ""
+   },
+   "intent": "keep"
+  },
+  {
+   "book": 11,
+   "sentence_id": "g11:c01:s0033",
+   "key": "saucer of milk",
+   "gl": "spodeczek mleka",
+   "ctx": "spodeczku mleka",
+   "toks": [
+    {
+     "t": "her",
+     "lem": "her",
+     "upos": "PRON",
+     "gl": null
+    },
+    {
+     "t": "saucer",
+     "lem": "saucer",
+     "upos": "NOUN",
+     "gl": "spodek"
+    },
+    {
+     "t": "of",
+     "lem": "of",
+     "upos": "ADP",
+     "gl": null
+    },
+    {
+     "t": "milk",
+     "lem": "milk",
+     "upos": "NOUN",
+     "gl": "mleko"
+    }
+   ],
+   "expect": {
+    "keep": false,
+    "a": 1,
+    "b": 3,
+    "reason": "free"
+   },
+   "intent": "reject:free"
+  },
+  {
+   "book": 11,
+   "sentence_id": "g11:c01:s0036",
+   "key": "very like a mouse",
+   "gl": "bardzo podobny do myszy",
+   "ctx": "bardzo podobny do myszy",
+   "toks": [
+    {
+     "t": "very",
+     "lem": "very",
+     "upos": "ADV",
+     "gl": "bardzo; całkiem"
+    },
+    {
+     "t": "like",
+     "lem": "like",
+     "upos": "ADP",
+     "gl": null
+    },
+    {
+     "t": "a",
+     "lem": "a",
+     "upos": "DET",
+     "gl": null
+    },
+    {
+     "t": "mouse,",
+     "lem": "mouse",
+     "upos": "NOUN",
+     "gl": "mysz"
+    }
+   ],
+   "expect": {
+    "keep": false,
+    "a": 0,
+    "b": 3,
+    "reason": "simile"
+   },
+   "intent": "reject:simile"
+  },
+  {
+   "book": 11,
+   "sentence_id": "g11:c01:s0040",
+   "key": "hand in hand",
+   "gl": "za rękę",
+   "ctx": "za rękę",
+   "toks": [
+    {
+     "t": "hand",
+     "lem": "hand",
+     "upos": "NOUN",
+     "gl": "ręka; dłoń"
+    },
+    {
+     "t": "in",
+     "lem": "in",
+     "upos": "ADP",
+     "gl": null
+    },
+    {
+     "t": "hand",
+     "lem": "hand",
+     "upos": "NOUN",
+     "gl": "ręka; dłoń"
+    }
+   ],
+   "expect": {
+    "keep": true,
+    "a": 0,
+    "b": 2,
+    "reason": ""
+   },
+   "intent": "keep"
+  },
+  {
+   "book": 11,
+   "sentence_id": "g11:c01:s0044",
+   "key": "go away like the wind",
+   "gl": "pomknąć jak wiatr",
+   "ctx": "pomknęła jak wiatr",
+   "toks": [
+    {
+     "t": "away",
+     "lem": "away",
+     "upos": "ADV",
+     "gl": "daleko; precz"
+    },
+    {
+     "t": "went",
+     "lem": "go",
+     "upos": "VERB",
+     "gl": "iść; chodzić; jechać"
+    },
+    {
+     "t": "Alice",
+     "lem": "alice",
+     "upos": "PROPN",
+     "gl": null
+    },
+    {
+     "t": "like",
+     "lem": "like",
+     "upos": "ADP",
+     "gl": null
+    },
+    {
+     "t": "the",
+     "lem": "the",
+     "upos": "DET",
+     "gl": null
+    },
+    {
+     "t": "wind,",
+     "lem": "wind",
+     "upos": "NOUN",
+     "gl": "wiatr"
+    }
+   ],
+   "expect": {
+    "keep": false,
+    "a": 0,
+    "b": 5,
+    "reason": "simile"
+   },
+   "intent": "reject:simile"
+  },
+  {
+   "book": 11,
+   "sentence_id": "g11:c01:s0048",
+   "key": "at any rate",
+   "gl": "w każdym razie",
+   "ctx": "w każdym razie",
+   "toks": [
+    {
+     "t": "at",
+     "lem": "at",
+     "upos": "ADP",
+     "gl": null
+    },
+    {
+     "t": "any",
+     "lem": "any",
+     "upos": "DET",
+     "gl": null
+    },
+    {
+     "t": "rate",
+     "lem": "rate",
+     "upos": "NOUN",
+     "gl": "tempo; stawka; wskaźnik"
+    }
+   ],
+   "expect": {
+    "keep": true,
+    "a": 0,
+    "b": 2,
+    "reason": ""
+   },
+   "intent": "keep"
+  },
+  {
+   "book": 11,
+   "sentence_id": "g11:c01:s0056",
+   "key": "in a hurry",
+   "gl": "w pośpiechu",
+   "ctx": "w pośpiechu",
+   "toks": [
+    {
+     "t": "in",
+     "lem": "in",
+     "upos": "ADP",
+     "gl": null
+    },
+    {
+     "t": "a",
+     "lem": "a",
+     "upos": "DET",
+     "gl": null
+    },
+    {
+     "t": "hurry.",
+     "lem": "hurry",
+     "upos": "NOUN",
+     "gl": "pośpiech"
+    }
+   ],
+   "expect": {
+    "keep": true,
+    "a": 0,
+    "b": 2,
+    "reason": ""
+   },
+   "intent": "keep"
+  },
+  {
+   "book": 11,
+   "sentence_id": "g11:c01:s0057",
+   "key": "sooner or later",
+   "gl": "prędzej czy później",
+   "ctx": "wcześniej czy później",
+   "toks": [
+    {
+     "t": "sooner",
+     "lem": "soon",
+     "upos": "ADV",
+     "gl": "wkrótce; niedługo; szybko"
+    },
+    {
+     "t": "or",
+     "lem": "or",
+     "upos": "CCONJ",
+     "gl": null
+    },
+    {
+     "t": "later.",
+     "lem": "later",
+     "upos": "ADV",
+     "gl": "później"
+    }
+   ],
+   "expect": {
+    "keep": true,
+    "a": 0,
+    "b": 2,
+    "reason": ""
+   },
+   "intent": "keep"
+  },
+  {
+   "book": 11,
+   "sentence_id": "g11:c01:s0058",
+   "key": "in fact",
+   "gl": "w istocie",
+   "ctx": "w istocie",
+   "toks": [
+    {
+     "t": "in",
+     "lem": "in",
+     "upos": "ADP",
+     "gl": null
+    },
+    {
+     "t": "fact,",
+     "lem": "fact",
+     "upos": "NOUN",
+     "gl": "fakt"
+    }
+   ],
+   "expect": {
+    "keep": true,
+    "a": 0,
+    "b": 1,
+    "reason": ""
+   },
+   "intent": "keep"
+  },
+  {
+   "book": 11,
+   "sentence_id": "g11:c01:s0062",
+   "key": "like a candle",
+   "gl": "jak świeca",
+   "ctx": "jak świeca",
+   "toks": [
+    {
+     "t": "like",
+     "lem": "like",
+     "upos": "ADP",
+     "gl": null
+    },
+    {
+     "t": "a",
+     "lem": "a",
+     "upos": "DET",
+     "gl": null
+    },
+    {
+     "t": "candle.",
+     "lem": "candle",
+     "upos": "NOUN",
+     "gl": "świeca"
+    }
+   ],
+   "expect": {
+    "keep": false,
+    "a": 0,
+    "b": 2,
+    "reason": "simile"
+   },
+   "intent": "reject:simile"
+  },
+  {
+   "book": 11,
+   "sentence_id": "g11:c01:s0065",
+   "key": "at once",
+   "gl": "od razu",
+   "ctx": "od razu",
+   "toks": [
+    {
+     "t": "at",
+     "lem": "at",
+     "upos": "ADP",
+     "gl": null
+    },
+    {
+     "t": "once;",
+     "lem": "once",
+     "upos": "ADV",
+     "gl": "raz; kiedyś"
+    }
+   ],
+   "expect": {
+    "keep": true,
+    "a": 0,
+    "b": 1,
+    "reason": ""
+   },
+   "intent": "keep"
+  },
+  {
+   "book": 11,
+   "sentence_id": "g11:c02:s0005",
+   "key": "a great deal",
+   "gl": "bardzo dużo",
+   "ctx": "o wiele",
+   "toks": [
+    {
+     "t": "a",
+     "lem": "a",
+     "upos": "DET",
+     "gl": null
+    },
+    {
+     "t": "great",
+     "lem": "great",
+     "upos": "ADJ",
+     "gl": "wielki; świetny; wspaniały"
+    },
+    {
+     "t": "deal",
+     "lem": "deal",
+     "upos": "NOUN",
+     "gl": "transakcja; umowa; wiele"
+    }
+   ],
+   "expect": {
+    "keep": true,
+    "a": 0,
+    "b": 2,
+    "reason": ""
+   },
+   "intent": "keep"
+  },
+  {
+   "book": 11,
+   "sentence_id": "g11:c02:s0016",
+   "key": "go on",
+   "gl": "dalej",
+   "ctx": "dalej",
+   "toks": [
+    {
+     "t": "go",
+     "lem": "go",
+     "upos": "VERB",
+     "gl": "iść; jechać; chodzić"
+    },
+    {
+     "t": "on",
+     "lem": "on",
+     "upos": "ADP",
+     "gl": null
+    }
+   ],
+   "expect": {
+    "keep": true,
+    "a": 0,
+    "b": 1,
+    "reason": ""
+   },
+   "intent": "keep"
+  },
+  {
+   "book": 11,
+   "sentence_id": "g11:c02:s0020",
+   "key": "in a great hurry",
+   "gl": "w wielkim pośpiechu",
+   "ctx": "w wielkim pośpiechu",
+   "toks": [
+    {
+     "t": "in",
+     "lem": "in",
+     "upos": "ADP",
+     "gl": null
+    },
+    {
+     "t": "a",
+     "lem": "a",
+     "upos": "DET",
+     "gl": null
+    },
+    {
+     "t": "great",
+     "lem": "great",
+     "upos": "ADJ",
+     "gl": "wielki; świetny; wspaniały"
+    },
+    {
+     "t": "hurry,",
+     "lem": "hurry",
+     "upos": "NOUN",
+     "gl": "pośpiech"
+    }
+   ],
+   "expect": {
+    "keep": false,
+    "a": 0,
+    "b": 3,
+    "reason": "free"
+   },
+   "intent": "reject:free"
+  },
+  {
+   "book": 11,
+   "sentence_id": "g11:c02:s0034",
+   "key": "think over",
+   "gl": "rozważać",
+   "ctx": "rozważać",
+   "toks": [
+    {
+     "t": "thinking",
+     "lem": "think",
+     "upos": "VERB",
+     "gl": "myśleć; sądzić"
+    },
+    {
+     "t": "over",
+     "lem": "over",
+     "upos": "ADP",
+     "gl": null
+    }
+   ],
+   "expect": {
+    "keep": true,
+    "a": 0,
+    "b": 1,
+    "reason": ""
+   },
+   "intent": "keep"
+  },
+  {
+   "book": 11,
+   "sentence_id": "g11:c02:s0044",
+   "key": "as if",
+   "gl": "jakby",
+   "ctx": "jakby",
+   "toks": [
+    {
+     "t": "as",
+     "lem": "as",
+     "upos": "SCONJ",
+     "gl": null
+    },
+    {
+     "t": "if",
+     "lem": "if",
+     "upos": "SCONJ",
+     "gl": null
+    }
+   ],
+   "expect": {
+    "keep": true,
+    "a": 0,
+    "b": 1,
+    "reason": ""
+   },
+   "intent": "keep"
+  },
+  {
+   "book": 11,
+   "sentence_id": "g11:c02:s0050",
+   "key": "make up one's mind",
+   "gl": "postanowić",
+   "ctx": "postanowiłam",
+   "toks": [
+    {
+     "t": "made",
+     "lem": "make",
+     "upos": "VERB",
+     "gl": "robić; tworzyć; czynić"
+    },
+    {
+     "t": "up",
+     "lem": "up",
+     "upos": "ADP",
+     "gl": null
+    },
+    {
+     "t": "my",
+     "lem": "my",
+     "upos": "PRON",
+     "gl": null
+    },
+    {
+     "t": "mind",
+     "lem": "mind",
+     "upos": "NOUN",
+     "gl": "umysł; rozum; zdanie"
+    }
+   ],
+   "expect": {
+    "keep": true,
+    "a": 0,
+    "b": 3,
+    "reason": ""
+   },
+   "intent": "keep"
+  },
+  {
+   "book": 11,
+   "sentence_id": "g11:c02:s0059",
+   "key": "narrow escape",
+   "gl": "o włos",
+   "ctx": "o włos",
+   "toks": [
+    {
+     "t": "a",
+     "lem": "a",
+     "upos": "DET",
+     "gl": null
+    },
+    {
+     "t": "narrow",
+     "lem": "narrow",
+     "upos": "ADJ",
+     "gl": "wąski; ciasny"
+    },
+    {
+     "t": "escape!'",
+     "lem": "escape",
+     "upos": "NOUN",
+     "gl": "ucieczka; ratunek"
+    }
+   ],
+   "expect": {
+    "keep": true,
+    "a": 1,
+    "b": 2,
+    "reason": "trim"
+   },
+   "intent": "trim:narrow escape!'"
+  },
+  {
+   "book": 11,
+   "sentence_id": "g11:c02:s0059",
+   "key": "a good deal",
+   "gl": "dość",
+   "ctx": "dość",
+   "toks": [
+    {
+     "t": "a",
+     "lem": "a",
+     "upos": "DET",
+     "gl": null
+    },
+    {
+     "t": "good",
+     "lem": "good",
+     "upos": "ADJ",
+     "gl": "dobry"
+    },
+    {
+     "t": "deal",
+     "lem": "deal",
+     "upos": "NOUN",
+     "gl": "transakcja; umowa; wiele"
+    }
+   ],
+   "expect": {
+    "keep": true,
+    "a": 0,
+    "b": 2,
+    "reason": ""
+   },
+   "intent": "keep"
+  },
+  {
+   "book": 11,
+   "sentence_id": "g11:c02:s0084",
+   "key": "in a shrill voice",
+   "gl": "przenikliwym głosem",
+   "ctx": "przenikliwym, pełnym uniesienia głosem",
+   "toks": [
+    {
+     "t": "in",
+     "lem": "in",
+     "upos": "ADP",
+     "gl": null
+    },
+    {
+     "t": "a",
+     "lem": "a",
+     "upos": "DET",
+     "gl": null
+    },
+    {
+     "t": "shrill,",
+     "lem": "shrill",
+     "upos": "ADJ",
+     "gl": "przenikliwy; piskliwy"
+    },
+    {
+     "t": "passionate",
+     "lem": "passionate",
+     "upos": "ADJ",
+     "gl": "namiętny; żarliwy"
+    },
+    {
+     "t": "voice.",
+     "lem": "voice",
+     "upos": "NOUN",
+     "gl": "głos"
+    }
+   ],
+   "expect": {
+    "keep": false,
+    "a": 0,
+    "b": 4,
+    "reason": "manner"
+   },
+   "intent": "reject:manner"
+  },
+  {
+   "book": 11,
+   "sentence_id": "g11:c02:s0086",
+   "key": "in a soothing tone",
+   "gl": "łagodnym tonem",
+   "ctx": "łagodnym tonem",
+   "toks": [
+    {
+     "t": "in",
+     "lem": "in",
+     "upos": "ADP",
+     "gl": null
+    },
+    {
+     "t": "a",
+     "lem": "a",
+     "upos": "DET",
+     "gl": null
+    },
+    {
+     "t": "soothing",
+     "lem": "soothe",
+     "upos": "VERB",
+     "gl": "uspokajać; koić"
+    },
+    {
+     "t": "tone:",
+     "lem": "tone",
+     "upos": "NOUN",
+     "gl": "ton; brzmienie"
+    }
+   ],
+   "expect": {
+    "keep": false,
+    "a": 0,
+    "b": 3,
+    "reason": "manner"
+   },
+   "intent": "reject:manner"
+  },
+  {
+   "book": 11,
+   "sentence_id": "g11:c02:s0090",
+   "key": "tremble down to the end of one's tail",
+   "gl": "drżeć aż po koniec ogona",
+   "ctx": "drżał aż po koniec ogona",
+   "toks": [
+    {
+     "t": "trembling",
+     "lem": "tremble",
+     "upos": "VERB",
+     "gl": "drżeć; trząść się"
+    },
+    {
+     "t": "down",
+     "lem": "down",
+     "upos": "ADP",
+     "gl": null
+    },
+    {
+     "t": "to",
+     "lem": "to",
+     "upos": "ADP",
+     "gl": null
+    },
+    {
+     "t": "the",
+     "lem": "the",
+     "upos": "DET",
+     "gl": null
+    },
+    {
+     "t": "end",
+     "lem": "end",
+     "upos": "NOUN",
+     "gl": "koniec"
+    },
+    {
+     "t": "of",
+     "lem": "of",
+     "upos": "ADP",
+     "gl": null
+    },
+    {
+     "t": "his",
+     "lem": "his",
+     "upos": "PRON",
+     "gl": null
+    },
+    {
+     "t": "tail.",
+     "lem": "tail",
+     "upos": "NOUN",
+     "gl": "ogon"
+    }
+   ],
+   "expect": {
+    "keep": false,
+    "a": 0,
+    "b": 7,
+    "reason": "long"
+   },
+   "intent": "reject:long"
+  },
+  {
+   "book": 11,
+   "sentence_id": "g11:c02:s0094",
+   "key": "change the subject",
+   "gl": "zmienić temat",
+   "ctx": "zmienić temat",
+   "toks": [
+    {
+     "t": "change",
+     "lem": "change",
+     "upos": "VERB",
+     "gl": "zmieniać; zmienić"
+    },
+    {
+     "t": "the",
+     "lem": "the",
+     "upos": "DET",
+     "gl": null
+    },
+    {
+     "t": "subject",
+     "lem": "subject",
+     "upos": "NOUN",
+     "gl": "temat; przedmiot; poddany"
+    },
+    {
+     "t": "of",
+     "lem": "of",
+     "upos": "ADP",
+     "gl": null
+    },
+    {
+     "t": "conversation.",
+     "lem": "conversation",
+     "upos": "NOUN",
+     "gl": "rozmowa"
+    }
+   ],
+   "expect": {
+    "keep": true,
+    "a": 0,
+    "b": 2,
+    "reason": "trim"
+   },
+   "intent": "trim:change the subject"
+  },
+  {
+   "book": 11,
+   "sentence_id": "g11:c02:s0103",
+   "key": "in a low voice",
+   "gl": "cichym głosem",
+   "ctx": "cichym, drżącym głosem",
+   "toks": [
+    {
+     "t": "in",
+     "lem": "in",
+     "upos": "ADP",
+     "gl": null
+    },
+    {
+     "t": "a",
+     "lem": "a",
+     "upos": "DET",
+     "gl": null
+    },
+    {
+     "t": "low",
+     "lem": "low",
+     "upos": "ADJ",
+     "gl": "niski; cichy"
+    },
+    {
+     "t": "trembling",
+     "lem": "trembling",
+     "upos": "NOUN",
+     "gl": "drżenie"
+    },
+    {
+     "t": "voice,",
+     "lem": "voice",
+     "upos": "NOUN",
+     "gl": "głos"
+    }
+   ],
+   "expect": {
+    "keep": false,
+    "a": 0,
+    "b": 4,
+    "reason": "manner"
+   },
+   "intent": "reject:manner"
+  },
+  {
+   "book": 11,
+   "sentence_id": "g11:c02:s0104",
+   "key": "high time",
+   "gl": "najwyższy czas",
+   "ctx": "Najwyższy czas",
+   "toks": [
+    {
+     "t": "high",
+     "lem": "high",
+     "upos": "ADJ",
+     "gl": "wysoki"
+    },
+    {
+     "t": "time",
+     "lem": "time",
+     "upos": "NOUN",
+     "gl": "czas; raz"
+    }
+   ],
+   "expect": {
+    "keep": true,
+    "a": 0,
+    "b": 1,
+    "reason": ""
+   },
+   "intent": "keep"
+  },
+  {
+   "book": 11,
+   "sentence_id": "g11:c03:s0002",
+   "key": "of course",
+   "gl": "oczywiście",
+   "ctx": "oczywiście",
+   "toks": [
+    {
+     "t": "of",
+     "lem": "of",
+     "upos": "ADP",
+     "gl": null
+    },
+    {
+     "t": "course",
+     "lem": "course",
+     "upos": "NOUN",
+     "gl": "kurs; bieg; danie"
+    }
+   ],
+   "expect": {
+    "keep": true,
+    "a": 0,
+    "b": 1,
+    "reason": ""
+   },
+   "intent": "keep"
+  },
+  {
+   "book": 11,
+   "sentence_id": "g11:c03:s0003",
+   "key": "at last",
+   "gl": "w końcu",
+   "ctx": "w końcu",
+   "toks": [
+    {
+     "t": "at",
+     "lem": "at",
+     "upos": "ADP",
+     "gl": null
+    },
+    {
+     "t": "last",
+     "lem": "last",
+     "upos": "ADJ",
+     "gl": "ostatni; poprzedni"
+    }
+   ],
+   "expect": {
+    "keep": true,
+    "a": 0,
+    "b": 1,
+    "reason": ""
+   },
+   "intent": "keep"
+  },
+  {
+   "book": 11,
+   "sentence_id": "g11:c03:s0054",
+   "key": "in a whisper",
+   "gl": "szeptem",
+   "ctx": "szeptem",
+   "toks": [
+    {
+     "t": "in",
+     "lem": "in",
+     "upos": "ADP",
+     "gl": null
+    },
+    {
+     "t": "a",
+     "lem": "a",
+     "upos": "DET",
+     "gl": null
+    },
+    {
+     "t": "whisper,",
+     "lem": "whisper",
+     "upos": "NOUN",
+     "gl": "szept"
+    }
+   ],
+   "expect": {
+    "keep": true,
+    "a": 0,
+    "b": 2,
+    "reason": ""
+   },
+   "intent": "keep"
+  },
+  {
+   "book": 11,
+   "sentence_id": "g11:c04:s0033",
+   "key": "as a last resort",
+   "gl": "w ostateczności",
+   "ctx": "w ostateczności",
+   "toks": [
+    {
+     "t": "as",
+     "lem": "as",
+     "upos": "ADP",
+     "gl": null
+    },
+    {
+     "t": "a",
+     "lem": "a",
+     "upos": "DET",
+     "gl": null
+    },
+    {
+     "t": "last",
+     "lem": "last",
+     "upos": "ADJ",
+     "gl": "ostatni; poprzedni"
+    },
+    {
+     "t": "resource,",
+     "lem": "resource",
+     "upos": "NOUN",
+     "gl": "zasób; sposób wyjścia"
+    }
+   ],
+   "expect": {
+    "keep": true,
+    "a": 0,
+    "b": 3,
+    "reason": ""
+   },
+   "intent": "keep"
+  },
+  {
+   "book": 11,
+   "sentence_id": "g11:c04:s0101",
+   "key": "dead silence",
+   "gl": "głucha cisza",
+   "ctx": "głucha cisza",
+   "toks": [
+    {
+     "t": "dead",
+     "lem": "dead",
+     "upos": "ADJ",
+     "gl": "martwy; zmarły"
+    },
+    {
+     "t": "silence",
+     "lem": "silence",
+     "upos": "NOUN",
+     "gl": "cisza; milczenie"
+    }
+   ],
+   "expect": {
+    "keep": true,
+    "a": 0,
+    "b": 1,
+    "reason": ""
+   },
+   "intent": "keep"
+  },
+  {
+   "book": 11,
+   "sentence_id": "g11:c06:s0073",
+   "key": "as she spoke",
+   "gl": "gdy to mówiła",
+   "ctx": "gdy to mówiła",
+   "toks": [
+    {
+     "t": "as",
+     "lem": "as",
+     "upos": "SCONJ",
+     "gl": null
+    },
+    {
+     "t": "she",
+     "lem": "she",
+     "upos": "PRON",
+     "gl": null
+    },
+    {
+     "t": "spoke.",
+     "lem": "speak",
+     "upos": "VERB",
+     "gl": "mówić; rozmawiać"
+    }
+   ],
+   "expect": {
+    "keep": false,
+    "a": 0,
+    "b": 2,
+    "reason": "pron"
+   },
+   "intent": "reject:pron"
+  },
+  {
+   "book": 11,
+   "sentence_id": "g11:c07:s0065",
+   "key": "say to oneself in a whisper",
+   "gl": "powiedzieć do siebie szeptem",
+   "ctx": "szepnął do siebie",
+   "toks": [
+    {
+     "t": "said",
+     "lem": "say",
+     "upos": "VERB",
+     "gl": "mówić; powiedzieć"
+    },
+    {
+     "t": "to",
+     "lem": "to",
+     "upos": "ADP",
+     "gl": null
+    },
+    {
+     "t": "itself",
+     "lem": "itself",
+     "upos": "PRON",
+     "gl": null
+    },
+    {
+     "t": "in",
+     "lem": "in",
+     "upos": "ADP",
+     "gl": null
+    },
+    {
+     "t": "a",
+     "lem": "a",
+     "upos": "DET",
+     "gl": null
+    },
+    {
+     "t": "whisper.)",
+     "lem": "whisper",
+     "upos": "NOUN",
+     "gl": "szept"
+    }
+   ],
+   "expect": {
+    "keep": true,
+    "a": 0,
+    "b": 5,
+    "reason": ""
+   },
+   "intent": "keep"
+  },
+  {
+   "book": 11,
+   "sentence_id": "g11:c08:s0087",
+   "key": "with great curiosity",
+   "gl": "z wielką ciekawością",
+   "ctx": "z wielką ciekawością",
+   "toks": [
+    {
+     "t": "with",
+     "lem": "with",
+     "upos": "ADP",
+     "gl": null
+    },
+    {
+     "t": "great",
+     "lem": "great",
+     "upos": "ADJ",
+     "gl": "wielki; świetny"
+    },
+    {
+     "t": "curiosity.",
+     "lem": "curiosity",
+     "upos": "NOUN",
+     "gl": "ciekawość"
+    }
+   ],
+   "expect": {
+    "keep": false,
+    "a": 0,
+    "b": 2,
+    "reason": "free"
+   },
+   "intent": "reject:free"
+  },
+  {
+   "book": 11,
+   "sentence_id": "g11:c09:s0027",
+   "key": "birds of a feather flock together",
+   "gl": "ciągnie swój do swego",
+   "ctx": "ptaki z jednego pióra trzymają się razem",
+   "toks": [
+    {
+     "t": "\"Birds",
+     "lem": "\"Birds",
+     "upos": "PUNCT",
+     "gl": null
+    },
+    {
+     "t": "of",
+     "lem": "of",
+     "upos": "ADP",
+     "gl": null
+    },
+    {
+     "t": "a",
+     "lem": "a",
+     "upos": "DET",
+     "gl": null
+    },
+    {
+     "t": "feather",
+     "lem": "feather",
+     "upos": "ADJ",
+     "gl": "piórkowy; pierzasty"
+    },
+    {
+     "t": "flock",
+     "lem": "flock",
+     "upos": "NOUN",
+     "gl": "stado; trzoda"
+    },
+    {
+     "t": "together.\"'",
+     "lem": "together",
+     "upos": "ADV",
+     "gl": "razem"
+    }
+   ],
+   "expect": {
+    "keep": true,
+    "a": 0,
+    "b": 5,
+    "reason": ""
+   },
+   "intent": "keep"
+  },
+  {
+   "book": 45,
+   "sentence_id": "g45:c01:s0045",
+   "key": "good evening",
+   "gl": "dobry wieczór",
+   "ctx": "Dobry wieczór",
+   "toks": [
+    {
+     "t": "\"Good",
+     "lem": "good",
+     "upos": "ADJ",
+     "gl": "dobry"
+    },
+    {
+     "t": "evening,",
+     "lem": "evening",
+     "upos": "NOUN",
+     "gl": "wieczór"
+    }
+   ],
+   "expect": {
+    "keep": true,
+    "a": 0,
+    "b": 1,
+    "reason": ""
+   },
+   "intent": "keep"
+  },
+  {
+   "book": 45,
+   "sentence_id": "g45:c02:s0098",
+   "key": "out of the kindness of one's heart",
+   "gl": "z dobroci serca",
+   "ctx": "z dobroci serca",
+   "toks": [
+    {
+     "t": "out",
+     "lem": "out",
+     "upos": "ADP",
+     "gl": null
+    },
+    {
+     "t": "of",
+     "lem": "of",
+     "upos": "ADP",
+     "gl": null
+    },
+    {
+     "t": "the",
+     "lem": "the",
+     "upos": "DET",
+     "gl": null
+    },
+    {
+     "t": "kindness",
+     "lem": "kindness",
+     "upos": "NOUN",
+     "gl": "życzliwość; dobroć"
+    },
+    {
+     "t": "of",
+     "lem": "of",
+     "upos": "ADP",
+     "gl": null
+    },
+    {
+     "t": "his",
+     "lem": "his",
+     "upos": "PRON",
+     "gl": null
+    },
+    {
+     "t": "heart,",
+     "lem": "heart",
+     "upos": "NOUN",
+     "gl": "serce"
+    }
+   ],
+   "expect": {
+    "keep": true,
+    "a": 0,
+    "b": 6,
+    "reason": ""
+   },
+   "intent": "keep"
+  },
+  {
+   "book": 45,
+   "sentence_id": "g45:c03:s0098",
+   "key": "in the depths of despair",
+   "gl": "w głębi rozpaczy",
+   "ctx": "w otchłani rozpaczy",
+   "toks": [
+    {
+     "t": "in",
+     "lem": "in",
+     "upos": "ADP",
+     "gl": null
+    },
+    {
+     "t": "the",
+     "lem": "the",
+     "upos": "DET",
+     "gl": null
+    },
+    {
+     "t": "depths",
+     "lem": "depth",
+     "upos": "NOUN",
+     "gl": "głębia; głębokość"
+    },
+    {
+     "t": "of",
+     "lem": "of",
+     "upos": "ADP",
+     "gl": null
+    },
+    {
+     "t": "despair.",
+     "lem": "despair",
+     "upos": "NOUN",
+     "gl": "rozpacz; desperacja"
+    }
+   ],
+   "expect": {
+    "keep": false,
+    "a": 0,
+    "b": 4,
+    "reason": "free"
+   },
+   "intent": "reject:free"
+  },
+  {
+   "book": 45,
+   "sentence_id": "g45:c04:s0021",
+   "key": "poor child",
+   "gl": "biedne dziecko",
+   "ctx": "biedne dziecko",
+   "toks": [
+    {
+     "t": "poor",
+     "lem": "poor",
+     "upos": "ADJ",
+     "gl": "biedny; kiepski; nieszczęsny"
+    },
+    {
+     "t": "child;",
+     "lem": "child",
+     "upos": "NOUN",
+     "gl": "dziecko"
+    }
+   ],
+   "expect": {
+    "keep": false,
+    "a": 0,
+    "b": 1,
+    "reason": "free"
+   },
+   "intent": "reject:free"
+  },
+  {
+   "book": 45,
+   "sentence_id": "g45:c04:s0086",
+   "key": "kindred spirit",
+   "gl": "bratnia dusza",
+   "ctx": "bratnia dusza",
+   "toks": [
+    {
+     "t": "a",
+     "lem": "a",
+     "upos": "DET",
+     "gl": null
+    },
+    {
+     "t": "kindred",
+     "lem": "kindred",
+     "upos": "ADJ",
+     "gl": "pokrewny; spokrewniony"
+    },
+    {
+     "t": "spirit",
+     "lem": "spirit",
+     "upos": "NOUN",
+     "gl": "duch; duszą; nastrój"
+    }
+   ],
+   "expect": {
+    "keep": true,
+    "a": 1,
+    "b": 2,
+    "reason": "trim"
+   },
+   "intent": "trim:kindred spirit"
+  },
+  {
+   "book": 45,
+   "sentence_id": "g45:c05:s0056",
+   "key": "as poor as a church mouse",
+   "gl": "biedny jak mysz kościelna",
+   "ctx": "biedni jak mysz kościelna",
+   "toks": [
+    {
+     "t": "as",
+     "lem": "as",
+     "upos": "ADV",
+     "gl": "jak; tak samo"
+    },
+    {
+     "t": "poor",
+     "lem": "poor",
+     "upos": "ADJ",
+     "gl": "biedny; kiepski; nieszczęsny"
+    },
+    {
+     "t": "as",
+     "lem": "as",
+     "upos": "ADP",
+     "gl": null
+    },
+    {
+     "t": "church",
+     "lem": "church",
+     "upos": "NOUN",
+     "gl": "kościół"
+    },
+    {
+     "t": "mice.",
+     "lem": "mouse",
+     "upos": "NOUN",
+     "gl": "mysz"
+    }
+   ],
+   "expect": {
+    "keep": true,
+    "a": 0,
+    "b": 4,
+    "reason": ""
+   },
+   "intent": "keep"
+  },
+  {
+   "book": 45,
+   "sentence_id": "g45:c10:s0002",
+   "key": "take pains",
+   "gl": "starać się, dokładać starań",
+   "ctx": "starając się",
+   "toks": [
+    {
+     "t": "taking",
+     "lem": "take",
+     "upos": "VERB",
+     "gl": "brać; zabierać; zająć (czas)"
+    },
+    {
+     "t": "pains",
+     "lem": "pain",
+     "upos": "NOUN",
+     "gl": "ból; trud"
+    }
+   ],
+   "expect": {
+    "keep": true,
+    "a": 0,
+    "b": 1,
+    "reason": ""
+   },
+   "intent": "keep"
+  },
+  {
+   "book": 45,
+   "sentence_id": "g45:c11:s0069",
+   "key": "long sigh",
+   "gl": "długie westchnienie",
+   "ctx": "długim westchnieniem",
+   "toks": [
+    {
+     "t": "long",
+     "lem": "long",
+     "upos": "ADJ",
+     "gl": "długi"
+    },
+    {
+     "t": "sigh,",
+     "lem": "sigh",
+     "upos": "NOUN",
+     "gl": "westchnienie"
+    }
+   ],
+   "expect": {
+    "keep": false,
+    "a": 0,
+    "b": 1,
+    "reason": "free"
+   },
+   "intent": "reject:free"
+  },
+  {
+   "book": 45,
+   "sentence_id": "g45:c12:s0062",
+   "key": "shake hands",
+   "gl": "uścisnąć dłoń",
+   "ctx": "uścisnęła dłoń",
+   "toks": [
+    {
+     "t": "shook",
+     "lem": "shake",
+     "upos": "VERB",
+     "gl": "potrząsać; trząść"
+    },
+    {
+     "t": "hands",
+     "lem": "hand",
+     "upos": "NOUN",
+     "gl": "ręka; dłoń"
+    }
+   ],
+   "expect": {
+    "keep": true,
+    "a": 0,
+    "b": 1,
+    "reason": ""
+   },
+   "intent": "keep"
+  },
+  {
+   "book": 45,
+   "sentence_id": "g45:c13:s0124",
+   "key": "pay attention",
+   "gl": "zwracać uwagę",
+   "ctx": "skupić uwagę",
+   "toks": [
+    {
+     "t": "pay",
+     "lem": "pay",
+     "upos": "VERB",
+     "gl": "płacić; opłacać się"
+    },
+    {
+     "t": "attention",
+     "lem": "attention",
+     "upos": "NOUN",
+     "gl": "uwaga; zainteresowanie"
+    }
+   ],
+   "expect": {
+    "keep": true,
+    "a": 0,
+    "b": 1,
+    "reason": ""
+   },
+   "intent": "keep"
+  },
+  {
+   "book": 45,
+   "sentence_id": "g45:c14:s0230",
+   "key": "in the nick of time",
+   "gl": "w ostatniej chwili",
+   "ctx": "w ostatniej chwili",
+   "toks": [
+    {
+     "t": "just",
+     "lem": "just",
+     "upos": "ADV",
+     "gl": "właśnie; tylko; po prostu"
+    },
+    {
+     "t": "in",
+     "lem": "in",
+     "upos": "ADP",
+     "gl": null
+    },
+    {
+     "t": "the",
+     "lem": "the",
+     "upos": "DET",
+     "gl": null
+    },
+    {
+     "t": "nick",
+     "lem": "nick",
+     "upos": "NOUN",
+     "gl": "nacięcie; karb"
+    },
+    {
+     "t": "of",
+     "lem": "of",
+     "upos": "ADP",
+     "gl": null
+    },
+    {
+     "t": "time",
+     "lem": "time",
+     "upos": "NOUN",
+     "gl": "czas; raz"
+    }
+   ],
+   "expect": {
+    "keep": true,
+    "a": 1,
+    "b": 5,
+    "reason": "trim"
+   },
+   "intent": "keep"
+  },
+  {
+   "book": 45,
+   "sentence_id": "g45:c15:s0039",
+   "key": "once in a blue moon",
+   "gl": "raz na ruski rok",
+   "ctx": "raz na ruski rok",
+   "toks": [
+    {
+     "t": "once",
+     "lem": "once",
+     "upos": "ADV",
+     "gl": "raz; kiedyś; niegdyś"
+    },
+    {
+     "t": "in",
+     "lem": "in",
+     "upos": "ADP",
+     "gl": null
+    },
+    {
+     "t": "a",
+     "lem": "a",
+     "upos": "DET",
+     "gl": null
+    },
+    {
+     "t": "blue",
+     "lem": "blue",
+     "upos": "ADJ",
+     "gl": "niebieski; smutny"
+    },
+    {
+     "t": "moon.",
+     "lem": "moon",
+     "upos": "NOUN",
+     "gl": "księżyc"
+    }
+   ],
+   "expect": {
+    "keep": true,
+    "a": 0,
+    "b": 4,
+    "reason": ""
+   },
+   "intent": "keep"
+  },
+  {
+   "book": 45,
+   "sentence_id": "g45:c15:s0057",
+   "key": "as red as a beet",
+   "gl": "czerwony jak burak",
+   "ctx": "poczerwieniała jak burak",
+   "toks": [
+    {
+     "t": "as",
+     "lem": "as",
+     "upos": "ADV",
+     "gl": "jak; tak samo"
+    },
+    {
+     "t": "red",
+     "lem": "red",
+     "upos": "ADJ",
+     "gl": "czerwony"
+    },
+    {
+     "t": "as",
+     "lem": "as",
+     "upos": "ADP",
+     "gl": null
+    },
+    {
+     "t": "a",
+     "lem": "a",
+     "upos": "DET",
+     "gl": null
+    },
+    {
+     "t": "beet",
+     "lem": "beet",
+     "upos": "NOUN",
+     "gl": "burak"
+    }
+   ],
+   "expect": {
+    "keep": true,
+    "a": 0,
+    "b": 4,
+    "reason": ""
+   },
+   "intent": "keep"
+  },
+  {
+   "book": 45,
+   "sentence_id": "g45:c16:s0185",
+   "key": "at the same time",
+   "gl": "w tym samym czasie",
+   "ctx": "w tej samej chwili",
+   "toks": [
+    {
+     "t": "at",
+     "lem": "at",
+     "upos": "ADP",
+     "gl": null
+    },
+    {
+     "t": "the",
+     "lem": "the",
+     "upos": "DET",
+     "gl": null
+    },
+    {
+     "t": "same",
+     "lem": "same",
+     "upos": "ADJ",
+     "gl": "ten sam; taki sam"
+    },
+    {
+     "t": "time",
+     "lem": "time",
+     "upos": "NOUN",
+     "gl": "czas; raz"
+    }
+   ],
+   "expect": {
+    "keep": true,
+    "a": 0,
+    "b": 3,
+    "reason": ""
+   },
+   "intent": "keep"
+  }
+ ]
+}

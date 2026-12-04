@@ -377,7 +377,8 @@ def test_overlapping_phrases_keep_contract(sents):
     e = {"id": s.sentence_id, "pl": s.text, "words": [], "pairs": [],
          "phrases": [{"a": gi, "b": gi + 1, "label": "give up", "gl": "poddać się", "ctx": "x"},           # krótsza, pierwsza
                      {"a": gi, "b": gi + 4, "label": "give up the fight", "gl": "poddać się", "ctx": "x"},  # dłuższa, nachodzi
-                     {"a": gi + 1, "b": gi + 2, "label": "up the", "gl": "x", "ctx": "x"}]}                 # nachodzi na obie
+                     {"a": gi + 1, "b": gi + 3, "label": "up the old", "gl": "x", "ctx": "x"}]}             # nachodzi na obie
+    # (phrase-filter@1: „up the” kończy się rodzajnikiem i odpadłoby przed sprawdzeniem nakładania — stąd „up the old”)
     _apply_sentence(s, e, st)
     assert [p["label"] for p in st.phrases] == ["give up the fight"]  # zostaje dłuższa; frazy bez wystąpienia nie powstają
     _assert_phrase_contract(s, st)
