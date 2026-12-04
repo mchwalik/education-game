@@ -1,0 +1,63 @@
+<!doctype html><html><head><meta charset="utf-8"><title>EG „Czytaj dalej” test</title>
+<script>
+/* Atrapa konektora dla „Czytaj dalej” (04.12.2026): kilka książek z pozycją czytelnika.
+   45: batche 1–3 gotowe tekstowo; audio 2 ready, 3 pending (bez meta) — pozycja w batchu 2.
+   16: batch 1 gotowy, audio failed bez meta; po „dograniu” (setMeta16) meta pełna.
+   1342: batch 1 gotowy, audio pending, batch 2 tekst pending; audio_only odrzucane przez konektor (stara lista narzędzi). */
+(function(){
+  var CLIP = 20000;
+  function sid(b, c, s){ return 'g' + b + ':c0' + c + ':s' + String(s).padStart(4, '0'); }
+  function clip(b, i){ var u = new Uint8Array(CLIP); for(var j = 0; j < CLIP; j++) u[j] = (b + i * 31 + j) & 255; return u; }
+  function file(b, n, c, a, z){
+    var cnt = z - a + 1, u = new Uint8Array(cnt * CLIP), ss = [];
+    for(var i = a; i <= z; i++){ var off = (i - a) * CLIP; u.set(clip(b, i), off); ss.push({sid: sid(b, c, i), b0: off, b1: off + CLIP, dur: 0.5, words: null}); }
+    return {asset: u, meta: {v: 1, book: String(b), n: n, voice: 'Easton', format: 'mp3', bitrate: 32000, sample_rate: 24000,
+            bytes: u.length, asset: 'b00' + n + '.mp3', release: 'audio-g' + b, sentences: ss, created: '2026-12-04T10:00:00Z'}};
+  }
+  var S = window.__srv = {
+    calls: [], args: [], rejectAudioOnly: {1342: true}, files: {},
+    man: {
+      45: [{n: 1, status: 'ready', first_sid: sid(45, 1, 1), last_sid: sid(45, 1, 50), audio: 'ready'},
+           {n: 2, status: 'ready', first_sid: sid(45, 1, 51), last_sid: sid(45, 1, 100), audio: 'ready'},
+           {n: 3, status: 'ready', first_sid: sid(45, 2, 1), last_sid: sid(45, 2, 50), audio: 'pending'}],
+      16: [{n: 1, status: 'ready', first_sid: sid(16, 1, 1), last_sid: sid(16, 1, 60), audio: 'failed'},
+           {n: 2, status: 'pending', first_sid: sid(16, 2, 1), last_sid: sid(16, 2, 60)}],
+      1342: [{n: 1, status: 'ready', first_sid: sid(1342, 1, 1), last_sid: sid(1342, 1, 40), audio: 'pending'},
+             {n: 2, status: 'pending', first_sid: sid(1342, 2, 1), last_sid: sid(1342, 2, 40)}]
+    },
+    setMeta16: function(){ S.files['16|1'] = file(16, 1, 1, 1, 60); S.man[16][0].audio = 'ready'; },
+    count: function(t, book){ return S.args.filter(function(a){ return a[0] === t && (book == null || String(a[1].book) === String(book)); }).length; },
+    sid: sid, clip: clip
+  };
+  S.files['45|1'] = file(45, 1, 1, 1, 50);
+  S.files['45|2'] = file(45, 2, 1, 51, 100);
+  function err(code){ return {isError: true, error: code, message: code}; }
+  function b64(u){ var s = ''; for(var i = 0; i < u.length; i += 8192) s += String.fromCharCode.apply(null, u.subarray(i, i + 8192)); return btoa(s); }
+  function call(server, tool, input){
+    S.calls.push(tool); S.args.push([tool, JSON.parse(JSON.stringify(input || {}))]);
+    var b = String(input && input.book);
+    if(tool === 'book_manifest') return {manifest: {schema_version: '2.0', book: {book_id: 'gutenberg:' + b, title: 'T' + b, text_hash: 'h'},
+      batches: JSON.parse(JSON.stringify(S.man[b] || [])), batches_total: (S.man[b] || []).length}, worker: {failed: []}};
+    if(tool === 'book_status') return {requests: []};
+    if(tool === 'book_progress'){
+      if(input.audio_only && S.rejectAudioOnly[b]) throw Object.assign(new Error('Invalid params: additionalProperties'), {code: 'invalid_params'});
+      return {book_id: 'gutenberg:' + b, audio_only: !!input.audio_only, k: 1, requested: [], in_progress: [], audio: {requested: [1]}};
+    }
+    var f = S.files[b + '|' + input.n];
+    if(tool === 'book_audio_meta') return f ? JSON.parse(JSON.stringify(f.meta)) : err('audio_not_ready');
+    if(tool === 'book_audio'){
+      if(!f) return err('audio_not_ready');
+      var to = Math.min(input.to, f.asset.length);
+      return {book: b, n: input.n, from: input.from, to: to, total: f.asset.length, data_b64: b64(f.asset.subarray(input.from, to)), etag: 'E' + b + input.n};
+    }
+    return err('unknown_tool');
+  }
+  var mcp = {callTool: function(s, t, i){ return Promise.resolve().then(function(){ return call(s, t, i); }); }};
+  window.claude = {use: function(name){ return name === 'mcp' ? mcp : null; }};
+  window.__hidden = false;
+  Object.defineProperty(document, 'hidden', {configurable: true, get: function(){ return window.__hidden; }});
+  Object.defineProperty(document, 'visibilityState', {configurable: true, get: function(){ return window.__hidden ? 'hidden' : 'visible'; }});
+})();
+</script>
+<script src="eg-core.js"></script>
+</head><body><button id="b">play</button></body></html>

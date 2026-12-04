@@ -940,7 +940,8 @@ var audio = (function(){
     missing: 'Brak nagrania dla tego zdania.',
     noword:  'Brak nagrania dla tego słowa.',
     off:     'Audio niedostępne — brak połączenia z serwerem nagrań.',
-    error:   'Nie udało się odtworzyć — stuknij jeszcze raz.'
+    error:   'Nie udało się odtworzyć — stuknij jeszcze raz.',
+    failed:  'Nagranie tego fragmentu nie powiodło się — zlecono je ponownie, spróbuj za kilka minut.'
   };
 
   /* ---- stan ---- */
@@ -1145,7 +1146,7 @@ var audio = (function(){
       if(!m.partial) idbPut('meta', 'M|' + mk, {m: m, at: Date.now()});   // tymczasowej meta nie utrwalamy
       return indexMeta(book, n, m);
     }).catch(function(e){
-      if(notReady(e)){ statusOf[mk] = 'notready'; if(metas[mk]) metas[mk].p = null; throw mcpErr('pending', 'audio_not_ready'); }
+      if(notReady(e)){ statusOf[mk] = statusOf[mk] === 'failed' ? 'failed' : 'notready'; if(metas[mk]) metas[mk].p = null; throw mcpErr('pending', 'audio_not_ready'); }
       if(c && c.m){ c.p = null; return c; }                       // sieć padła — zostaje poprzednia meta
       return idbGet('meta', 'M|' + mk).then(function(r){
         if(r && validMeta(r.m)){ var x = indexMeta(book, n, r.m); x.t = 0; return x; }
@@ -1201,7 +1202,7 @@ var audio = (function(){
     while(running < PAR && queue.length){
       queue.sort(function(a, b){ return a.prio - b.prio; });
       var q = queue.shift();
-      if(q.prio > 0 && q.gen !== bgGen){ q.rej(mcpErr('cancelled', 'cancelled')); continue; }   // tło poprzedniego rozdziału
+      if(q.prio > 0 && q.gen !== bgGen && q.gen !== -1){ q.rej(mcpErr('cancelled', 'cancelled')); continue; }   // tło poprzedniego rozdziału (gen -1 = „Czytaj dalej”, bez anulowania)
       running++;
       (function(q){
         Promise.resolve().then(q.run).then(function(x){ running--; q.res(x); pump(); }, function(e){ running--; q.rej(e); pump(); });
@@ -1227,7 +1228,8 @@ var audio = (function(){
         var early = !!B.text && B.text !== 'ready';
         if(early && st !== 'ready' && st !== 'failed') st = 'processing';
         // processing: może już być szybki start (meta partial z kilkoma zdaniami od miejsca czytelnika)
-        if(st && st !== 'ready' && st !== 'processing'){ statusOf[mk] = st === 'failed' ? 'failed' : 'pending'; return {n: n, pending: true}; }
+        // failed: meta mimo to (poprzednie pełne nagranie mogło zostać); brak meta = stan „failed” + ponowne zlecenie
+        if(st && st !== 'ready' && st !== 'processing' && st !== 'failed'){ statusOf[mk] = 'pending'; return {n: n, pending: true}; }
         var cm = metas[mk];
         return getMeta(book, n, st === 'ready' && !!(cm && cm.m && cm.m.partial)).then(function(M){
           if(opts.pin) pinned[M.V] = 1;
@@ -1241,7 +1243,11 @@ var audio = (function(){
           var part = !!M.m.partial;
           if(part) statusOf[mk] = 'pending';                       // reszta batcha jeszcze w przygotowaniu
           return first.then(function(){ return part ? {n: n, pending: true, processing: true} : {n: n}; });
-        }, function(e){ if(errCode(e) === 'pending') return {n: n, pending: true, processing: st === 'processing'}; throw e; });
+        }, function(e){
+          if(errCode(e) !== 'pending') throw e;
+          if(st === 'failed'){ statusOf[mk] = 'failed'; requestResume(book, byN[n][0] || B.first); }
+          return {n: n, pending: true, processing: st === 'processing'};
+        });
       }));
     });
   }
@@ -1287,6 +1293,111 @@ var audio = (function(){
     }));
   }
 
+  /* ---- „Czytaj dalej” (wymóg Marcina 04.12.2026 15:12) ----
+     Przy otwarciu Biblioteki (index.html -> warmResume) dla KAŻDEJ książki z zapisaną pozycją (eg_read_pos_<num> — to
+     zdanie, od którego „Czytaj dalej” otwiera stronę):
+      1) gdy audio batcha z pozycją albo następnego nie jest „ready” w manifeście — book_progress {audio_only:true}: Worker
+         zapamiętuje pozycję i dogrywa audio tych batchy (batch czytelnika z szybkim startem od pozycji); tekstu NIE zleca.
+         Gdy konektor odrzuci audio_only (stara lista narzędzi w claude.ai), zwykły book_progress z pozycją — tylko jeśli
+         nie zleci płatnego tekstu (żaden batch okna 1…k+LOOKAHEAD nie jest „pending”);
+      2) pobiera do pamięci (RAM + IndexedDB) nagrania WARM_SENTENCES zdań od pozycji (batch k, w razie potrzeby k+1) —
+         „Czytaj dalej” gra od razu, także offline (meta i kawałki z IndexedDB);
+      3) audio jeszcze w przygotowaniu — ponowne sprawdzenie co WARM_RECHECK_MS (najwyżej WARM_MAX razy, karta ukryta =
+         czekanie na powrót); szybki start (meta partial, kilka zdań) trafia tylko do RAM, pełny plik do IndexedDB. */
+  var WARM_SENTENCES = 40, WARM_RECHECK_MS = 20000, WARM_MAX = 30, RESUME_REQ_MS = 10 * 60 * 1000;
+  var warm = Object.create(null);           // book -> {sid, tries, timer}
+  var resumeReq = Object.create(null);      // book -> {sid, t}
+  function resumePositions(){
+    var cur = currentBook(), out = [];
+    (storage.keys ? storage.keys() : []).forEach(function(k){
+      var m = /^eg_read_pos_(\d+)$/.exec(k); if(!m) return;
+      var sid = storage.getItem(k) || '';
+      if(sidOrd(sid) < 0 || bookOf({sid: sid}) !== +m[1]) return;
+      out.push({book: +m[1], sid: sid, t: +meta[k] || 0});
+    });
+    out.sort(function(a, b){ return (b.book === cur) - (a.book === cur) || b.t - a.t; });
+    return out;
+  }
+  /* zgłoszenie pozycji tylko dla audio (throttling per książka; nowa pozycja = od razu) */
+  function requestResume(book, sid, list){
+    book = parseInt(book, 10); sid = String(sid || '');
+    if(!(book > 0) || audioOff || mcpState === 'off') return Promise.resolve(null);
+    var last = resumeReq[book], now = Date.now();
+    if(last && last.sid === sid && now - last.t < RESUME_REQ_MS) return Promise.resolve(null);
+    resumeReq[book] = {sid: sid, t: now};
+    return mcpCall('book_progress', {book: String(book), sentence_id: sid || null, audio_only: true}).then(function(r){
+      manifest(book, true).catch(function(){});
+      return r;
+    }, function(e){
+      var c = errCode(e);
+      if(c === 'no_mcp' || /^tool_error:/.test(c)) return null;     // decyzja Workera (np. zdanie spoza manifestu) — bez drogi zapasowej
+      /* konektor bez audio_only: zwykły progress tylko, gdy nie zleci tekstu (koszt modelu) */
+      return (list ? Promise.resolve(list) : batchList(book)).then(function(L){
+        var k = batchOf(L, sid);
+        var paid = L.some(function(b){ return b.n <= Math.max(k + LOOKAHEAD, START_BATCHES) && b.text === 'pending'; });
+        if(!k || paid) return null;
+        return mcpCall('book_progress', {book: String(book), sentence_id: sid}).catch(function(){ return null; });
+      }).catch(function(){ return null; });
+    });
+  }
+  /* pobranie nagrań n zdań od pozycji: sentences z meta batcha k (i k+1) -> kawałki (priorytet 1, bez anulowania) */
+  function warmFetch(book, sid, k, list){
+    var o = sidOrd(sid), left = WARM_SENTENCES, state = 'ready', ns = [k];
+    if(list.some(function(b){ return b.n === k + 1 && b.text === 'ready'; })) ns.push(k + 1);
+    var step = function(i){
+      if(i >= ns.length || left <= 0) return Promise.resolve(state);
+      var n = ns[i];
+      return getMeta(book, n).then(function(M){
+        var es = (M.m.sentences || []).filter(function(e){ return e && e.sid != null && +e.b1 > +e.b0 && sidOrd(e.sid) >= o; }).slice(0, left);
+        left -= es.length;
+        if(M.m.partial) state = 'partial';
+        var ks = {}; es.forEach(function(e){ chunksOf(e).forEach(function(c){ ks[c] = 1; }); });
+        return Promise.all(Object.keys(ks).map(function(c){ return ensureChunk(book, n, +c, M, 1, -1).catch(function(){ state = 'error'; }); }))
+          .then(function(){ return M.m.partial ? state : step(i + 1); });   // partial: dalsze zdania tego batcha jeszcze w drodze
+      }, function(e){
+        if(i === 0) state = errCode(e) === 'pending' ? 'pending' : 'error';
+        return state;
+      });
+    };
+    return step(0);
+  }
+  function warmBook(book, sid){
+    var W = warm[book] || (warm[book] = {sid: sid, tries: 0, timer: null});
+    if(W.sid !== sid){ W.sid = sid; W.tries = 0; }
+    clearTimeout(W.timer); W.timer = null;
+    return batchList(book).then(function(list){
+      var k = batchOf(list, sid), B = list.filter(function(b){ return b.n === k; })[0];
+      if(!k || !B) return {book: book, state: 'nopos'};
+      if(B.text && B.text !== 'ready') return {book: book, k: k, state: 'notext'};
+      var want = list.filter(function(b){ return (b.n === k || b.n === k + 1) && b.text === 'ready'; });
+      var req = want.some(function(b){ return b.audio !== 'ready'; }) ? requestResume(book, sid, list) : Promise.resolve(null);
+      return req.then(function(){ return warmFetch(book, sid, k, list); }).then(function(st){ return {book: book, k: k, state: st}; });
+    }).catch(function(){ return {book: book, state: 'error'}; }).then(function(r){
+      // dalsze sprawdzanie: w przygotowaniu albo szybki start; Czytanie tej książki samo odpytuje (prepare)
+      if((r.state === 'pending' || r.state === 'partial' || r.state === 'error') && ++W.tries < WARM_MAX && W.sid === sid){
+        var tick = function(){
+          W.timer = null;
+          if(chapterKey.indexOf(book + '|') === 0 || W.sid !== sid) return;
+          if(document.hidden){ var f = function(){ document.removeEventListener('visibilitychange', f); if(!document.hidden) tick(); }; document.addEventListener('visibilitychange', f); return; }
+          manifest(book, true).catch(function(){}).then(function(){ warmBook(book, sid); });
+        };
+        W.timer = setTimeout(tick, WARM_RECHECK_MS);
+      }
+      return r;
+    });
+  }
+  /* Biblioteka: wszystkie książki z pozycją, po kolei (bieżąca najpierw), żeby nie zalać konektora */
+  var warmRun = null;
+  function warmResume(){
+    if(warmRun) return warmRun;
+    var ps = resumePositions(), out = [];
+    var p = ps.reduce(function(acc, x){
+      return acc.then(function(){ return warmBook(x.book, x.sid).then(function(r){ out.push(r); }); });
+    }, Promise.resolve()).then(function(){ warmRun = null; return out; }, function(){ warmRun = null; return out; });
+    warmRun = p;
+    return p;
+  }
+
   /* ---- stan synchroniczny ---- */
   function sidsOf(req){
     if(req.word) return [req.word.sid];
@@ -1303,7 +1414,8 @@ var audio = (function(){
       var L = sidLoc[book + '|' + sids[i]];
       if(!L){
         var bl = batchLists[book], n = bl ? batchOf(bl.list, sids[i]) : 0, mk = book + '|' + n;
-        if(n && (statusOf[mk] || (metas[mk] && metas[mk].m && metas[mk].m.partial))) st = st || 'pending';  // partial: reszta w drodze
+        if(n && statusOf[mk] === 'failed') st = st || 'failed';
+        else if(n && (statusOf[mk] || (metas[mk] && metas[mk].m && metas[mk].m.partial))) st = st || 'pending';  // partial: reszta w drodze
         else if(n && metas[mk] && metas[mk].m) st = st || 'missing';      // meta jest, zdania w niej brak
         else if(audioOff || (mcpState === 'off' && !(bl && bl.src === 'idb'))) st = st || 'off';
         else need = true;
@@ -1321,7 +1433,7 @@ var audio = (function(){
       segs.push({sid: sids[i], t0: t, t1: t + d}); t += d;
       if(!req.word && i < sids.length - 1){ var gm = M && M.m || {}; prevGap = gapFrames(ps, L.alt && e === L.alt.e ? metaOfV(L.alt.V) || gm : gm); }
     }
-    if(need) return {state: st === 'pending' ? 'pending' : 'loading'};
+    if(need) return {state: st === 'pending' || st === 'failed' ? st : 'loading'};
     if(st) return {state: st};
     var clip = null;
     if(req.word){
@@ -1490,6 +1602,7 @@ var audio = (function(){
           emit({id: id, state: s2 === 'ready' ? 'idle' : s2, reason: 'loaded'});
         });
       } else emit({id: id, state: r.state});
+      if(r.state === 'failed') requestResume(bookOf(req), sidsOf(req)[0]);
       return {state: r.state, message: MSG[r.state]};
     }
     var a = elem(), s = ++seq;
@@ -1524,8 +1637,9 @@ var audio = (function(){
 
   return {
     unlock: unlock, play: play, toggle: toggle, stop: stop, current: current, onState: onState,
-    status: status, prepare: prepare, prefetch: prefetch, message: function(st){ return MSG[st] || ''; },
+    status: status, prepare: prepare, prefetch: prefetch, warmResume: warmResume, message: function(st){ return MSG[st] || ''; },
     __clear: function(){ listeners.length = 0; },
+    __warm: function(){ var o = {}; Object.keys(warm).forEach(function(b){ o[b] = {sid: warm[b].sid, tries: warm[b].tries, timer: !!warm[b].timer}; }); return o; },
     __debug: function(){ return {ramBytes: ramBytes, chunks: ram.size, metas: Object.keys(metas), queue: queue.length, running: running,
                                  idb: idbOk, lruBytes: lruBytes, unlocked: unlocked, off: audioOff, el: el, lastClip: lastClip, lastSegs: lastSegs}; }
   };
