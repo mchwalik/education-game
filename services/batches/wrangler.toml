@@ -81,6 +81,13 @@ MAX_AUDIO_IN_FLIGHT = "3"
 MAX_AUDIO_BATCHES_PER_CALL = "4"
 # Cron dokańcza audio książek z postępem z ostatnich N godzin.
 AUDIO_WHOLE_BOOK_HOURS = "24"
+# „Czytaj dalej” (04.12.2026): cron (co 5 min, przed trybem „cała książka”) pilnuje gotowego audio batcha z pozycją
+# czytelnika i następnego dla KAŻDEJ książki (pozycje z book_progress bez wygasania + lista books/ z gałęzi wyników).
+AUDIO_RESUME = "true"
+AUDIO_RESUME_PER_TICK = "2"
+AUDIO_RESUME_MAX_IN_FLIGHT = "4"
+AUDIO_RESUME_BOOKS_PER_TICK = "5"
+AUDIO_RESUME_OK_HOURS = "6"
 # Blokada zleconego audio (synteza ~20 min/batch); trwający run przedłuża ją, zakończony bez audio zwalnia.
 AUDIO_LOCK_TTL_SECONDS = "3600"
 # Kawałek book_audio: 196608 B = 262144 znaków base64 (jak MCP_CHUNK_CHARS); więcej Worker nie zwróci.
