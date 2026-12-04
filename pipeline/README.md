@@ -116,6 +116,22 @@ drugi raz; zmienia się tylko podział zdań na porcje przy krawędziach okna) �
 batcha (raport: `window`). Czytelnicy (Worker, aplikacja, szybki start audio) mogą czytać `NNN.partial.json`, gdy `NNN.json`
 jeszcze nie ma (404) — do zrobienia po ich stronie.
 
+### Szybki start audio z samego angielskiego (od 04.12.2026, gałąź audio-from-en)
+
+Przed wywołaniami modelu językowego (zaraz po segmentacji i anotacji) ten sam plik `NNN.partial.json` jest zapisywany w wersji
+**tylko po angielsku**: `partial.en_only = true`, `pl = ""`, bez fraz, glos i gier, co najmniej 8 zdań od `from_sid` (okno
+audio), w tle (raport: `window_en`). `sentence_id`, `text` i tokeny (`t`, `upos`, `lem`, `sep`) są te same co w pełnym `NNN.json`
+(enrich nie zmienia tokenów, tylko dopisuje `gl`/`ctx`/`ph`), więc czasy wyrazów audio `words[[ti,…]]` pasują do pełnego batcha;
+klucz cache zdania audio (`sentence_key`) też jest ten sam. Kolejność na gałęzi: EN → okno z tłumaczeniem → pełny batch →
+usunięcie pliku częściowego. Kontrakt: `validate_batch_partial` przyjmuje `en_only: true` (wtedy wszystkie `pl` puste).
+
+`book.yml` z `from_sid` uruchamia job `audio_quick` (audio.yml z `quick_only` + `wait_text`) **równolegle z `build`**, zależny
+tylko od `params`: środowisko audio i model Kokoro ładują się od razu, potem `eg_pipeline.audio_text` czeka (Contents API, co
+1 s; najwyżej `EG_AUDIO_TEXT_WAIT` = 300 s) na plik częściowy (EN albo z tłumaczeniem) lub pełny batch. Etap 1 syntetyzuje
+i publikuje `EG_AUDIO_QUICK_FIRST` (2) zdania (meta `partial: true`), etap 2 dokłada resztę okna `EG_AUDIO_QUICK_SENTENCES`
+(8; zdania etapu 1 z cache). Job `audio` po tekście nie dostaje już `from_sid`. Worker: `book_batch {partial: true}` oddaje
+`NNN.partial.json`.
+
 Pozostałe przyspieszenia z tej samej gałęzi: `ctx` (align) liczony w tle po każdej odpowiedzi (`EG_ALIGN_WORKERS`), czas
 każdego zapytania w logu (`[llm] <custom_id> <etap>: X s`) i raporcie (`llm.timings`, `llm.request_seconds`), model align
 pobierany w workflow curl-em w tle od startu joba (`EG_ALIGN_LOCAL_DIR`, znacznik `.complete`), status `processing` w tle.
