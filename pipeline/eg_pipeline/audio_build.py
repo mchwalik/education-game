@@ -74,7 +74,16 @@ assert 72 * BITRATE % SAMPLE_RATE == 0 and BITRATE // 1000 in _MPEG2_L3_KBPS and
 FRAME_HDR2 = (_MPEG2_L3_KBPS.index(BITRATE // 1000) << 4) | (_MPEG2_RATES.index(SAMPLE_RATE) << 2)
 DEFAULT_VOICE = "af_heart"
 SPEED = 1.0
-TAIL_SILENCE_S = 0.30  # pauza po zdaniu (tryb ciągły brzmi jak lektor; wycinek pojedynczego zdania nie kończy się ucięciem)
+# Pauza między zdaniami (04.12.2026, tor „pauza w aplikacji”): NIE jest już doklejana do pliku (było 0,30 s ciszy po każdym
+# zdaniu ≈ 6 % bajtów książki) — meta niesie `gap_s`, a aplikacja (EG.audio) wstawia ją przy odtwarzaniu kwestii.
+# W pliku zostaje tylko margines: po ostatniej ramce 10 ms głośniejszej niż TAIL_QUIET_DB względem szczytu zdania musi być
+# co najmniej MIN_TAIL_S ciszy (brakujące zera dopełniane). Pomiar surowych fal 04.12.2026 (8 zdań): Phonon kończy się
+# 0,51–0,75 s poniżej -50 dB (dopełnienie nie występuje), Kokoro 0,04–0,24 s (dopełnienie rzadko, do MIN_TAIL_S).
+GAP_S = 0.30  # rekomendowana pauza po zdaniu w odtwarzaniu ciągłym (meta.gap_s)
+MIN_TAIL_S = 0.05
+TAIL_QUIET_DB = -50.0
+TAIL_SILENCE_S = 0.0  # stałe dopełnienie (było 0.30)
+TAIL_KEY = f"{TAIL_SILENCE_S}+min{MIN_TAIL_S}@{TAIL_QUIET_DB}"  # w kluczu cache zdań (zmiana -> nowe klucze)
 AUDIO_STATUSES = ("pending", "processing", "ready", "failed")
 # Wersja normalizacji tekstu, słownika homografów, dopasowania wyrazów i ustawień kodera: zmiana -> nowe klucze cache zdań.
 AUDIO_VERSION = 2
@@ -625,6 +634,34 @@ MIN_RATIO = 0.55  # podobieństwo fonemów zdania i wyrazów poniżej -> words: 
 MAX_MISSING = 0.2  # odsetek tokenów bez własnych fonemów powyżej -> words: null
 
 
+def tail_pad(audio, sr: int = SAMPLE_RATE, frame_s: float = 0.01, min_tail: float = MIN_TAIL_S,
+             quiet_db: float = TAIL_QUIET_DB) -> int:
+    """Liczba zer do dopisania, żeby po ostatniej głośnej ramce (> quiet_db względem szczytu) było ≥ min_tail ciszy."""
+    import numpy as np
+
+    a = np.asarray(audio, dtype=np.float32)
+    f = max(1, int(frame_s * sr))
+    n = len(a) // f
+    if n == 0:
+        return int(min_tail * sr)
+    rms = np.sqrt((a[: n * f].reshape(n, f) ** 2).mean(1))
+    if float(rms.max()) <= 0:
+        return 0
+    loud = np.nonzero(rms > float(rms.max()) * 10 ** (quiet_db / 20))[0]
+    end = (int(loud[-1]) + 1) * f
+    return max(0, int(round(min_tail * sr)) - (len(a) - end))
+
+
+def with_tail(audio):
+    """Fala + stała cisza TAIL_SILENCE_S + dopełnienie do marginesu MIN_TAIL_S (bez ucięcia wybrzmienia)."""
+    import numpy as np
+
+    a = np.asarray(audio, dtype=np.float32)
+    a = np.concatenate([a, np.zeros(int(TAIL_SILENCE_S * SAMPLE_RATE), dtype=np.float32)])
+    pad = tail_pad(a)
+    return np.concatenate([a, np.zeros(pad, dtype=np.float32)]) if pad else a
+
+
 def synth_sentence(engine: Engine, sentence: dict) -> tuple[object, list[list[float]] | None, str, dict]:
     import numpy as np
 
@@ -644,7 +681,7 @@ def synth_sentence(engine: Engine, sentence: dict) -> tuple[object, list[list[fl
         words = None
     else:
         words = tighten(words, audio)
-    audio = np.concatenate([np.asarray(audio, dtype=np.float32), np.zeros(int(TAIL_SILENCE_S * SAMPLE_RATE), dtype=np.float32)])
+    audio = with_tail(audio)
     return audio, words, ph2, q
 
 
@@ -698,7 +735,7 @@ def phonon_post(audio, spoken: list[str], tokens_n: int) -> tuple[object, list[l
     else:
         words = tighten(words, audio, snap_first=FA_SNAP_FIRST_S)
     q["fa_cpu_s"] = round(time.process_time() - t0, 3)
-    audio = np.concatenate([np.asarray(audio, dtype=np.float32), np.zeros(int(TAIL_SILENCE_S * SAMPLE_RATE), dtype=np.float32)])
+    audio = with_tail(audio)
     return audio, words, q
 
 
@@ -769,11 +806,11 @@ def sentence_key(sentence: dict, voice: str, engine: str = "kokoro") -> str:
 
         raw = json.dumps({"v": AUDIO_VERSION, "engine": engine, "model": PHONON["id"], "voice": voice, "seed": PHONON_SEED,
                           "temp": PHONON_TEMPERATURE, "text_v": PHONON_TEXT_VERSION, "fa": FA_MODEL["id"], "fa_v": PHONON_FA_VERSION,
-                          "enc": FFMPEG_ENCODE, "tail": TAIL_SILENCE_S, "text": sentence["text"], "tokens": tokens},
+                          "enc": FFMPEG_ENCODE, "tail": TAIL_KEY, "text": sentence["text"], "tokens": tokens},
                          ensure_ascii=False, sort_keys=True)
         return hashlib.sha256(raw.encode()).hexdigest()
     raw = json.dumps({"v": AUDIO_VERSION, "model": MODEL["id"], "voices": VOICES["id"], "voice": voice, "speed": SPEED,
-                      "enc": FFMPEG_ENCODE, "tail": TAIL_SILENCE_S, "text": sentence["text"], "tokens": tokens,
+                      "enc": FFMPEG_ENCODE, "tail": TAIL_KEY, "text": sentence["text"], "tokens": tokens,
                       "upos": [t.get("upos") for t in sentence.get("tokens") or []]}, ensure_ascii=False, sort_keys=True)
     return hashlib.sha256(raw.encode()).hexdigest()
 
@@ -963,7 +1000,7 @@ def build_batch(batch: dict, num: int | str, n: int, engine, voice: str, cache_d
     meta = {"v": 1, "book": str(num), "n": int(n), "voice": voice, "format": "mp3", "bitrate": BITRATE,
             "sample_rate": SAMPLE_RATE, "bytes": len(data), "asset": asset_name(n), "release": release_tag(num),
             "sentences": out_sents, "created": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-            "encoder_delay": round(dsec, 6), "engine": {"model": MODEL["id"], "speed": SPEED, "audio_version": AUDIO_VERSION}}
+            "encoder_delay": round(dsec, 6), "gap_s": GAP_S, "engine": {"model": MODEL["id"], "speed": SPEED, "audio_version": AUDIO_VERSION}}
     if phonon:
         from .forced_align import FA_MODEL
 
@@ -986,7 +1023,7 @@ SID_RE = re.compile(r"^g[1-9][0-9]*:c[0-9]{2,}:s[0-9]{4,}$")
 
 
 def validate_meta(meta: dict, batch: dict | None = None) -> list[str]:
-    """Zgodność z KONTRAKTEM-AUDIO (pola wymagane; dodatkowe: encoder_delay, engine). Pusta lista = OK."""
+    """Zgodność z KONTRAKTEM-AUDIO (pola wymagane; dodatkowe: encoder_delay, engine, partial, gap_s). Pusta lista = OK."""
     err: list[str] = []
     miss = META_KEYS - set(meta)
     if miss:
@@ -1000,6 +1037,9 @@ def validate_meta(meta: dict, batch: dict | None = None) -> list[str]:
         err.append("asset/release niezgodne z n/book")
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", str(meta["created"])):
         err.append("created: ISO 8601 UTC")
+    if "gap_s" in meta and not (isinstance(meta["gap_s"], (int, float)) and not isinstance(meta["gap_s"], bool)
+                                and 0 <= meta["gap_s"] <= 2):
+        err.append("gap_s: liczba sekund 0..2")
     pos = 0
     toks = {s["sentence_id"]: len(s.get("tokens") or []) for s in sentences_of(batch)} if batch else None
     sids = [s.get("sid") for s in meta["sentences"]]

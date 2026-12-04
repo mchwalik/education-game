@@ -547,3 +547,74 @@ def test_real_kokoro_sentence(tmp_path):
     audio, words, ph, q = ab.synth_sentence(eng, s)
     assert "ɹˈɛd" in ph and words is not None and len(words) == 6 and q["ratio"] > 0.7
     assert all(words[i][1] <= words[i + 1][1] for i in range(5))
+
+
+# --- pauza między zdaniami w aplikacji (meta.gap_s) zamiast ciszy w pliku ---------------------------------------------------
+def test_tail_pad_only_when_margin_missing():
+    import numpy as np
+
+    sr = ab.SAMPLE_RATE
+    tone = (0.4 * np.sin(np.arange(sr) * 2 * np.pi * 220 / sr)).astype("f4")
+    # mowa do samego końca -> dopełnienie do MIN_TAIL_S
+    assert ab.tail_pad(tone) == int(round(ab.MIN_TAIL_S * sr))
+    # 0,5 s ciszy modelu po mowie (jak Phonon) -> nic nie dopisujemy
+    assert ab.tail_pad(np.concatenate([tone, np.zeros(sr // 2, "f4")])) == 0
+    # szum poniżej progu -50 dB liczy się jako cisza
+    quiet = (0.4 * 10 ** (-60 / 20) * np.ones(sr // 2)).astype("f4")
+    assert ab.tail_pad(np.concatenate([tone, quiet])) == 0
+    # 20 ms ciszy -> dopełnienie do 50 ms (ramki 10 ms)
+    assert ab.tail_pad(np.concatenate([tone, np.zeros(480, "f4")])) == int(round(ab.MIN_TAIL_S * sr)) - 480
+    assert len(ab.with_tail(tone)) == len(tone) + int(round(ab.MIN_TAIL_S * sr))
+    assert ab.TAIL_SILENCE_S == 0.0 and ab.GAP_S == 0.3
+
+
+def test_sentence_key_changes_with_tail_policy(monkeypatch):
+    s = {"text": "Hello.", "tokens": [{"t": "Hello."}]}
+    k = ab.sentence_key(s, "Easton", "phonon-31m")
+    monkeypatch.setattr(ab, "TAIL_KEY", "0.3")
+    assert ab.sentence_key(s, "Easton", "phonon-31m") != k
+
+
+@needs_mp3
+def test_meta_gap_s_and_no_fixed_silence(tmp_path):
+    batch = _batch()
+    data, meta, _ = ab.build_batch(batch, 45, 7, FakeEngine(), "af_heart", tmp_path, delay_samples=1105)
+    assert meta["gap_s"] == ab.GAP_S and ab.validate_meta(meta, batch) == []
+    assert ab.validate_meta(dict(meta, gap_s="0.3"), batch) and ab.validate_meta(dict(meta, gap_s=-1), batch)
+    old = {k: v for k, v in meta.items() if k != "gap_s"}
+    assert ab.validate_meta(old, batch) == []  # stare batche bez pola nadal zgodne z kontraktem
+    # pole zdania bez zmian; plik nie ma już 0,3 s ciszy po zdaniu (FakeEngine kończy się mową -> tylko margines)
+    v = ab.verify_audio(data, meta)
+    assert v["errors"] == []
+
+
+def _silence_frame(hdr: bytes) -> bytes:
+    """Ramka ciszy MPEG-2 L3 mono — ta sama konstrukcja co silenceFrame() w artifact-kokoro/eg-core.js: nagłówek ramki
+    zdania, side info i dane = zera (main_data_begin 0, part2_3_length 0 -> same zera po dekodowaniu)."""
+    return bytes(hdr[:4]) + bytes(ab.FRAME_BYTES - 4)
+
+
+@needs_mp3
+@pytest.mark.parametrize("backend", ["lame", "ffmpeg"])
+def test_app_silence_frames_decode_to_zeros(monkeypatch, backend):
+    import numpy as np
+
+    if backend == "lame" and not HAS_LIBS or backend == "ffmpeg" and not HAS_FFMPEG:
+        pytest.skip(backend)
+    monkeypatch.setenv("EG_MP3_BACKEND", backend)
+    sr = ab.SAMPLE_RATE
+    tone = (0.4 * np.sin(np.arange(sr // 2) * 2 * np.pi * 300 / sr)).astype("f4")
+    a = ab.encode_mp3(ab.with_tail(tone))
+    k = round(ab.GAP_S / (ab.FRAME_SAMPLES / sr))
+    gap = _silence_frame(a[:4]) * k
+    ab.check_frames(gap)
+    y = ab.decode_mp3(a + gap + a)
+    na = len(a) // ab.FRAME_BYTES * ab.FRAME_SAMPLES
+    assert len(y) == 2 * na + k * ab.FRAME_SAMPLES  # każda ramka ciszy = 576 próbek (24 ms)
+    # pierwsze 576+529 próbek ramek ciszy to wybrzmienie nakładki IMDCT/filtrów poprzedniej ramki (tam już cisza z marginesu)
+    mid = y[na + 2 * ab.FRAME_SAMPLES: na + k * ab.FRAME_SAMPLES]
+    assert float(np.abs(mid).max()) < 1e-4
+    # druga kopia zdania zdekodowana identycznie jak samodzielnie (stan dekodera po ciszy = jak po zdaniu)
+    solo = ab.decode_mp3(a)
+    tail = y[na + k * ab.FRAME_SAMPLES:]
+    assert float(np.abs(tail[2000:] - solo[2000:]).max()) < 1e-3
