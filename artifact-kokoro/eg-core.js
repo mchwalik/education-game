@@ -842,6 +842,7 @@ var audio = (function(){
   var PENDING_RECHECK_MS = 60000;           // batch „w przygotowaniu”: ponowne sprawdzenie manifestu
   var QUICK_RECHECK_MS = 15000;             // batch processing (szybki start: meta partial kilku zdań) — częściej
   var PARTIAL_TTL_MS = 15000;               // meta partial:true (tymczasowa) — krótko, pełna podmienia ją po scaleniu
+  var QUICK_MAX = 40;                       // najwyżej ~10 min szybkiego sprawdzania na rozdział, potem co PENDING_RECHECK_MS
   var SILENT = 'data:audio/mpeg;base64,//NExAAAAANIAAAAAExBTUUzLjEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMu//NExFMAAANIAAAAADEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMu//NExKYAAANIAAAAADEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NExKwAAANIAAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NExKwAAANIAAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV';
   var MSG = {
     loading: 'Ładuję nagranie… Stuknij ponownie za chwilę.',
@@ -1019,18 +1020,34 @@ var audio = (function(){
   /* ---- meta batcha ---- */
   function indexMeta(book, n, m){
     var mk = book + '|' + n;
-    var V = book + '|' + n + '|' + String(m.release || '') + '|' + String(m.asset || '') + '|' + (+m.bytes || 0);
-    var old = metas[mk];
-    if(old && old.V !== V) Object.keys(sidLoc).forEach(function(k){ if(sidLoc[k].mk === mk) delete sidLoc[k]; });
-    (m.sentences || []).forEach(function(e){ if(e && e.sid != null && +e.b1 > +e.b0) sidLoc[book + '|' + e.sid] = {mk: mk, e: e}; });
+    // partial: ta sama nazwa assetu co plik pełny (podmieniany --clobber) — created odróżnia każdą wersję tymczasową
+    var V = book + '|' + n + '|' + String(m.release || '') + '|' + String(m.asset || '') + '|' + (+m.bytes || 0) +
+            (m.partial ? '|p' + String(m.created || '') : '');
+    var old = metas[mk], alt = null;
+    if(old && old.V && old.V !== V){
+      if(old.m && old.m.partial){                                   // partial -> nowa wersja: stare kawałki tylko jako zapas
+        alt = Object.create(null); delete pinned[old.V]; delete etags[old.V];
+      }
+      Object.keys(sidLoc).forEach(function(k){
+        if(sidLoc[k].mk !== mk) return;
+        if(alt) alt[k] = {V: old.V, e: sidLoc[k].e};
+        delete sidLoc[k];
+      });
+    }
+    (m.sentences || []).forEach(function(e){
+      if(!(e && e.sid != null && +e.b1 > +e.b0)) return;
+      var k = book + '|' + e.sid;
+      sidLoc[k] = alt && alt[k] ? {mk: mk, e: e, alt: alt[k]} : {mk: mk, e: e};
+    });
     metas[mk] = {m: m, V: V, t: Date.now(), p: null};
-    delete statusOf[mk];
+    if(m.partial) statusOf[mk] = 'pending'; else delete statusOf[mk];
     return metas[mk];
   }
   function validMeta(m){ return m && typeof m === 'object' && Array.isArray(m.sentences) && +m.bytes > 0; }
-  function getMeta(book, n){
+  /* force: pomiń pamięć (manifest mówi „ready”, a w pamięci jest jeszcze meta partial) */
+  function getMeta(book, n, force){
     var mk = book + '|' + n, c = metas[mk];
-    if(c && c.m && Date.now() - c.t < (c.m.partial ? PARTIAL_TTL_MS : META_TTL_MS)) return Promise.resolve(c);
+    if(!force && c && c.m && Date.now() - c.t < (c.m.partial ? PARTIAL_TTL_MS : META_TTL_MS)) return Promise.resolve(c);
     if(c && c.p) return c.p;
     var p = audioCall('book_audio_meta', {book: String(book), n: n}).then(function(r){
       var m = r && r.meta && !r.sentences ? r.meta : r;
@@ -1060,7 +1077,7 @@ var audio = (function(){
         if(r.total != null && +r.total !== total) throw mcpErr('audio_changed', 'book_audio: total ' + r.total + ' != ' + total);
         var et = r.etag == null ? '' : String(r.etag);
         if(etags[M.V] == null) etags[M.V] = et;
-        else if(etags[M.V] !== et){ delete metas[book + '|' + n]; delete etags[M.V]; throw mcpErr('audio_changed', 'book_audio: plik zmienił się'); }
+        else if(etags[M.V] !== et){ var cm = metas[book + '|' + n]; if(cm && cm.V === M.V) delete metas[book + '|' + n]; delete etags[M.V]; throw mcpErr('audio_changed', 'book_audio: plik zmienił się'); }
         var u = b64ToU8(r.data_b64);
         if(!u.length) throw mcpErr('bad_chunk', 'book_audio: pusty kawałek');
         if(off + u.length > to) u = u.subarray(0, to - off);          // `to` włącznie po stronie serwera — nadmiar odcięty
@@ -1077,12 +1094,13 @@ var audio = (function(){
     var key = M.V + '|' + k;
     var u = ramGet(key); if(u) return Promise.resolve(u);
     if(inflight[key]){ bump(key, prio); return inflight[key]; }
-    var p = idbGet('chunks', key).then(function(ab){
+    var tmp = !!M.m.partial;                                       // plik tymczasowy (szybki start): tylko RAM, nigdy IndexedDB
+    var p = (tmp ? Promise.resolve(null) : idbGet('chunks', key)).then(function(ab){
       if(ab && ab.byteLength){ var x = new Uint8Array(ab); ramPut(key, x); lruTouch(key); return x; }
       return new Promise(function(res, rej){
         queue.push({key: key, prio: prio, gen: gen, run: function(){ return fetchChunk(book, n, k, M); }, res: res, rej: rej});
         pump();
-      }).then(function(x){ ramPut(key, x); idbSaveChunk(key, x); return x; });
+      }).then(function(x){ ramPut(key, x); if(!tmp) idbSaveChunk(key, x); return x; });
     });
     inflight[key] = p;
     p.then(function(){ delete inflight[key]; }, function(){ delete inflight[key]; });
@@ -1117,7 +1135,8 @@ var audio = (function(){
         var st = (list.filter(function(b){ return b.n === n; })[0] || {}).audio;
         // processing: może już być szybki start (meta partial z kilkoma zdaniami od miejsca czytelnika)
         if(st && st !== 'ready' && st !== 'processing'){ statusOf[mk] = st === 'failed' ? 'failed' : 'pending'; return {n: n, pending: true}; }
-        return getMeta(book, n).then(function(M){
+        var cm = metas[mk];
+        return getMeta(book, n, st === 'ready' && !!(cm && cm.m && cm.m.partial)).then(function(M){
           if(opts.pin) pinned[M.V] = 1;
           var ks = {};
           byN[n].forEach(function(sid){ var L = sidLoc[book + '|' + sid]; if(L) chunksOf(L.e).forEach(function(k){ ks[k] = 1; }); });
@@ -1133,23 +1152,35 @@ var audio = (function(){
       }));
     });
   }
-  var chapterKey = '', recheck = null;
+  var chapterKey = '', recheck = null, quickN = 0, onVisible = null;
+  /* karta ukryta: ponowne sprawdzenie dopiero po powrocie (bez wywołań MCP w tle) */
+  document.addEventListener('visibilitychange', function(){
+    if(document.hidden || !onVisible) return;
+    var f = onVisible; onVisible = null; f();
+  });
   /* Czytanie: wejście w rozdział / zmiana strony. Najpierw zdania bieżącej strony, potem całe batche rozdziału w tle. */
   function prepare(book, chapterSids, pageSids){
     book = parseInt(book, 10); if(!(book > 0)) return Promise.resolve(null);
     chapterSids = (chapterSids || []).filter(Boolean);
     var ck = book + '|' + (chapterSids[0] || '') + '|' + chapterSids.length;
     var fresh = ck !== chapterKey;
-    if(fresh){ chapterKey = ck; bgGen++; pinned = Object.create(null); }
-    clearTimeout(recheck);
+    if(fresh){ chapterKey = ck; bgGen++; pinned = Object.create(null); quickN = 0; }
+    clearTimeout(recheck); onVisible = null;
     var g = bgGen;
     return batchList(book).then(function(list){
       var ns = {}; chapterSids.forEach(function(sid){ var n = batchOf(list, sid); if(n) ns[n] = 1; });
       return fetchSids(book, (pageSids || []).filter(Boolean), {whole: true, pin: true, wholeNs: Object.keys(ns).map(Number)});
     }).then(function(r){
       if((r || []).some(function(x){ return x.pending; }) && g === bgGen){
-        var wait = (r || []).some(function(x){ return x.processing; }) ? QUICK_RECHECK_MS : PENDING_RECHECK_MS;
-        recheck = setTimeout(function(){ if(g === bgGen){ manifest(book, true).catch(function(){}).then(function(){ prepare(book, chapterSids, pageSids); }); } }, wait);
+        // processing: co 15 s (manifest z pamięci 15 s + book_audio_meta na batch), najwyżej QUICK_MAX razy na rozdział
+        var quick = (r || []).some(function(x){ return x.processing; }) && quickN < QUICK_MAX;
+        if(quick) quickN++;
+        var tick = function(){
+          if(g !== bgGen) return;
+          if(document.hidden){ onVisible = tick; return; }
+          manifest(book, !quick).catch(function(){}).then(function(){ if(g === bgGen) prepare(book, chapterSids, pageSids); });
+        };
+        recheck = setTimeout(tick, quick ? QUICK_RECHECK_MS : PENDING_RECHECK_MS);
       }
       return r;
     }).catch(function(e){ return null; });
@@ -1174,24 +1205,24 @@ var audio = (function(){
     if(req.word && !req.word.sid) return {state: 'noword'};
     var book = bookOf(req), sids = sidsOf(req);
     if(!book || !sids.length) return {state: req.word ? 'noword' : 'missing'};
-    var parts = [], segs = [], t = 0, need = false, st = null;
+    var parts = [], segs = [], t = 0, need = false, st = null, wordE = null;
     for(var i = 0; i < sids.length; i++){
       var L = sidLoc[book + '|' + sids[i]];
       if(!L){
         var bl = batchLists[book], n = bl ? batchOf(bl.list, sids[i]) : 0, mk = book + '|' + n;
-        if(n && statusOf[mk]) st = st || 'pending';
+        if(n && (statusOf[mk] || (metas[mk] && metas[mk].m && metas[mk].m.partial))) st = st || 'pending';  // partial: reszta w drodze
         else if(n && metas[mk] && metas[mk].m) st = st || 'missing';      // meta jest, zdania w niej brak
         else if(audioOff || (mcpState === 'off' && !(bl && bl.src === 'idb'))) st = st || 'off';
         else need = true;
         continue;
       }
-      var M = metas[L.mk], e = L.e;
-      chunksOf(e).forEach(function(k){
-        var u = ram.get(M.V + '|' + k);
-        if(!u){ need = true; return; }
-        var a = Math.max(+e.b0, k * CH) - k * CH, z = Math.min(+e.b1, (k + 1) * CH) - k * CH;
-        parts.push(u.subarray(a, z));
-      });
+      var M = metas[L.mk], e = L.e, ps = M && M.V ? partsOf(M.V, e) : null;
+      // po podmianie partial -> pełne: dopóki kawałki pełnego pliku nie dotrą, te same bajty zdania z pliku tymczasowego
+      // (b0/b1 i words zawsze z TEJ SAMEJ wersji co kawałki)
+      if(!ps && L.alt){ var ap = partsOf(L.alt.V, L.alt.e); if(ap){ ps = ap; e = L.alt.e; } }
+      if(!ps){ need = true; continue; }
+      if(req.word && sids[i] === req.word.sid) wordE = e;
+      ps.forEach(function(x){ parts.push(x); });
       var d = +e.dur || 0;
       segs.push({sid: sids[i], t0: t, t1: t + d}); t += d;
     }
@@ -1199,7 +1230,7 @@ var audio = (function(){
     if(st) return {state: st};
     var clip = null;
     if(req.word){
-      var E = sidLoc[book + '|' + req.word.sid].e, a = +req.word.a, b = req.word.b == null ? a : +req.word.b, s0 = Infinity, s1 = -1;
+      var E = wordE || sidLoc[book + '|' + req.word.sid].e, a = +req.word.a, b = req.word.b == null ? a : +req.word.b, s0 = Infinity, s1 = -1;
       (E.words || []).forEach(function(w){ if(w && w[0] >= a && w[0] <= b){ s0 = Math.min(s0, +w[1]); s1 = Math.max(s1, +w[2]); } });
       if(!(s1 > s0)) return {state: 'noword'};
       clip = cutWord(concat(parts), s0, s1, metas[sidLoc[book + '|' + req.word.sid].mk].m);
@@ -1207,6 +1238,15 @@ var audio = (function(){
       return {state: 'ready', parts: [clip.bytes], segs: [{sid: req.word.sid, t0: 0, t1: clip.dur}], clip: clip, dur: clip.dur};
     }
     return {state: 'ready', parts: parts, segs: segs, clip: clip, dur: t};
+  }
+  function partsOf(V, e){
+    var ks = chunksOf(e), out = [];
+    for(var j = 0; j < ks.length; j++){
+      var k = ks[j], u = ram.get(V + '|' + k);
+      if(!u) return null;
+      out.push(u.subarray(Math.max(+e.b0, k * CH) - k * CH, Math.min(+e.b1, (k + 1) * CH) - k * CH));
+    }
+    return out;
   }
   function status(req){ var r = resolve(req); return r.state; }
 
