@@ -9,6 +9,10 @@ name: audio
 # `audio-g<num>` + metadane books/<num>/audio/NNN.json + pole `audio` w manifeście (kolejność: asset -> meta -> manifest).
 # Cache: środowisko audio, model+głosy (klucz = wersja modelu), gotowe zdania (ponowienie syntetyzuje tylko brakujące).
 # Kod: pipeline/eg_pipeline/audio_build.py. Głos: pole `voice` > zmienna repo EG_VOICE > af_heart.
+# Szybki start (from_sid): job `quick` startuje od razu (bez `params` i bez wywołania audio-batch.yml), sam waliduje
+# wejścia i znajduje batch czytelnika w manifeście (first_sid..last_sid), nagrywa EG_AUDIO_QUICK_SENTENCES (8) zdań od
+# miejsca czytelnika -> tymczasowy bNNN.mp3 + audio/NNN.json z `partial: true`. Pełny batch (shardy + scalanie) od niego
+# nie zależy; po wysłaniu tymczasowego pliku kontrola: gdy pełne metadane już są, asset wraca do pełnego pliku.
 
 on:
   workflow_dispatch:
@@ -66,6 +70,180 @@ permissions:
   contents: read
 
 jobs:
+  quick:
+    if: inputs.from_sid != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    name: szybki start
+    # błąd szybkiego startu nie zmienia wyniku runu (pełny batch liczy się osobno: shardy + scalanie)
+    continue-on-error: true
+    # release + asset (gh release upload) i metadane partial na gałęzi (Contents API)
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: pipeline
+    env:
+      FROM_SID: ${{ inputs.from_sid }}
+      QUICK: ${{ vars.EG_AUDIO_QUICK_SENTENCES || '8' }}
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      FORCE: ${{ inputs.force == true || inputs.force == 'true' }}
+      EG_AUDIO_MODELS: ~/.cache/eg-kokoro
+      EG_AUDIO_CACHE: ~/.cache/eg-audio/sent
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # walidacja jak w `params` + batch czytelnika z manifestu + strażnik (tekst ready, audio nie ready) — 1 zapytanie
+      - name: Batch czytelnika i strażnik
+        id: t
+        env:
+          RAW_BOOK: ${{ inputs.book }}
+          RAW_BATCHES: ${{ inputs.batches }}
+          RAW_VOICE: ${{ inputs.voice || vars.EG_VOICE || 'af_heart' }}
+          RAW_TARGET: ${{ inputs.target_branch || 'books' }}
+        run: |
+          args=(quick-target --book "$RAW_BOOK" --batches "$RAW_BATCHES" --from-sid "$FROM_SID" --voice "$RAW_VOICE" --target "$RAW_TARGET")
+          [ "$FORCE" = "true" ] && args+=(--force)
+          python3 -m eg_pipeline.audio_build "${args[@]}"
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        if: steps.t.outputs.skip == 'false'
+        with:
+          python-version: '3.13'
+
+      - name: Cache środowiska audio
+        if: steps.t.outputs.skip == 'false'
+        id: venv-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.venv-eg-audio
+          key: venv-audio-${{ runner.os }}-py3.13-${{ hashFiles('pipeline/requirements-audio.txt') }}
+
+      - name: Zależności audio (tylko gdy brak w cache)
+        if: steps.t.outputs.skip == 'false' && steps.venv-cache.outputs.cache-hit != 'true'
+        run: |
+          python -m venv ~/.venv-eg-audio
+          ~/.venv-eg-audio/bin/pip install -r requirements-audio.txt
+
+      - name: Aktywuj środowisko
+        if: steps.t.outputs.skip == 'false'
+        run: echo "$HOME/.venv-eg-audio/bin" >> "$GITHUB_PATH"
+
+      - name: Cache modelu Kokoro i głosów
+        if: steps.t.outputs.skip == 'false'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/eg-kokoro
+          key: kokoro-v1.0-timestamped-fp32-dd4401a9-voices-v1.0
+
+      - name: Model i głosy (pobranie przy braku w cache, zawsze kontrola sha256)
+        if: steps.t.outputs.skip == 'false'
+        run: python -m eg_pipeline.audio_build models
+
+      # ~1 s zamiast 17–57 s apt-get install ffmpeg; awaryjnie (brak archiwum Ubuntu) ffmpeg z apt
+      - name: Biblioteki MP3 (libmp3lame + libmpg123, sha256)
+        if: steps.t.outputs.skip == 'false'
+        run: |
+          python -m eg_pipeline.audio_build mp3libs || {
+            echo "::warning title=Audio::biblioteki MP3 niedostępne — awaryjnie ffmpeg z apt"
+            sudo apt-get install -y -q --no-install-recommends ffmpeg \
+              || { sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends ffmpeg; }
+          }
+
+      - name: Synteza okna od miejsca czytelnika
+        if: steps.t.outputs.skip == 'false'
+        id: build
+        env:
+          NUM: ${{ steps.t.outputs.num }}
+          BATCH: ${{ steps.t.outputs.batch }}
+          EG_VOICE: ${{ steps.t.outputs.voice }}
+          TARGET_BRANCH: ${{ steps.t.outputs.target }}
+        run: python -m eg_pipeline.audio_build build --book "$NUM" --batch "$BATCH" --window-from "$FROM_SID" --window "$QUICK" --out out/audio
+
+      - name: Pełne audio jeszcze nie opublikowane?
+        if: steps.build.outputs.window == 'true'
+        id: ok
+        env:
+          NUM: ${{ steps.t.outputs.num }}
+          BATCH: ${{ steps.t.outputs.batch }}
+          TARGET_BRANCH: ${{ steps.t.outputs.target }}
+        run: python3 -m eg_pipeline.audio_build partial-ok --book "$NUM" --batch "$BATCH"
+
+      # ta sama nazwa assetu co plik pełny (kontrakt Workera: asset bNNN.mp3); scalanie podmienia go przez --clobber
+      - name: Tymczasowy plik audio do release audio-g<num>
+        if: steps.ok.outputs.partial == 'true'
+        env:
+          NUM: ${{ steps.t.outputs.num }}
+          BATCH: ${{ steps.t.outputs.batch }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          tag="audio-g$NUM"
+          asset="out/audio/b$(printf '%03d' "$BATCH").mp3"
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" --target "$SHA" --prerelease --latest=false --title "Audio: książka $NUM" \
+              --notes "Audio Kokoro (MP3 32 kbps mono 24 kHz) dla batchy książki $NUM; metadane: gałąź books, books/$NUM/audio/NNN.json." \
+              || gh release view "$tag" >/dev/null
+          fi
+          for attempt in 1 2 3; do
+            gh release upload "$tag" "$asset" --clobber && break
+            [ "$attempt" -eq 3 ] && exit 1
+            sleep $((attempt * 3))
+          done
+
+      # wyścig ze scalaniem: gdy pełne metadane pojawiły się w trakcie, tymczasowy plik nie może zostać w release
+      - name: Kontrola po wysłaniu (pełne audio w międzyczasie?)
+        if: steps.ok.outputs.partial == 'true'
+        id: after
+        env:
+          NUM: ${{ steps.t.outputs.num }}
+          BATCH: ${{ steps.t.outputs.batch }}
+          TARGET_BRANCH: ${{ steps.t.outputs.target }}
+        run: python3 -m eg_pipeline.audio_build partial-ok --book "$NUM" --batch "$BATCH"
+
+      - name: Pełny plik ze scalania tego runu (naprawa)
+        if: steps.after.outputs.partial == 'false'
+        continue-on-error: true
+        id: full
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: audio-full-${{ steps.t.outputs.num }}-b${{ steps.t.outputs.batch }}
+          path: pipeline/out/full
+
+      - name: Przywróć pełny plik w release
+        if: steps.after.outputs.partial == 'false'
+        env:
+          NUM: ${{ steps.t.outputs.num }}
+          BATCH: ${{ steps.t.outputs.batch }}
+          FULL_BYTES: ${{ steps.after.outputs.full_bytes }}
+          GH_REPO: ${{ github.repository }}
+          TARGET_BRANCH: ${{ steps.t.outputs.target }}
+        run: |
+          set -euo pipefail
+          name="b$(printf '%03d' "$BATCH").mp3"
+          have=$(gh api "repos/$GH_REPO/releases/tags/audio-g$NUM" --jq ".assets[] | select(.name == \"$name\") | .size")
+          if [ "$have" = "$FULL_BYTES" ]; then echo "asset pełny ($have B) — bez zmian"; exit 0; fi
+          if [ -f "out/full/$name" ] && [ "$(stat -c %s "out/full/$name")" = "$FULL_BYTES" ]; then
+            gh release upload "audio-g$NUM" "out/full/$name" --clobber
+            echo "przywrócono pełny $name ($FULL_BYTES B)"
+            exit 0
+          fi
+          # pełny plik z innego runu: nie ma go tu -> audio batcha do ponownego scalenia (cache zdań: bez syntezy)
+          echo "::error title=Audio::tymczasowy plik nadpisał pełny $name z innego runu — audio batcha $BATCH -> pending"
+          python3 -m eg_pipeline.audio_build status --book "$NUM" --batches "$BATCH" --to pending --only-from ready
+
+      - name: Metadane szybkiego startu (partial)
+        if: steps.after.outputs.partial == 'true'
+        env:
+          NUM: ${{ steps.t.outputs.num }}
+          BATCH: ${{ steps.t.outputs.batch }}
+          TARGET_BRANCH: ${{ steps.t.outputs.target }}
+        run: python3 -m eg_pipeline.audio_build publish --book "$NUM" --batch "$BATCH" --out out/audio --partial
+
   params:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -140,4 +318,3 @@ jobs:
       voice: ${{ needs.params.outputs.voice }}
       force: ${{ inputs.force == true || inputs.force == 'true' }}
       target_branch: ${{ needs.params.outputs.target }}
-      from_sid: ${{ inputs.from_sid }}

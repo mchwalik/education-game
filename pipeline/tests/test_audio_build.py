@@ -15,7 +15,12 @@ from eg_pipeline import audio_build as ab
 
 ROOT = Path(__file__).resolve().parents[2]
 WF = ROOT / ".github" / "workflows"
+from eg_pipeline import mp3codec  # noqa: E402
+
+HAS_LIBS = mp3codec.available()
 HAS_FFMPEG = shutil.which("ffmpeg") is not None
+# „needs_ffmpeg” = jest JAKIKOLWIEK koder MP3 (ffmpeg albo libmp3lame+libmpg123 przez ctypes)
+needs_mp3 = pytest.mark.skipif(not (HAS_FFMPEG or HAS_LIBS), reason="brak ffmpeg i bibliotek MP3")
 needs_ffmpeg = pytest.mark.skipif(not HAS_FFMPEG, reason="brak ffmpeg")
 
 
@@ -113,7 +118,7 @@ def _tone(sec, freq=440.0, amp=0.4):
     return (np.sin(2 * np.pi * freq * t) * amp).astype("f4")
 
 
-@needs_ffmpeg
+@needs_mp3
 def test_encode_frames_and_independent_slices():
     np = pytest.importorskip("numpy")
     parts = [ab.encode_mp3(_tone(d, f)) for d, f in ((0.7, 300), (1.3, 500), (0.25, 800))]
@@ -133,9 +138,31 @@ def test_encode_frames_and_independent_slices():
     assert len(ab.decode_mp3(whole)) == len(whole) // ab.FRAME_BYTES * ab.FRAME_SAMPLES
 
 
-@needs_ffmpeg
+@needs_mp3
 def test_encoder_delay_is_lame_default():
     assert ab.measure_encoder_delay() == 1105  # 576 (koder) + 529 (dekoder), 46 ms przy 24 kHz
+
+
+@needs_ffmpeg
+@pytest.mark.skipif(not HAS_LIBS, reason="brak libmp3lame/libmpg123")
+def test_lame_ctypes_bytes_identical_to_ffmpeg(monkeypatch):
+    """Kodowanie bez ffmpeg (ctypes libmp3lame) = bajt w bajt ffmpeg -c:a libmp3lame; dekoder mpg123 ≈ ffmpeg."""
+    np = pytest.importorskip("numpy")
+    rng = np.random.default_rng(7)
+    sigs = [_tone(d, f) for d, f in ((0.0005, 300), (0.024, 500), (0.048, 700), (1.3, 220), (2.71, 180))]
+    sigs.append((rng.standard_normal(40000) * 0.3).astype("f4"))
+    sigs.append(np.clip(rng.standard_normal(9000) * 0.9, -1.4, 1.4).astype("f4"))  # przesterowanie > 1.0
+    for x in sigs:
+        monkeypatch.setenv("EG_MP3_BACKEND", "ffmpeg")
+        ref = ab.encode_mp3(x)
+        ref_pcm = ab.decode_mp3(ref)
+        monkeypatch.setenv("EG_MP3_BACKEND", "lame")
+        assert ab.encode_mp3(x) == ref, len(x)
+        y = ab.decode_mp3(ref)
+        assert len(y) == len(ref_pcm) == len(ref) // ab.FRAME_BYTES * ab.FRAME_SAMPLES
+        assert float(np.abs(y - ref_pcm).max()) < 1e-4
+    assert ab.measure_encoder_delay() == 1105
+    assert mp3codec.encoder_delay() + mp3codec.DECODER_DELAY == 1105
 
 
 def test_check_frames_rejects_id3_and_partial():
@@ -190,7 +217,7 @@ def _batch():
     return {"schema_version": "2.0", "book_id": "gutenberg:45", "batch": 7, "chapters": [{"chapter": 1, "sentences": sents}]}
 
 
-@needs_ffmpeg
+@needs_mp3
 def test_build_batch_contract_and_cache(tmp_path):
     batch = _batch()
     eng = FakeEngine()
@@ -212,7 +239,7 @@ def test_build_batch_contract_and_cache(tmp_path):
     assert stats2["cached"] == 3 and data2 == data and meta2["sentences"] == meta["sentences"]
 
 
-@needs_ffmpeg
+@needs_mp3
 def test_build_batch_deadline_keeps_done_sentences(tmp_path):
     batch = _batch()
     with pytest.raises(ab.DeadlineReached):
@@ -222,7 +249,7 @@ def test_build_batch_deadline_keeps_done_sentences(tmp_path):
     assert eng.calls == 3
 
 
-@needs_ffmpeg
+@needs_mp3
 def test_shards_then_merge_identical_to_single_job(tmp_path):
     """Synteza w shardach (osobne cache jak na osobnych runnerach) + scalenie bez silnika = te same bajty i metadane."""
     batch = _batch()
@@ -248,7 +275,7 @@ def test_shards_then_merge_identical_to_single_job(tmp_path):
     assert meta2 == meta1
 
 
-@needs_ffmpeg
+@needs_mp3
 def test_merge_without_all_shards_is_resumable(tmp_path):
     batch = _batch()
     ab.build_batch(batch, 45, 7, FakeEngine(), "af_heart", tmp_path, delay_samples=1105, select={0})
@@ -256,7 +283,7 @@ def test_merge_without_all_shards_is_resumable(tmp_path):
         ab.build_batch(batch, 45, 7, None, "af_heart", tmp_path, delay_samples=1105)
 
 
-@needs_ffmpeg
+@needs_mp3
 def test_quick_start_window_partial_meta(tmp_path):
     """Szybki start: okno K zdań od miejsca czytelnika = te same bajty zdań co w pełnym pliku, meta z partial:true."""
     batch = _batch()
@@ -389,7 +416,16 @@ def test_audio_workflow():
     assert sum(1 for k in keys if k.startswith("audio-sent-") and "matrix.shard" in k) == 2
     assert any("upload-artifact" in st.get("uses", "") for st in shard["steps"])
     # scalanie: bez modelu, kolejność asset -> meta -> manifest, statusy failed/pending
-    assert "always()" in merge["if"] and merge["permissions"]["contents"] == "write" and merge["needs"] == ["guard", "shard", "quick"]
+    # scalanie NIE zależy od szybkiego startu (błąd quick nie psuje pełnego batcha); quick tylko w audio.yml
+    assert "always()" in merge["if"] and merge["permissions"]["contents"] == "write" and merge["needs"] == ["guard", "shard"]
+    assert "quick" not in bw["jobs"] and "needs.quick" not in text
+    # bez apt-get install ffmpeg w zwykłej ścieżce: biblioteki MP3 (sha256) w shardzie i scalaniu; apt tylko awaryjnie
+    for job in (shard, merge):
+        st = next(st for st in job["steps"] if st.get("name", "").startswith("Biblioteki MP3"))
+        assert st["run"].lstrip().startswith("python -m eg_pipeline.audio_build mp3libs ||")
+    mnames = [st.get("name", "") for st in merge["steps"]]
+    assert mnames.index("Pełny plik jako artefakt runu (naprawa po szybkim starcie)") < mnames.index("Plik audio do release audio-g<num>")
+    assert mnames.index("Metadane i status audio -> ready") < mnames.index("Kontrola, że w release jest pełny plik")
     mtext = yaml.safe_dump(merge, allow_unicode=True)
     assert "--merge" in mtext and "--verify" in mtext and "eg_pipeline.audio_build models" not in mtext
     order = [st.get("name", "") for st in merge["steps"]]
@@ -404,6 +440,61 @@ def test_audio_workflow():
                 assert re.search(r"@[0-9a-f]{40} # v", line), line  # akcje przypięte do SHA
 
 
+def test_audio_quick_job_without_params():
+    wf = yaml.safe_load((WF / "audio.yml").read_text(encoding="utf-8"))
+    q = wf["jobs"]["quick"]
+    assert "needs" not in q and q["if"] == "inputs.from_sid != ''" and q["permissions"]["contents"] == "write"
+    assert q["continue-on-error"] is True  # błąd szybkiego startu nie daje failure całego runu
+    names = [st.get("name", "") for st in q["steps"]]
+    runs = "\n".join(st.get("run", "") for st in q["steps"])
+    assert "quick-target" in runs and "apt-get install" in runs.split("mp3libs ||", 1)[1].split("}", 1)[0]
+    assert runs.count("apt-get install") == 2 and "mp3libs ||" in runs  # apt tylko w gałęzi awaryjnej
+    order = [names.index(n) for n in ("Batch czytelnika i strażnik", "Biblioteki MP3 (libmp3lame + libmpg123, sha256)",
+                                      "Synteza okna od miejsca czytelnika", "Pełne audio jeszcze nie opublikowane?",
+                                      "Tymczasowy plik audio do release audio-g<num>", "Kontrola po wysłaniu (pełne audio w międzyczasie?)",
+                                      "Przywróć pełny plik w release", "Metadane szybkiego startu (partial)")]
+    assert order == sorted(order)
+    pub = q["steps"][names.index("Metadane szybkiego startu (partial)")]
+    assert pub["if"] == "steps.after.outputs.partial == 'true'" and "--partial" in pub["run"]
+    # matryca batchy nie dostaje już from_sid (scalanie nie czeka na quick)
+    assert "from_sid" not in wf["jobs"]["audio"]["with"] and wf["jobs"]["audio"]["needs"] == "params"
+
+
+def test_partial_ok_and_quick_target_cli(monkeypatch, tmp_path):
+    """Regresja run 47320436399: partial-ok nie ma --out (AttributeError 'out'); quick-target znajduje batch czytelnika."""
+    out = tmp_path / "out.txt"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(out))
+    monkeypatch.setenv("REPO", "o/r")
+    monkeypatch.setenv("GH_TOKEN", "t")
+    from eg_pipeline import ghbranch
+
+    m = {"batches": [{"n": 1, "first_sid": "g45:c01:s0001", "last_sid": "g45:c02:s0040", "status": "ready", "audio": "ready"},
+                     {"n": 2, "first_sid": "g45:c02:s0041", "last_sid": "g45:c04:s0010", "status": "ready", "audio": "processing"},
+                     {"n": 3, "first_sid": "g45:c04:s0011", "last_sid": "g45:c05:s0090", "status": "pending"}]}
+    files = {"books/45/manifest.json": m, "books/45/audio/002.json": {"partial": True, "bytes": 96},
+             "books/45/audio/001.json": {"bytes": 960}}
+    monkeypatch.setattr(ghbranch.GitHubBranch, "get_json", lambda self, path: (files.get(path), "sha"))
+
+    def run(*args):
+        out.write_text("")
+        assert ab.main(list(args)) == 0
+        return dict(line.split("=", 1) for line in out.read_text().splitlines())
+
+    assert run("partial-ok", "--book", "45", "--batch", "2")["partial"] == "true"
+    r = run("partial-ok", "--book", "45", "--batch", "1")
+    assert r["partial"] == "false" and r["full_bytes"] == "960"
+    assert run("partial-ok", "--book", "45", "--batch", "3")["partial"] == "true"  # brak metadanych
+    r = run("quick-target", "--book", "gutenberg:45", "--batches", "1-3", "--from-sid", "g45:c03:s0005")
+    assert r == {"num": "45", "voice": "af_heart", "target": "books", "skip": "false", "reason": "todo", "batch": "2"}
+    assert run("quick-target", "--book", "45", "--batches", "2", "--from-sid", "g45:c02:s0041")["batch"] == "2"
+    assert run("quick-target", "--book", "45", "--batches", "1-3", "--from-sid", "g45:c01:s0003")["reason"] == "audio-ready"
+    assert run("quick-target", "--book", "45", "--batches", "1-3", "--from-sid", "g45:c04:s0011")["reason"] == "text-not-ready"
+    assert run("quick-target", "--book", "45", "--batches", "3", "--from-sid", "g45:c03:s0001")["reason"] == "not-in-range"
+    assert run("quick-target", "--book", "45", "--batches", "1-3", "--from-sid", "g45:c09:s0001")["reason"] == "sid-not-found"
+    assert ab.main(["quick-target", "--book", "x45", "--batches", "1", "--from-sid", "g45:c01:s0001"]) == 2
+    assert ab.main(["quick-target", "--book", "45", "--batches", "1", "--from-sid", "g45:c01:s0001", "--voice", "Bad"]) == 2
+
+
 def test_book_workflow_calls_audio():
     wf = yaml.safe_load((WF / "book.yml").read_text(encoding="utf-8"))
     inp = wf[True]["workflow_dispatch"]["inputs"]
@@ -412,6 +503,7 @@ def test_book_workflow_calls_audio():
     assert job["uses"] == "./.github/workflows/audio.yml" and job["needs"] == ["params", "build"]
     assert "always()" in job["if"] and "outputs.audio == 'true'" in job["if"] and job["permissions"]["contents"] == "write"
     assert wf["jobs"]["params"]["outputs"]["audio"]
+    assert inp["from_sid"]["default"] == "" and "inputs.from_sid" in job["with"]["from_sid"]  # przeskok -> szybki start
 
 
 # --- prawdziwy model (opcjonalnie) --------------------------------------------------------------------------------------
@@ -424,7 +516,7 @@ def _models_present():
     return all((d / s["file"]).exists() for s in (ab.MODEL, ab.VOICES))
 
 
-@needs_ffmpeg
+@needs_mp3
 @pytest.mark.skipif(not _models_present(), reason="brak kokoro-onnx albo modeli w EG_AUDIO_MODELS")
 def test_real_kokoro_sentence(tmp_path):
     mp, vp = ab.ensure_models(verify=False)

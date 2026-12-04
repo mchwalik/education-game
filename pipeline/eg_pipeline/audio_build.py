@@ -11,7 +11,7 @@ Timingi wyrazów: fonemy zdania (espeak całego zdania — naturalna prozodia) d
 (`difflib`, bez akcentów) -> każdy fonem ma indeks tokenu `ti` -> czas wyrazu = od pierwszego do ostatniego fonemu.
 Każdy token zdania dostaje [ti, start, end]; gdy dopasowanie jest słabe, `words: null`.
 
-Kodowanie: każde zdanie osobno, MP3 CBR 32 kbps, mono, 24 kHz (MPEG-2 Layer III: ramka 576 próbek = 96 B, bez paddingu),
+Kodowanie (mp3codec.py: libmp3lame przez ctypes, bajty jak ffmpeg; ffmpeg awaryjnie): każde zdanie osobno, MP3 CBR 32 kbps, mono, 24 kHz (MPEG-2 Layer III: ramka 576 próbek = 96 B, bez paddingu),
 bez ID3/Xing, bez rezerwuaru bitów -> każdy wycinek b0..b1 dekoduje się samodzielnie; plik batcha = konkatenacja bajtów zdań.
 Opóźnienie kodera+dekodera (LAME 576 + 529 = 1105 próbek przy dekodowaniu bez nagłówka LAME) jest mierzone na starcie
 (`measure_encoder_delay`), zapisywane w `encoder_delay` i dodane do czasów wyrazów; `dur` = ramki × 576 / 24000 (dokładnie
@@ -21,6 +21,8 @@ Polecenia (workflow `.github/workflows/audio.yml`):
     python3 -m eg_pipeline.audio_build check  --book 45 --batch 3 [--force]     # strażnik (bez zależności spoza stdlib)
     python3 -m eg_pipeline.audio_build status --book 45 --batches 3 --to processing [--only-from pending,failed]
     python -m eg_pipeline.audio_build models  [--dir ~/.cache/eg-kokoro]          # pobranie + sha256
+    python -m eg_pipeline.audio_build mp3libs [--dir ~/.cache/eg-mp3libs]        # libmp3lame + libmpg123 (sha256), bez ffmpeg
+    python3 -m eg_pipeline.audio_build quick-target --book 45 --batches 3-6 --from-sid g45:c03:s0120  # szybki start
     python -m eg_pipeline.audio_build build   --book 45 --batch 3 --out out/audio [--batch-file f.json] [--verify]
     python3 -m eg_pipeline.audio_build publish --book 45 --batch 3 --out out/audio  # audio/NNN.json + manifest ready
 Zmienne: EG_VOICE (domyślnie af_heart), EG_AUDIO_MODELS, EG_AUDIO_CACHE, EG_AUDIO_DEADLINE_SECONDS, GH_TOKEN, REPO, TARGET_BRANCH.
@@ -263,14 +265,31 @@ def word_times(labels: list[int | None], times: list[tuple[float, float] | None]
 def ffmpeg_bin() -> str:
     b = shutil.which("ffmpeg")
     if not b:
-        raise RuntimeError("brak ffmpeg w PATH (apt-get install ffmpeg)")
+        raise RuntimeError("brak ffmpeg w PATH i brak bibliotek MP3 (python -m eg_pipeline.audio_build mp3libs)")
     return b
+
+
+def mp3_backend() -> str:
+    """`lame` (ctypes: libmp3lame + libmpg123, bez ffmpeg; domyślnie, gdy biblioteki są) albo `ffmpeg`.
+    EG_MP3_BACKEND=lame|ffmpeg wymusza. Oba dają te same bajty MP3 (mp3codec.py, test zgodności)."""
+    want = os.environ.get("EG_MP3_BACKEND", "").strip().lower()
+    if want in ("lame", "ffmpeg"):
+        return want
+    from . import mp3codec
+
+    return "lame" if mp3codec.available() else "ffmpeg"
 
 
 def encode_mp3(samples) -> bytes:
     """float32 mono 24 kHz -> MP3 CBR 32k (bez ID3/Xing/rezerwuaru). Długość = wielokrotność ramki 96 B."""
     import numpy as np
 
+    if mp3_backend() == "lame":
+        from . import mp3codec
+
+        data = mp3codec.encode(np.asarray(samples, dtype=np.float32), BITRATE // 1000)
+        check_frames(data)
+        return data
     pcm = np.ascontiguousarray(samples, dtype="<f4").tobytes()
     p = subprocess.run([ffmpeg_bin(), "-hide_banner", "-loglevel", "error", "-f", "f32le", "-ar", str(SAMPLE_RATE), "-ac", "1",
                         "-i", "pipe:0", *FFMPEG_ENCODE, "pipe:1"], input=pcm, capture_output=True, check=False)
@@ -281,9 +300,13 @@ def encode_mp3(samples) -> bytes:
 
 
 def decode_mp3(data: bytes):
-    """MP3 -> float32 mono 24 kHz (ffmpeg, bez przycinania opóźnienia — tak jak dekoder bez nagłówka LAME)."""
+    """MP3 -> float32 mono 24 kHz (mpg123 albo ffmpeg, bez przycinania opóźnienia — jak dekoder bez nagłówka LAME)."""
     import numpy as np
 
+    if mp3_backend() == "lame":
+        from . import mp3codec
+
+        return mp3codec.decode(data)
     p = subprocess.run([ffmpeg_bin(), "-hide_banner", "-loglevel", "error", "-f", "mp3", "-i", "pipe:0", "-f", "f32le", "-ac", "1",
                         "-ar", str(SAMPLE_RATE), "pipe:1"], input=data, capture_output=True, check=False)
     if p.returncode != 0:
@@ -311,7 +334,7 @@ def frames_duration(nbytes: int) -> float:
 
 
 def measure_encoder_delay() -> int:
-    """Opóźnienie (próbki) między wejściem kodera a wyjściem dekodera ffmpeg: impuls w znanym miejscu."""
+    """Opóźnienie (próbki) między wejściem kodera a wyjściem dekodera (mpg123/ffmpeg — oba 1105): impuls w znanym miejscu."""
     import numpy as np
 
     x = np.zeros(SAMPLE_RATE // 4, dtype=np.float32)
@@ -785,6 +808,67 @@ def cmd_check(br, num: int, n: int, force: bool) -> int:
     return 0
 
 
+def quick_params(raw_book: str, raw_voice: str, raw_target: str) -> tuple[str, str, str]:
+    """Walidacja jak w jobie `params` audio.yml (szybki start liczy ją sam, bez czekania na `params`)."""
+    num = raw_book.strip().removeprefix("gutenberg:")
+    if not re.fullmatch(r"[1-9][0-9]*", num):
+        raise ValueError(f"Niepoprawna książka: {raw_book!r}")
+    voice = (raw_voice or "").strip() or DEFAULT_VOICE
+    if not re.fullmatch(r"[a-z]{2}_[a-z]+", voice):
+        raise ValueError(f"Niepoprawny głos: {voice!r}")
+    target = (raw_target or "").strip() or "books"
+    if not re.fullmatch(r"books[A-Za-z0-9._-]*", target):
+        raise ValueError(f"Niepoprawna gałąź: {target!r}")
+    return num, voice, target
+
+
+def cmd_quick_target(br, num: int, raw_batches: str, from_sid: str, force: bool) -> int:
+    """Szybki start: batch zlecenia, do którego należy `from_sid` (first_sid..last_sid z manifestu, 1 zapytanie),
+    i strażnik jak `check` (tekst ready, audio nie ready). Do GITHUB_OUTPUT: batch=N, skip=true|false."""
+    from .batches import _sid_order
+
+    try:
+        m, _ = br.get_json(f"books/{num}/manifest.json")
+    except (RuntimeError, ValueError) as e:
+        print(f"[audio] szybki start: manifest niedostępny ({e}) — pomijam")
+        _gh_output(skip="true", reason="error")
+        return 0
+    batches = (m or {}).get("batches") or []
+    try:
+        wanted = set(parse_batches(raw_batches.strip().strip("[]"), len(batches)))
+        key = _sid_order(from_sid)
+    except (ValueError, IndexError) as e:
+        print(f"[audio] szybki start: {e} — pomijam")
+        _gh_output(skip="true", reason="bad-input")
+        return 0
+    for b in batches:
+        try:
+            inside = _sid_order(b["first_sid"]) <= key <= _sid_order(b["last_sid"])
+        except (KeyError, ValueError, IndexError, AttributeError):
+            continue
+        if not inside:
+            continue
+        n = b.get("n")
+        if n not in wanted:
+            print(f"[audio] szybki start: {from_sid} jest w batchu {n}, spoza zlecenia {raw_batches} — pomijam")
+            _gh_output(skip="true", reason="not-in-range", batch=str(n))
+            return 0
+        if b.get("status") != "ready":
+            print(f"[audio] szybki start: tekst batcha {n}: {b.get('status')} — pomijam")
+            _gh_output(skip="true", reason="text-not-ready", batch=str(n))
+            return 0
+        if b.get("audio") == "ready" and not force:
+            print(f"[audio] szybki start: audio batcha {n} już ready — pomijam")
+            _gh_output(skip="true", reason="audio-ready", batch=str(n))
+            return 0
+        print(f"[audio] szybki start: {from_sid} -> batch {n}")
+        _gh_output(skip="false", reason="todo", batch=str(n))
+        return 0
+    print(f"[audio] szybki start: {from_sid} nie należy do żadnego batcha — pomijam")
+    _gh_output(skip="true", reason="sid-not-found")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="eg_pipeline.audio_build", description="Audio Kokoro dla batchy (KONTRAKT-AUDIO)")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -828,7 +912,24 @@ def main(argv: list[str] | None = None) -> int:
     pc = sub.add_parser("partial-ok", help="szybki start: partial=true do GITHUB_OUTPUT, gdy pełnego audio jeszcze nie ma")
     pc.add_argument("--book", type=int, required=True)
     pc.add_argument("--batch", type=int, required=True)
+    ml = sub.add_parser("mp3libs", help="libmp3lame + libmpg123 z archiwum Ubuntu (sha256) — kodowanie bez ffmpeg")
+    ml.add_argument("--dir", type=Path)
+    qt = sub.add_parser("quick-target", help="szybki start: walidacja wejść + batch z from_sid -> GITHUB_OUTPUT")
+    qt.add_argument("--book", required=True, help="surowe wejście (45 albo gutenberg:45)")
+    qt.add_argument("--batches", required=True)
+    qt.add_argument("--from-sid", required=True)
+    qt.add_argument("--voice", default="")
+    qt.add_argument("--target", default="")
+    qt.add_argument("--force", action="store_true")
     a = p.parse_args(argv)
+
+    if a.cmd == "mp3libs":
+        from . import mp3codec
+
+        t0 = time.time()
+        d = mp3codec.install(a.dir)
+        print(f"[audio] biblioteki MP3 OK w {d} ({time.time() - t0:.1f} s): {mp3codec.LIBS_VERSION}")
+        return 0
 
     if a.cmd == "models":
         mp, vp = ensure_models(a.dir)
@@ -836,6 +937,16 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     from .ghbranch import GitHubBranch, book_path
+
+    if a.cmd == "quick-target":
+        try:
+            num, voice, target = quick_params(a.book, a.voice, a.target)
+        except ValueError as e:
+            print(f"BŁĄD: {e}", file=sys.stderr)
+            return 2
+        _gh_output(num=num, voice=voice, target=target)
+        br = GitHubBranch(os.environ.get("REPO", ""), target, os.environ.get("GH_TOKEN", ""), None)
+        return cmd_quick_target(br, int(num), a.batches, a.from_sid, a.force)
 
     if a.cmd == "check":
         return cmd_check(GitHubBranch.from_env(), a.book, a.batch, a.force)
@@ -871,7 +982,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"[audio] książka {a.book} batch {a.batch}: {len(sentences_of(batch))} zdań -> {n} shard(y)")
         return 0
 
-    out: Path = a.out
+    out: Path = getattr(a, "out", None) or Path("out/audio")  # partial-ok/plan/mp3libs nie mają --out
     if a.cmd == "build":
         voice = a.voice or os.environ.get("EG_VOICE") or DEFAULT_VOICE
         if not re.fullmatch(r"[a-z]{2}_[a-z]+", voice):
@@ -936,7 +1047,8 @@ def main(argv: list[str] | None = None) -> int:
     if a.cmd == "partial-ok":
         cur, _ = GitHubBranch.from_env().get_json(meta_path(a.book, a.batch))
         ok = not cur or bool(cur.get("partial"))
-        _gh_output(partial="true" if ok else "false")
+        # full_bytes: rozmiar pełnego pliku z metadanych — kontrola po wysłaniu tymczasowego (czy nie nadpisał pełnego)
+        _gh_output(partial="true" if ok else "false", full_bytes="" if ok else str(cur.get("bytes", "")))
         print(f"[audio] szybki start batcha {a.batch}: {'publikuję' if ok else 'pełne audio już jest — pomijam'}")
         return 0
 

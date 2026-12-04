@@ -1,13 +1,15 @@
 name: audio-batch
 
 # Audio Kokoro JEDNEGO batcha (wywoływane z audio.yml; KONTRAKT-AUDIO 04.12.2026 bez zmian).
-#  quick : (gdy podano from_sid z tego batcha) SZYBKI START równolegle ze wszystkim: EG_AUDIO_QUICK_SENTENCES (8) zdań od
-#          miejsca czytelnika -> tymczasowy bNNN.mp3 + audio/NNN.json z `partial: true` (manifest bez zmian: processing)
 #  guard : strażnik (tekst ready, audio nie ready) -> status processing -> plan: N shardów wg długości tekstu
 #  shard : N jobów równolegle; każdy syntetyzuje SWOJE zdania (podział LPT po długości, deterministyczny) do cache zdań
 #          i wysyła cache jako artefakt runu
 #  merge : zbiera cache wszystkich shardów, składa bNNN.mp3 i metadane BEZ modelu (te same bajty co synteza w jednym
-#          jobie: zdania są kodowane niezależnie), weryfikuje wycinki, potem asset -> audio/NNN.json -> manifest ready.
+#          jobie: zdania są kodowane niezależnie), weryfikuje wycinki, potem asset -> audio/NNN.json -> manifest ready,
+#          na końcu kontrola, że asset w release to pełny plik (nie tymczasowy z szybkiego startu).
+# Szybki start (from_sid) jest w audio.yml (job `quick`, bez czekania na `params`); scalanie od niego NIE zależy.
+# MP3 bez ffmpeg/apt: libmp3lame + libmpg123 z archiwum Ubuntu (sha256) przez ctypes (`audio_build mp3libs`,
+# eg_pipeline/mp3codec.py) — te same bajty co ffmpeg; ffmpeg z apt tylko awaryjnie, gdy pobranie bibliotek się nie uda.
 # Kod: pipeline/eg_pipeline/audio_build.py (plan / build --shard / build --merge / publish).
 
 on:
@@ -31,6 +33,7 @@ on:
         required: false
         default: 'books'
       from_sid:
+        # tylko zgodność wywołań (szybki start jest w audio.yml)
         type: string
         required: false
         default: ''
@@ -50,110 +53,6 @@ env:
   EG_AUDIO_CACHE: ~/.cache/eg-audio/sent
 
 jobs:
-  quick:
-    if: inputs.from_sid != ''
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    name: szybki start
-    permissions:
-      contents: write
-    defaults:
-      run:
-        working-directory: pipeline
-    env:
-      FROM_SID: ${{ inputs.from_sid }}
-      QUICK: ${{ vars.EG_AUDIO_QUICK_SENTENCES || '8' }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Audio do zrobienia? (strażnik)
-        id: guard
-        run: |
-          args=(check --book "$NUM" --batch "$BATCH")
-          [ "$FORCE" = "true" ] && args+=(--force)
-          python3 -m eg_pipeline.audio_build "${args[@]}"
-
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        if: steps.guard.outputs.skip != 'true'
-        with:
-          python-version: '3.13'
-
-      - name: Cache środowiska audio
-        if: steps.guard.outputs.skip != 'true'
-        id: venv-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.venv-eg-audio
-          key: venv-audio-${{ runner.os }}-py3.13-${{ hashFiles('pipeline/requirements-audio.txt') }}
-
-      - name: Zależności audio (tylko gdy brak w cache)
-        if: steps.guard.outputs.skip != 'true' && steps.venv-cache.outputs.cache-hit != 'true'
-        run: |
-          python -m venv ~/.venv-eg-audio
-          ~/.venv-eg-audio/bin/pip install -r requirements-audio.txt
-
-      - name: Aktywuj środowisko
-        if: steps.guard.outputs.skip != 'true'
-        run: echo "$HOME/.venv-eg-audio/bin" >> "$GITHUB_PATH"
-
-      - name: Cache modelu Kokoro i głosów
-        if: steps.guard.outputs.skip != 'true'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/eg-kokoro
-          key: kokoro-v1.0-timestamped-fp32-dd4401a9-voices-v1.0
-
-      - name: Model i głosy (pobranie przy braku w cache, zawsze kontrola sha256)
-        if: steps.guard.outputs.skip != 'true'
-        run: python -m eg_pipeline.audio_build models
-
-      - name: ffmpeg z libmp3lame
-        if: steps.guard.outputs.skip != 'true'
-        run: |
-          if command -v ffmpeg >/dev/null && ffmpeg -hide_banner -encoders 2>/dev/null | grep -q libmp3lame; then
-            ffmpeg -hide_banner -version | head -1
-          else
-            sudo apt-get install -y -q --no-install-recommends ffmpeg \
-              || { sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends ffmpeg; }
-          fi
-
-      - name: Synteza okna od miejsca czytelnika
-        if: steps.guard.outputs.skip != 'true'
-        id: build
-        run: python -m eg_pipeline.audio_build build --book "$NUM" --batch "$BATCH" --window-from "$FROM_SID" --window "$QUICK" --out out/audio
-
-      - name: Pełne audio jeszcze nie opublikowane?
-        if: steps.build.outputs.window == 'true'
-        id: ok
-        run: python3 -m eg_pipeline.audio_build partial-ok --book "$NUM" --batch "$BATCH"
-
-      # ta sama nazwa assetu co plik pełny: scalanie (needs: quick) podmienia go później przez --clobber
-      - name: Tymczasowy plik audio do release audio-g<num>
-        if: steps.ok.outputs.partial == 'true'
-        env:
-          GH_REPO: ${{ github.repository }}
-          SHA: ${{ github.sha }}
-        run: |
-          set -euo pipefail
-          tag="audio-g$NUM"
-          asset="out/audio/b$(printf '%03d' "$BATCH").mp3"
-          if ! gh release view "$tag" >/dev/null 2>&1; then
-            gh release create "$tag" --target "$SHA" --prerelease --latest=false --title "Audio: książka $NUM" \
-              --notes "Audio Kokoro (MP3 32 kbps mono 24 kHz) dla batchy książki $NUM; metadane: gałąź books, books/$NUM/audio/NNN.json." \
-              || gh release view "$tag" >/dev/null
-          fi
-          for attempt in 1 2 3; do
-            gh release upload "$tag" "$asset" --clobber && break
-            [ "$attempt" -eq 3 ] && exit 1
-            sleep $((attempt * 3))
-          done
-
-      - name: Metadane szybkiego startu (partial)
-        if: steps.ok.outputs.partial == 'true'
-        run: python3 -m eg_pipeline.audio_build publish --book "$NUM" --batch "$BATCH" --out out/audio --partial
-
   guard:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -245,15 +144,14 @@ jobs:
       - name: Model i głosy (pobranie przy braku w cache, zawsze kontrola sha256)
         run: python -m eg_pipeline.audio_build models
 
-      # bez `apt-get update`, gdy indeks obrazu wystarcza (oszczędza 15–50 s na job); inaczej z update
-      - name: ffmpeg z libmp3lame
+      # ~1 s zamiast 17–57 s apt-get install ffmpeg; awaryjnie (brak archiwum Ubuntu) ffmpeg z apt
+      - name: Biblioteki MP3 (libmp3lame + libmpg123, sha256)
         run: |
-          if command -v ffmpeg >/dev/null && ffmpeg -hide_banner -encoders 2>/dev/null | grep -q libmp3lame; then
-            ffmpeg -hide_banner -version | head -1
-          else
+          python -m eg_pipeline.audio_build mp3libs || {
+            echo "::warning title=Audio::biblioteki MP3 niedostępne — awaryjnie ffmpeg z apt"
             sudo apt-get install -y -q --no-install-recommends ffmpeg \
               || { sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends ffmpeg; }
-          fi
+          }
 
       - name: Przywróć cache gotowych zdań
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -293,8 +191,9 @@ jobs:
           if-no-files-found: error
 
   merge:
-    # needs quick: pełny plik nigdy nie zostanie nadpisany tymczasowym (quick kończy się na długo przed shardami)
-    needs: [guard, shard, quick]
+    # NIE zależy od szybkiego startu (jego błąd nie może psuć pełnego batcha); kolejność assetów pilnują kontrole
+    # „pełny plik w release” tu i po wysłaniu tymczasowego w jobie quick (audio.yml)
+    needs: [guard, shard]
     if: always() && needs.guard.result == 'success' && needs.guard.outputs.skip != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -335,15 +234,15 @@ jobs:
         if: needs.shard.result == 'success'
         run: echo "$HOME/.venv-eg-audio/bin" >> "$GITHUB_PATH"
 
-      - name: ffmpeg z libmp3lame
+      # ~1 s zamiast 17–57 s apt-get install ffmpeg; awaryjnie (brak archiwum Ubuntu) ffmpeg z apt
+      - name: Biblioteki MP3 (libmp3lame + libmpg123, sha256)
         if: needs.shard.result == 'success'
         run: |
-          if command -v ffmpeg >/dev/null && ffmpeg -hide_banner -encoders 2>/dev/null | grep -q libmp3lame; then
-            ffmpeg -hide_banner -version | head -1
-          else
+          python -m eg_pipeline.audio_build mp3libs || {
+            echo "::warning title=Audio::biblioteki MP3 niedostępne — awaryjnie ffmpeg z apt"
             sudo apt-get install -y -q --no-install-recommends ffmpeg \
               || { sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends ffmpeg; }
-          fi
+          }
 
       - name: Zdania wszystkich shardów
         if: needs.shard.result == 'success'
@@ -366,6 +265,17 @@ jobs:
             exit 0
           fi
           exit "$rc"
+
+      # kopia pełnego pliku w artefakcie runu: job quick (ten sam run) przywraca z niej asset, gdyby go nadpisał
+      - name: Pełny plik jako artefakt runu (naprawa po szybkim starcie)
+        if: success() && needs.shard.result == 'success' && steps.build.outputs.incomplete != 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: audio-full-${{ inputs.book }}-b${{ inputs.batch }}
+          path: pipeline/out/audio/b*.mp3
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
 
       - name: Plik audio do release audio-g<num>
         if: success() && needs.shard.result == 'success' && steps.build.outputs.incomplete != 'true'
@@ -392,6 +302,24 @@ jobs:
       - name: Metadane i status audio -> ready
         if: success() && needs.shard.result == 'success' && steps.build.outputs.incomplete != 'true'
         run: python3 -m eg_pipeline.audio_build publish --book "$NUM" --batch "$BATCH" --out out/audio
+
+      # szybki start mógł wysłać tymczasowy plik między wysłaniem pełnego a zapisem metadanych -> ponowne wysłanie
+      - name: Kontrola, że w release jest pełny plik
+        if: success() && needs.shard.result == 'success' && steps.build.outputs.incomplete != 'true'
+        env:
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          asset="out/audio/b$(printf '%03d' "$BATCH").mp3"
+          want=$(stat -c %s "$asset")
+          for attempt in 1 2 3; do
+            have=$(gh api "repos/$GH_REPO/releases/tags/audio-g$NUM" --jq ".assets[] | select(.name == \"$(basename "$asset")\") | .size")
+            [ "$have" = "$want" ] && { echo "asset OK ($want B)"; exit 0; }
+            echo "::warning title=Audio::asset $have B ≠ pełny $want B — wysyłam ponownie"
+            gh release upload "audio-g$NUM" "$asset" --clobber || true
+            sleep $((attempt * 5))
+          done
+          exit 1
 
       - name: Status audio -> failed (błąd)
         if: failure() || needs.shard.result == 'failure'

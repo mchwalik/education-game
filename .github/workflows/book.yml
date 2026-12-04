@@ -71,6 +71,10 @@ on:
         description: "Tryb batchy: po tekście nagraj audio Kokoro dla zbudowanych batchy (audio.yml): 'true' albo 'false'"
         required: false
         default: 'true'
+      from_sid:
+        description: 'Szybki start audio: sid zdania czytelnika (np. g45:c06:s0103), przekazywany do audio.yml; puste = bez'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -614,3 +618,5 @@ jobs:
       book: ${{ needs.params.outputs.num }}
       batches: ${{ join(fromJSON(needs.params.outputs.chapters), ',') }}
       target_branch: ${{ needs.params.outputs.target }}
+      # przeskok czytelnika (Worker, 04.12.2026): od razu kilka zdań od jego miejsca (job quick w audio.yml)
+      from_sid: ${{ github.event.client_payload.from_sid || inputs.from_sid || '' }}
