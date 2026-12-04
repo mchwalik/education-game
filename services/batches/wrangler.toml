@@ -59,6 +59,22 @@ RATE_GLOBAL_PER_MIN = "120"
 MANIFEST_CACHE_SECONDS = "15"
 BATCH_CACHE_SECONDS = "600"
 MCP_CHUNK_CHARS = "262144"
+# Audio Kokoro (kontrakt 04.12.2026): book.yml dostaje input audio=true (w ramach limitu audio), a batche gotowe
+# tekstowo bez audio (np. książka 45) uzupełnia audio.yml (inputy book, batches) w oknie k…k+LOOKAHEAD.
+# Pliki: GitHub Release audio-g<num>/b<NNN>.mp3, metadane books/<num>/audio/<NNN>.json (gałąź books).
+# "false" = book.yml bez inputu audio i brak uzupełniania (narzędzia odczytu audio działają dalej).
+AUDIO_ENABLED = "true"
+AUDIO_WORKFLOW = "audio.yml"
+# Osobny dzienny limit audio (minuty GitHub Actions ~0,12 USD/batch), niezależny od MAX_USD_PER_DAY (model).
+MAX_AUDIO_BATCHES_PER_DAY = "20"
+# Blokada zleconego audio (synteza ~20 min/batch); trwający run przedłuża ją, zakończony bez audio zwalnia.
+AUDIO_LOCK_TTL_SECONDS = "3600"
+# Kawałek book_audio: 196608 B = 262144 znaków base64 (jak MCP_CHUNK_CHARS); więcej Worker nie zwróci.
+MCP_AUDIO_CHUNK_BYTES = "196608"
+AUDIO_META_CACHE_SECONDS = "300"
+# Podpisany adres assetu z przekierowania GitHuba jest ważny ~30 min; używamy go najwyżej 4 min.
+AUDIO_URL_CACHE_SECONDS = "240"
+AUDIO_MEM_CACHE_MB = "24"
 # Wychodzące adresy IP Anthropic (wywołania narzędzi MCP), https://platform.claude.com/docs/en/api/ip-addresses
 # "*" wyłącza filtr (tylko do diagnostyki).
 MCP_ALLOWED_CIDRS = "160.79.104.0/21,153.61.208.0/20"
@@ -68,6 +84,7 @@ ALLOWED_ORIGINS = ""
 
 # Sekrety (NIE wpisywać tutaj):
 #   GITHUB_TOKEN     - fine-grained token GitHub: tylko repo education-game, Actions: Read and write, Contents: Read-only
+#                      (Contents: Read wystarcza też do assetów GitHub Release z audio, repo prywatne i publiczne)
 #   MCP_PATH_SECRET  - długi losowy ciąg (min. 24 znaki), część adresu konektora: https://.../mcp/<MCP_PATH_SECRET>
 #   MCP_BEARER       - opcjonalnie: token w nagłówku Authorization (gdy claude.ai pokazuje sekcję "Request headers")
 #   REST_TOKEN       - opcjonalnie: token Bearer do tras /v1/* (testy curl-em)

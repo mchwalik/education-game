@@ -21,7 +21,7 @@ interface CacheEntry {
 
 /** Pamięć podręczna w pamięci izolatu (Cache API nie działa na *.workers.dev bez własnej domeny). */
 const cache = new Map<string, CacheEntry>();
-const MAX_ENTRIES = 12;
+const MAX_ENTRIES = 20; // batche (~0,7 MB) + metadane audio (~0,1 MB)
 
 export function clearCache(): void {
   cache.clear();
@@ -31,7 +31,7 @@ export function invalidate(path: string): void {
   for (const k of cache.keys()) if (k.endsWith('|' + path)) cache.delete(k);
 }
 
-function headers(token: string, accept: string): Record<string, string> {
+export function headers(token: string, accept: string): Record<string, string> {
   return {
     authorization: `Bearer ${token}`,
     accept,
@@ -111,18 +111,46 @@ export async function dispatchBatches(
   doFetch: Fetcher,
   bookNum: string,
   range: string,
+  audio?: boolean,
 ): Promise<DispatchResult> {
-  const url = `${cfg.apiBase}/repos/${cfg.repo}/actions/workflows/${encodeURIComponent(cfg.workflow)}/dispatches`;
   // Wejścia book.yml: book_id i batches (kontrakt) oraz mock jawnie (w formularzu domyślnie true).
   // mock="false" = prawdziwy, PŁATNY przebieg (Claude API); włączany tylko przez DISPATCH_MOCK="false".
   // Wartości jako tekst (dokumentacja nie precyzuje typu dla wejść boolean — do potwierdzenia pierwszym testem w trybie mock).
+  // audio (04.12.2026): wysyłane tylko, gdy AUDIO_ENABLED; undefined = wejścia nie ma (stary book.yml).
+  const inputs: Record<string, string> = {
+    book_id: `gutenberg:${bookNum}`,
+    batches: range,
+    mock: cfg.dispatchMock ? 'true' : 'false',
+  };
+  if (audio !== undefined) inputs.audio = audio ? 'true' : 'false';
+  return dispatchWorkflow(cfg, token, doFetch, cfg.workflow, inputs);
+}
+
+/** Uzupełnienie audio dla batchy gotowych tekstowo: audio.yml z wejściami book (numer) i batches (zakres "3-5"). */
+export async function dispatchAudio(
+  cfg: Config,
+  token: string,
+  doFetch: Fetcher,
+  bookNum: string,
+  range: string,
+): Promise<DispatchResult> {
+  return dispatchWorkflow(cfg, token, doFetch, cfg.audioWorkflow, {
+    book: bookNum,
+    batches: range,
+  });
+}
+
+async function dispatchWorkflow(
+  cfg: Config,
+  token: string,
+  doFetch: Fetcher,
+  workflow: string,
+  inputs: Record<string, string>,
+): Promise<DispatchResult> {
+  const url = `${cfg.apiBase}/repos/${cfg.repo}/actions/workflows/${encodeURIComponent(workflow)}/dispatches`;
   const body = {
     ref: cfg.workflowRef,
-    inputs: {
-      book_id: `gutenberg:${bookNum}`,
-      batches: range,
-      mock: cfg.dispatchMock ? 'true' : 'false',
-    },
+    inputs,
     // od 19.02.2026 GitHub zwraca 200 z workflow_run_id (https://github.blog/changelog/2026-02-19-workflow-dispatch-api-now-returns-run-ids)
     // — potrzebne do wykrywania nieudanych przebiegów (getRun) zamiast czekania na wygaśnięcie blokady
     return_run_details: true,

@@ -56,6 +56,41 @@ export class FakeGitHub {
   runs = new Map<string, { status: string; conclusion: string | null }>();
   /** odpowiedzi spoza API GitHuba (GITenberg raw, Gutendex): url -> [status, body, headers] */
   ext = new Map<string, [number, string, Record<string, string>?]>();
+  /** release po tagu: tag -> {id, assets} (GET /releases/tags/{tag}) */
+  releases = new Map<
+    string,
+    { id: number; assets: { id: number; name: string; size: number }[] }
+  >();
+  /** bajty assetów: asset id -> zawartość (serwowana przez atrapę CDN po przekierowaniu) */
+  assetData = new Map<number, Uint8Array>();
+  /** CDN ignoruje Range i zwraca cały plik (200) */
+  cdnIgnoresRange = false;
+  /** ile kolejnych żądań do CDN ma dostać 403 (wygasły podpis) */
+  cdnExpired = 0;
+  /** book.yml bez wejścia `audio` (stary workflow) -> 422 dla dispatchu z audio */
+  rejectAudioInput = false;
+  /** workflowy, których nie ma (404 przy dispatchu) */
+  missingWorkflows = new Set<string>();
+  /** wywołania z opcją redirect (sprawdzenie redirect: 'manual') */
+  redirects: string[] = [];
+
+  setRelease(book: string, files: Record<number, Uint8Array>, firstId = 500) {
+    let id = firstId;
+    const assets = Object.entries(files).map(([n, data]) => {
+      const a = { id: id++, name: `b${String(n).padStart(3, '0')}.mp3`, size: data.byteLength };
+      this.assetData.set(a.id, data);
+      return a;
+    });
+    this.releases.set(`audio-g${book}`, { id: 77, assets });
+    return assets;
+  }
+
+  setAudioMeta(book: string, n: number, bytes: number, extra: Record<string, unknown> = {}) {
+    this.files.set(
+      `books/${book}/audio/${String(n).padStart(3, '0')}.json`,
+      JSON.stringify(audioMeta(book, n, bytes, extra)),
+    );
+  }
 
   setManifest(book: string, statuses: Status[]) {
     this.files.set(`books/${book}/manifest.json`, JSON.stringify(makeManifest(book, statuses)));
@@ -69,10 +104,58 @@ export class FakeGitHub {
     const body = typeof init?.body === 'string' ? JSON.parse(init.body) : null;
     this.calls.push({ url, method, body, headers });
     const u = new URL(url);
-    const disp = /^\/repos\/octo\/eg-test\/actions\/workflows\/book\.yml\/dispatches$/.exec(
+    if (init?.redirect) this.redirects.push(`${init.redirect} ${u.pathname}`);
+    if (u.host === 'cdn.example.test') {
+      const id = Number(/^\/asset\/(\d+)$/.exec(u.pathname)?.[1]);
+      const data = this.assetData.get(id);
+      if (!data || u.searchParams.get('sig') !== 'ok') return new Response('nope', { status: 404 });
+      if (headers.authorization) return new Response('two auth mechanisms', { status: 400 });
+      if (this.cdnExpired > 0) {
+        this.cdnExpired--;
+        return new Response('expired', { status: 403 });
+      }
+      const m = /^bytes=(\d+)-(\d+)$/.exec(headers.range ?? '');
+      if (!m || this.cdnIgnoresRange) return new Response(data, { status: 200 });
+      const a = Number(m[1]);
+      if (a >= data.byteLength)
+        return new Response('', {
+          status: 416,
+          headers: { 'content-range': `bytes */${data.byteLength}` },
+        });
+      const b = Math.min(Number(m[2]), data.byteLength - 1);
+      return new Response(data.slice(a, b + 1), {
+        status: 206,
+        headers: { 'content-range': `bytes ${a}-${b}/${data.byteLength}` },
+      });
+    }
+    const rel = /^\/repos\/octo\/eg-test\/releases\/tags\/(.+)$/.exec(u.pathname);
+    if (rel && method === 'GET') {
+      const r = this.releases.get(decodeURIComponent(rel[1]!));
+      if (!r) return new Response('{"message":"Not Found"}', { status: 404 });
+      return Response.json({ id: r.id, tag_name: rel[1], assets: r.assets });
+    }
+    const asset = /^\/repos\/octo\/eg-test\/releases\/assets\/(\d+)$/.exec(u.pathname);
+    if (asset && method === 'GET') {
+      const id = Number(asset[1]);
+      if (!this.assetData.has(id)) return new Response('{"message":"Not Found"}', { status: 404 });
+      if (headers.accept !== 'application/octet-stream') return Response.json({ id });
+      if (!headers.authorization) return new Response('{"message":"Not Found"}', { status: 404 });
+      return new Response(null, {
+        status: 302,
+        headers: { location: `https://cdn.example.test/asset/${id}?sig=ok` },
+      });
+    }
+    const disp = /^\/repos\/octo\/eg-test\/actions\/workflows\/([^/]+)\/dispatches$/.exec(
       u.pathname,
     );
     if (disp && method === 'POST') {
+      if (this.missingWorkflows.has(disp[1]!))
+        return new Response('{"message":"Not Found"}', { status: 404 });
+      const inputs = (body as { inputs?: Record<string, string> } | null)?.inputs ?? {};
+      if (this.rejectAudioInput && disp[1] === 'book.yml' && 'audio' in inputs)
+        return new Response('{"message":"Unexpected inputs provided: [\\"audio\\"]"}', {
+          status: 422,
+        });
       if (this.failNextDispatch > 0) {
         this.failNextDispatch--;
         return new Response('{"message":"boom"}', { status: 500 });
@@ -109,6 +192,46 @@ export class FakeGitHub {
   dispatches() {
     return this.calls.filter((c) => c.url.endsWith('/dispatches'));
   }
+}
+
+/** Metadane audio wg kontraktu (books/<num>/audio/NNN.json). */
+export function audioMeta(
+  book: string,
+  n: number,
+  bytes: number,
+  extra: Record<string, unknown> = {},
+) {
+  return {
+    v: 1,
+    book: `gutenberg:${book}`,
+    n,
+    voice: 'af_heart',
+    format: 'mp3',
+    bitrate: 32000,
+    sample_rate: 24000,
+    bytes,
+    asset: `b${String(n).padStart(3, '0')}.mp3`,
+    release: `audio-g${book}`,
+    sentences: [
+      {
+        sid: `g${book}:c01:s0001`,
+        b0: 0,
+        b1: Math.floor(bytes / 2),
+        dur: 3.2,
+        words: [[0, 0.05, 0.3]],
+      },
+      { sid: `g${book}:c01:s0002`, b0: Math.floor(bytes / 2), b1: bytes, dur: 2.9, words: null },
+    ],
+    created: '2026-12-04T10:00:00Z',
+    ...extra,
+  };
+}
+
+/** Deterministyczne „MP3” do testów (bajty 0..255 w kółko z przesunięciem). */
+export function fakeMp3(size: number, seed = 0): Uint8Array {
+  const b = new Uint8Array(size);
+  for (let i = 0; i < size; i++) b[i] = (i * 7 + seed) & 0xff;
+  return b;
 }
 
 export const DAY = 86_400_000;

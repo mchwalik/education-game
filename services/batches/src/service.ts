@@ -1,7 +1,25 @@
 import { config, type AppEnv, type Config } from './env';
-import type { Coordinator, DailyUsage } from './coordinator';
-import { dispatchBatches, getFile, getRun, GitHubError, invalidate, type Fetcher } from './github';
+import type { AudioSettleItem, Coordinator, DailyUsage } from './coordinator';
 import {
+  dispatchAudio,
+  dispatchBatches,
+  getFile,
+  getRun,
+  GitHubError,
+  invalidate,
+  type Fetcher,
+} from './github';
+import {
+  assetBytes,
+  assetEtag,
+  audioPath,
+  findAsset,
+  metaProblem,
+  toBase64,
+  type AudioMeta,
+} from './audio';
+import {
+  audioCandidates,
   batchOf,
   expandRange,
   parseSid,
@@ -149,11 +167,7 @@ export class Service {
         this.deps.now(),
       );
     } catch (e) {
-      if (e instanceof GitHubError)
-        throw new ServiceError(e.code, 502, 'GitHub nie odpowiedział poprawnie.', {
-          status: e.status,
-        });
-      throw e;
+      throw ghError(e);
     }
   }
 
@@ -322,6 +336,10 @@ export class Service {
     const k = Math.min(kSid, front);
     const p = plan(batches, k, this.cfg.lookahead);
     const r = await this.dispatchPending(num, k, p, token, false);
+    if (this.cfg.audioEnabled) {
+      await this.checkAudioRuns(num, batches).catch(() => undefined);
+      r.audio = await this.dispatchAudioBackfill(num, batches, k, token, r);
+    }
     const runInfo = chk.retried.length ? { retried: chk.retried } : {};
     return k < kSid ? { ...r, ...runInfo, k_reported: kSid } : { ...r, ...runInfo };
   }
@@ -348,12 +366,39 @@ export class Service {
     const runs: { range: string; run_id: string | null }[] = [];
     const failed: { range: string; error: string }[] = [];
     const settle = [];
+    const audioSettle: AudioSettleItem[] = [];
+    const audioWithText: number[] = [];
     for (const range of r.ranges) {
-      const d = await dispatchBatches(this.cfg, token, this.deps.fetch, num, range);
-      settle.push({ range, batches: expandRange(range), ok: d.ok, runId: d.runId });
+      const ns = expandRange(range);
+      // audio razem z tekstem (book.yml, input audio): cały zakres albo nic — w ramach dziennego limitu audio
+      let audio: boolean | undefined;
+      if (this.cfg.audioEnabled) {
+        const ar = await this.coord().reserveAudio(num, ns, {
+          now,
+          lockTtlMs: this.cfg.audioLockTtlMs,
+          failedHoldMs: this.cfg.failedHoldMs,
+          maxPerCall: ns.length,
+          maxAudioPerDay: this.cfg.maxAudioBatchesPerDay,
+          allOrNothing: true,
+        });
+        audio = ar.reserved.length === ns.length;
+      }
+      let d = await dispatchBatches(this.cfg, token, this.deps.fetch, num, range, audio);
+      let audioSent = audio === true && d.ok;
+      if (!d.ok && d.status === 422 && audio !== undefined) {
+        // book.yml bez wejścia `audio` (workflow sprzed audio) -> „Unexpected inputs”; ponów bez niego
+        d = await dispatchBatches(this.cfg, token, this.deps.fetch, num, range);
+        audioSent = false;
+      }
+      if (audio)
+        audioSettle.push({ range, batches: ns, ok: audioSent, runId: d.runId, via: 'book' });
+      if (audioSent) audioWithText.push(...ns);
+      settle.push({ range, batches: ns, ok: d.ok, runId: d.runId });
       if (d.ok) runs.push({ range, run_id: d.runId });
       else failed.push({ range, error: d.error ?? 'dispatch_failed' });
     }
+    if (audioSettle.length)
+      r.usage.audio_batches = await this.coord().settleAudio(num, audioSettle, now);
     if (settle.length) {
       await this.coord().settle(num, settle, now);
       invalidate(`books/${num}/manifest.json`);
@@ -372,6 +417,7 @@ export class Service {
       failed,
       usage: r.usage,
       ...(bootstrap ? { bootstrap: true } : {}),
+      ...(this.cfg.audioEnabled ? { audio: { ...emptyAudio(), with_text: audioWithText } } : {}),
     };
     if (failed.length && !requested.length) {
       throw new ServiceError(
@@ -382,6 +428,252 @@ export class Service {
       );
     }
     return result;
+  }
+
+  /**
+   * Uzupełnianie audio (audio.yml) dla batchy gotowych tekstowo bez audio, w oknie max(1,k)…k+LOOKAHEAD.
+   * Osobny dzienny limit MAX_AUDIO_BATCHES_PER_DAY; błąd zlecenia audio nigdy nie psuje odpowiedzi tekstowej.
+   */
+  private async dispatchAudioBackfill(
+    num: string,
+    batches: ManifestBatch[],
+    k: number,
+    token: string,
+    text: ProgressResult,
+  ): Promise<AudioProgress> {
+    const out: AudioProgress = text.audio ?? emptyAudio();
+    const now = this.deps.now();
+    const skip = new Set([...text.requested, ...out.with_text]);
+    const cands = audioCandidates(batches, k, this.cfg.lookahead).filter((n) => !skip.has(n));
+    if (!cands.length) return out;
+    const ar = await this.coord().reserveAudio(num, cands, {
+      now,
+      lockTtlMs: this.cfg.audioLockTtlMs,
+      failedHoldMs: this.cfg.failedHoldMs,
+      maxPerCall: this.cfg.maxBatchesPerCall,
+      maxAudioPerDay: this.cfg.maxAudioBatchesPerDay,
+    });
+    const settle: AudioSettleItem[] = [];
+    for (const range of ar.ranges) {
+      const d = await dispatchAudio(this.cfg, token, this.deps.fetch, num, range);
+      settle.push({ range, batches: expandRange(range), ok: d.ok, runId: d.runId, via: 'audio' });
+      if (d.ok) {
+        out.runs.push({ range, run_id: d.runId });
+        out.requested.push(...expandRange(range));
+      } else out.failed.push({ range, error: d.error ?? 'dispatch_failed' });
+    }
+    if (settle.length) text.usage.audio_batches = await this.coord().settleAudio(num, settle, now);
+    out.in_progress = [...new Set([...out.in_progress, ...ar.inFlight])].sort((a, b) => a - b);
+    out.deferred = ar.deferred;
+    out.failed_batches = ar.failed;
+    out.limited = ar.limited;
+    return out;
+  }
+
+  /**
+   * Stan runów, które wytwarzają audio (book.yml z audio=true albo audio.yml): trwa -> przedłużenie blokady;
+   * zakończony z audio ready -> wyczyszczenie; zakończony bez audio -> ponowienie przy następnym postępie
+   * (do MAX_ATTEMPTS), potem „failed” na FAILED_HOLD_SECONDS.
+   */
+  async checkAudioRuns(num: string, batches: ManifestBatch[]): Promise<{ failed: number[] }> {
+    if (!this.cfg.audioEnabled) return { failed: [] };
+    const now = this.deps.now();
+    const rows = await this.coord().audioRunsToCheck(num, now, this.cfg.runCheckMs);
+    if (!rows.length) return { failed: [] };
+    const token = this.token();
+    const byRun = new Map<string, number[]>();
+    for (const r of rows) byRun.set(r.run_id, [...(byRun.get(r.run_id) ?? []), r.n]);
+    const running: number[] = [];
+    const finished: number[] = [];
+    for (const [runId, ns] of [...byRun].slice(0, 5)) {
+      const st = await getRun(this.cfg, token, this.deps.fetch, runId);
+      if (!st) continue;
+      if (st.status === 'completed') finished.push(...ns);
+      else running.push(...ns);
+    }
+    if (running.length) await this.coord().touchAudio(num, running, now);
+    if (!finished.length) return { failed: [] };
+    let fresh = batches;
+    try {
+      const m = await this.manifestText(num, 0);
+      fresh = readBatches(JSON.parse(m.body)) ?? batches;
+    } catch {
+      /* zostaje manifest z wywołania */
+    }
+    const audio = new Map(fresh.map((b) => [b.n, b.audio]));
+    const done = finished.filter((n) => audio.get(n) === 'ready');
+    const notReady = finished.filter((n) => audio.get(n) !== 'ready');
+    if (done.length) await this.coord().audioDone(num, done);
+    if (!notReady.length) return { failed: [] };
+    const r = await this.coord().markAudioFailed(num, notReady, now, this.cfg.maxAttempts);
+    return { failed: r.failed };
+  }
+
+  /** Status audio batcha wg manifestu (brak pola przy gotowym tekście = pending; brak batcha = unknown). */
+  private async audioStatusOf(
+    num: string,
+    n: number,
+  ): Promise<{ status: string; batch_status: string | null; requested: boolean }> {
+    let b: ManifestBatch | undefined;
+    try {
+      const m = await this.manifestText(num);
+      b = readBatches(JSON.parse(m.body))?.find((x) => x.n === n);
+    } catch {
+      /* brak manifestu albo błąd — unknown */
+    }
+    let requested = false;
+    try {
+      const st = await this.coord().audioState(
+        num,
+        this.deps.now(),
+        this.cfg.audioLockTtlMs,
+        this.cfg.failedHoldMs,
+      );
+      requested = st.in_flight.includes(n);
+    } catch {
+      /* diagnostyka */
+    }
+    return {
+      status: b ? (b.audio ?? 'pending') : 'unknown',
+      batch_status: b ? String(b.status) : null,
+      requested,
+    };
+  }
+
+  /** book_audio_meta: books/<num>/audio/NNN.json z gałęzi wyników; brak = audio_not_ready (+ status z manifestu). */
+  async audioMeta(
+    num: string,
+    n: unknown,
+    maxAgeMs = this.cfg.audioMetaCacheMs,
+  ): Promise<{ meta: AudioMeta; etag: string | null; n: number }> {
+    const nn = batchNumber(n);
+    const f = await this.fetchFile(audioPath(num, nn), maxAgeMs);
+    if (!f) {
+      const st = await this.audioStatusOf(num, nn);
+      throw new ServiceError('audio_not_ready', 409, 'Audio tego batcha nie jest jeszcze gotowe.', {
+        book: num,
+        n: nn,
+        ...st,
+      });
+    }
+    let meta: unknown;
+    try {
+      meta = JSON.parse(f.body);
+    } catch {
+      throw new ServiceError('audio_meta_invalid', 502, 'Metadane audio nie są poprawnym JSON-em.');
+    }
+    const problem = metaProblem(meta, num, nn);
+    if (problem)
+      throw new ServiceError('audio_meta_invalid', 502, 'Metadane audio niezgodne z kontraktem.', {
+        field: problem,
+      });
+    return { meta: meta as AudioMeta, etag: f.etag, n: nn };
+  }
+
+  /**
+   * book_audio: bajty [from, to) assetu MP3 z GitHub Release, maks. MCP_AUDIO_CHUNK_BYTES na wywołanie
+   * (to przycinane do końca pliku i do limitu kawałka). ETag stały dla wersji assetu.
+   */
+  async audioBytes(num: string, n: unknown, fromRaw: unknown, toRaw: unknown) {
+    const from = fromRaw === undefined ? 0 : fromRaw;
+    if (typeof from !== 'number' || !Number.isInteger(from) || from < 0)
+      throw new ServiceError('bad_range', 400, 'Niepoprawne from (liczba całkowita ≥ 0).');
+    if (
+      toRaw !== undefined &&
+      toRaw !== null &&
+      (typeof toRaw !== 'number' || !Number.isInteger(toRaw) || toRaw <= from)
+    )
+      throw new ServiceError('bad_range', 400, 'Niepoprawne to (liczba całkowita > from).');
+    const first = await this.audioMeta(num, n);
+    const nn = first.n;
+    let meta = first.meta;
+    const token = this.token();
+    const now = this.deps.now();
+    const find = (maxAge: number) =>
+      findAsset(this.cfg, token, this.deps.fetch, meta.release, meta.asset, maxAge, now).catch(
+        (e: unknown) => {
+          throw ghError(e);
+        },
+      );
+    let a = await find(this.cfg.audioMetaCacheMs);
+    if (!a || a.size !== meta.bytes) a = await find(0);
+    if (a && a.size !== meta.bytes) {
+      // asset podmieniony (regeneracja) — może metadane w cache są starsze
+      invalidate(audioPath(num, nn));
+      meta = (await this.audioMeta(num, nn, 0)).meta;
+    }
+    if (!a)
+      throw new ServiceError('audio_asset_missing', 502, 'Brak pliku audio w GitHub Release.', {
+        release: meta.release,
+        asset: meta.asset,
+      });
+    if (a.size !== meta.bytes)
+      throw new ServiceError(
+        'audio_stale',
+        409,
+        'Plik audio i metadane mają różne wersje (trwa regeneracja?) — pobierz metadane ponownie.',
+        { asset_bytes: a.size, meta_bytes: meta.bytes },
+      );
+    const total = a.size;
+    if (from > total)
+      throw new ServiceError('bad_range', 400, 'from poza końcem pliku.', { total });
+    const want = typeof toRaw === 'number' ? toRaw : from + this.cfg.mcpAudioChunkBytes;
+    const to = Math.min(want, from + this.cfg.mcpAudioChunkBytes, total);
+    let bytes: Uint8Array;
+    try {
+      bytes = (await assetBytes(this.cfg, token, this.deps.fetch, a, from, to, now)).bytes;
+    } catch (e) {
+      throw ghError(e);
+    }
+    return {
+      book: num,
+      n: nn,
+      from,
+      to,
+      total,
+      data_b64: toBase64(bytes),
+      etag: assetEtag(a),
+    };
+  }
+
+  /** book_audio_status: audio wszystkich batchy książki + blokady Workera + dzienny limit audio. */
+  async audioStatus(num: string) {
+    const m = await this.manifestText(num);
+    let bs: ManifestBatch[] | null = null;
+    try {
+      bs = readBatches(JSON.parse(m.body));
+    } catch {
+      throw new ServiceError('manifest_invalid', 502, 'Manifest nie jest poprawnym JSON-em.');
+    }
+    if (!bs) throw new ServiceError('manifest_no_batches', 409, 'Manifest nie ma listy batches.');
+    await this.checkAudioRuns(num, bs).catch(() => undefined);
+    const now = this.deps.now();
+    const st = await this.coord().audioState(
+      num,
+      now,
+      this.cfg.audioLockTtlMs,
+      this.cfg.failedHoldMs,
+    );
+    const snap = await this.coord().snapshot(num, now, this.cfg.estUsdPerBatch);
+    const batches = bs.map((b) => ({
+      n: b.n,
+      status: b.status,
+      audio: b.audio ?? 'pending',
+      ...(typeof b.audio_bytes === 'number' ? { audio_bytes: b.audio_bytes } : {}),
+    }));
+    return {
+      book_id: `gutenberg:${num}`,
+      enabled: this.cfg.audioEnabled,
+      batches,
+      audio_ready: batches.filter((b) => b.audio === 'ready').length,
+      batches_total: batches.length,
+      worker: st,
+      usage: {
+        day: snap.usage.day,
+        audio_batches: snap.usage.audio_batches,
+        max_audio_batches_per_day: this.cfg.maxAudioBatchesPerDay,
+      },
+    };
   }
 
   async snapshot(num: string) {
@@ -408,4 +700,52 @@ export interface ProgressResult {
   failed_batches: number[];
   /** batche ponowione automatycznie w tym wywołaniu po nieudanym runie */
   retried?: number[];
+  /** audio Kokoro (tylko gdy AUDIO_ENABLED) */
+  audio?: AudioProgress;
+}
+
+export interface AudioProgress {
+  /** batche, których audio zlecono razem z tekstem (book.yml, audio=true) */
+  with_text: number[];
+  /** batche uzupełniane przez audio.yml w tym wywołaniu */
+  requested: number[];
+  runs: { range: string; run_id: string | null }[];
+  failed: { range: string; error: string }[];
+  in_progress: number[];
+  deferred: number[];
+  failed_batches: number[];
+  limited: string | null;
+}
+
+function emptyAudio(): AudioProgress {
+  return {
+    with_text: [],
+    requested: [],
+    runs: [],
+    failed: [],
+    in_progress: [],
+    deferred: [],
+    failed_batches: [],
+    limited: null,
+  };
+}
+
+function batchNumber(n: unknown): number {
+  const nn = typeof n === 'string' && /^\d{1,3}$/.test(n) ? Number(n) : n;
+  if (typeof nn !== 'number' || !Number.isInteger(nn) || nn < 1 || nn > 999)
+    throw new ServiceError('bad_batch', 400, 'Niepoprawny numer batcha (1–999).');
+  return nn;
+}
+
+function ghError(e: unknown): unknown {
+  if (e instanceof GitHubError) {
+    if (e.code === 'audio_asset_missing')
+      return new ServiceError(e.code, 502, 'Brak pliku audio w GitHub Release.', {
+        status: e.status,
+      });
+    return new ServiceError(e.code, 502, 'GitHub nie odpowiedział poprawnie.', {
+      status: e.status,
+    });
+  }
+  return e;
 }

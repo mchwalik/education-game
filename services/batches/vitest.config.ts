@@ -24,6 +24,8 @@ export default defineConfig({
           MAX_USD_PER_DAY: '5',
           RATE_PER_IP_PER_MIN: '1000',
           RATE_GLOBAL_PER_MIN: '1000',
+          // audio wyłączone w starych testach (book.yml bez inputu audio); test/audio.test.ts włącza je jawnie
+          AUDIO_ENABLED: 'false',
         },
       },
     }),

@@ -44,6 +44,36 @@ export interface DailyUsage {
   batches: number;
   dispatches: number;
   est_usd: number;
+  /** batche audio zlecone dziś (book.yml z audio=true + audio.yml) — osobny limit MAX_AUDIO_BATCHES_PER_DAY */
+  audio_batches: number;
+}
+
+export interface ReserveAudioOptions {
+  now: number;
+  lockTtlMs: number;
+  failedHoldMs: number;
+  maxPerCall: number;
+  maxAudioPerDay: number;
+  /** true = wszystkie kandydaty albo żaden (audio razem z tekstem w jednym runie book.yml) */
+  allOrNothing?: boolean;
+}
+
+export interface ReserveAudioResult {
+  reserved: number[];
+  ranges: string[];
+  inFlight: number[];
+  deferred: number[];
+  failed: number[];
+  limited: null | 'per_call' | 'daily_audio';
+}
+
+export interface AudioSettleItem {
+  range: string;
+  batches: number[];
+  ok: boolean;
+  runId?: string | null;
+  /** który workflow wytwarza audio: book.yml (razem z tekstem) albo audio.yml (uzupełnienie) */
+  via: 'book' | 'audio';
 }
 
 export interface SettleItem {
@@ -77,6 +107,18 @@ export class Coordinator extends DurableObject {
       CREATE TABLE IF NOT EXISTS rate (
         bucket TEXT PRIMARY KEY, count INTEGER NOT NULL, minute INTEGER NOT NULL);
     `);
+    // 04.12.2026: audio Kokoro — osobne blokady i osobny licznik dzienny (niezależny od limitu USD modelu)
+    this.sql.exec(`
+      CREATE TABLE IF NOT EXISTS audio_requests (
+        book TEXT NOT NULL, n INTEGER NOT NULL, status TEXT NOT NULL, at INTEGER NOT NULL,
+        run_id TEXT, range TEXT, via TEXT, attempts INTEGER NOT NULL DEFAULT 0,
+        checked INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (book, n));
+    `);
+    try {
+      this.sql.exec('ALTER TABLE daily ADD COLUMN audio_batches INTEGER NOT NULL DEFAULT 0');
+    } catch {
+      /* kolumna już jest */
+    }
     // migracja 03.12.2026: liczba prób (auto-ponowienie nieudanego przebiegu) i czas ostatniego sprawdzenia runu
     for (const col of [
       'attempts INTEGER NOT NULL DEFAULT 0',
@@ -193,8 +235,8 @@ export class Coordinator extends DurableObject {
 
   private usage(day: string, est: number): DailyUsage {
     const r = this.sql
-      .exec<{ batches: number; dispatches: number }>(
-        'SELECT batches, dispatches FROM daily WHERE day = ?',
+      .exec<{ batches: number; dispatches: number; audio_batches: number }>(
+        'SELECT batches, dispatches, audio_batches FROM daily WHERE day = ?',
         day,
       )
       .toArray()[0];
@@ -204,6 +246,212 @@ export class Coordinator extends DurableObject {
       batches,
       dispatches: r?.dispatches ?? 0,
       est_usd: Math.round(batches * est * 100) / 100,
+      audio_batches: r?.audio_batches ?? 0,
+    };
+  }
+
+  // ---------------- audio ----------------
+
+  /**
+   * Rezerwuje batche audio (idempotentnie): blokada AUDIO_LOCK_TTL, wstrzymanie po porażkach, dzienny limit audio.
+   * Nie dotyka limitów tekstu (batches/dispatches/USD).
+   */
+  reserveAudio(book: string, candidates: number[], o: ReserveAudioOptions): ReserveAudioResult {
+    const day = utcDay(o.now);
+    const cands = [...new Set(candidates)].filter((n) => Number.isInteger(n) && n > 0);
+    const inFlight: number[] = [];
+    const free: number[] = [];
+    const failed: number[] = [];
+    for (const n of cands) {
+      const r = this.sql
+        .exec<{ status: string; at: number }>(
+          'SELECT status, at FROM audio_requests WHERE book = ? AND n = ?',
+          book,
+          n,
+        )
+        .toArray()[0];
+      if (
+        r &&
+        (r.status === 'dispatching' || r.status === 'dispatched') &&
+        r.at > o.now - o.lockTtlMs
+      )
+        inFlight.push(n);
+      else if (r && r.status === 'failed' && r.at > o.now - o.failedHoldMs) failed.push(n);
+      else free.push(n);
+    }
+    const used = this.usage(day, 0).audio_batches;
+    let limited: ReserveAudioResult['limited'] = null;
+    let allowed = free.length;
+    if (allowed > o.maxPerCall) {
+      allowed = o.maxPerCall;
+      limited = 'per_call';
+    }
+    const left = Math.max(0, o.maxAudioPerDay - used);
+    if (allowed > left) {
+      allowed = left;
+      limited = 'daily_audio';
+    }
+    if (o.allOrNothing && (allowed < free.length || inFlight.length || failed.length)) allowed = 0;
+    const chosen = free.slice(0, allowed);
+    for (const n of chosen) {
+      this.sql.exec(
+        `INSERT INTO audio_requests (book, n, status, at, run_id, range, via) VALUES (?, ?, 'dispatching', ?, NULL, NULL, NULL)
+         ON CONFLICT(book, n) DO UPDATE SET status = 'dispatching', at = excluded.at, run_id = NULL, range = NULL,
+         via = NULL, checked = 0`,
+        book,
+        n,
+        o.now,
+      );
+    }
+    if (chosen.length)
+      this.sql.exec(
+        `INSERT INTO daily (day, batches, dispatches, audio_batches) VALUES (?, 0, 0, ?)
+         ON CONFLICT(day) DO UPDATE SET audio_batches = audio_batches + excluded.audio_batches`,
+        day,
+        chosen.length,
+      );
+    const deferred = free.filter((n) => !chosen.includes(n));
+    return {
+      reserved: chosen,
+      ranges: toRanges(chosen),
+      inFlight,
+      deferred,
+      failed,
+      limited: deferred.length ? limited : null,
+    };
+  }
+
+  /** Po wywołaniu GitHuba: udane -> „dispatched” (z run_id), nieudane -> zwolnienie blokady i zwrot limitu audio. */
+  settleAudio(book: string, items: AudioSettleItem[], now: number): number {
+    const day = utcDay(now);
+    for (const it of items) {
+      if (it.ok) {
+        for (const n of it.batches)
+          this.sql.exec(
+            "UPDATE audio_requests SET status = 'dispatched', run_id = ?, range = ?, via = ? WHERE book = ? AND n = ?",
+            it.runId ?? null,
+            it.range,
+            it.via,
+            book,
+            n,
+          );
+      } else {
+        for (const n of it.batches)
+          this.sql.exec(
+            "DELETE FROM audio_requests WHERE book = ? AND n = ? AND status = 'dispatching'",
+            book,
+            n,
+          );
+        this.sql.exec(
+          'UPDATE daily SET audio_batches = MAX(0, audio_batches - ?) WHERE day = ?',
+          it.batches.length,
+          day,
+        );
+      }
+    }
+    return this.usage(day, 0).audio_batches;
+  }
+
+  /** Zlecone audio z run_id do sprawdzenia w GitHubie (najwyżej raz na checkEveryMs; ostatnie 12 h). */
+  audioRunsToCheck(
+    book: string,
+    now: number,
+    checkEveryMs: number,
+  ): { n: number; run_id: string }[] {
+    const rows = this.sql
+      .exec<{ n: number; run_id: string }>(
+        `SELECT n, run_id FROM audio_requests WHERE book = ? AND status = 'dispatched' AND run_id IS NOT NULL
+         AND at > ? AND checked < ? ORDER BY n`,
+        book,
+        now - 12 * 3_600_000,
+        now - checkEveryMs,
+      )
+      .toArray();
+    for (const r of rows)
+      this.sql.exec(
+        'UPDATE audio_requests SET checked = ? WHERE book = ? AND n = ?',
+        now,
+        book,
+        r.n,
+      );
+    return rows;
+  }
+
+  touchAudio(book: string, ns: number[], now: number): void {
+    for (const n of ns)
+      this.sql.exec(
+        "UPDATE audio_requests SET at = ? WHERE book = ? AND n = ? AND status = 'dispatched'",
+        now,
+        book,
+        n,
+      );
+  }
+
+  /** Run zakończony, a audio niegotowe: < maxAttempts -> „retry” (wolne), inaczej „failed” (wstrzymane). */
+  markAudioFailed(
+    book: string,
+    ns: number[],
+    now: number,
+    maxAttempts: number,
+  ): { retry: number[]; failed: number[] } {
+    const retry: number[] = [];
+    const failed: number[] = [];
+    for (const n of ns) {
+      const r = this.sql
+        .exec<{ attempts: number; status: string }>(
+          'SELECT attempts, status FROM audio_requests WHERE book = ? AND n = ?',
+          book,
+          n,
+        )
+        .toArray()[0];
+      if (!r || r.status !== 'dispatched') continue;
+      const attempts = r.attempts + 1;
+      const st = attempts >= maxAttempts ? 'failed' : 'retry';
+      this.sql.exec(
+        'UPDATE audio_requests SET status = ?, attempts = ?, at = ? WHERE book = ? AND n = ?',
+        st,
+        attempts,
+        now,
+        book,
+        n,
+      );
+      (st === 'failed' ? failed : retry).push(n);
+    }
+    return { retry, failed };
+  }
+
+  /** Audio gotowe w manifeście: wyczyść licznik prób (kolejna regeneracja zaczyna od zera). */
+  audioDone(book: string, ns: number[]): void {
+    for (const n of ns)
+      this.sql.exec(
+        "DELETE FROM audio_requests WHERE book = ? AND n = ? AND status IN ('dispatched', 'retry', 'failed')",
+        book,
+        n,
+      );
+  }
+
+  audioState(
+    book: string,
+    now: number,
+    lockTtlMs: number,
+    failedHoldMs: number,
+  ): { in_flight: number[]; failed: number[] } {
+    const rows = this.sql
+      .exec<{ n: number; status: string; at: number }>(
+        'SELECT n, status, at FROM audio_requests WHERE book = ? ORDER BY n',
+        book,
+      )
+      .toArray();
+    return {
+      in_flight: rows
+        .filter(
+          (r) =>
+            (r.status === 'dispatching' || r.status === 'dispatched') && r.at > now - lockTtlMs,
+        )
+        .map((r) => r.n),
+      failed: rows
+        .filter((r) => r.status === 'failed' && r.at > now - failedHoldMs)
+        .map((r) => r.n),
     };
   }
 
@@ -336,8 +584,23 @@ export class Coordinator extends DurableObject {
         book,
       )
       .toArray();
+    const audio = this.sql
+      .exec<{
+        n: number;
+        status: string;
+        at: number;
+        run_id: string | null;
+        range: string | null;
+        via: string | null;
+        attempts: number;
+      }>(
+        'SELECT n, status, at, run_id, range, via, attempts FROM audio_requests WHERE book = ? ORDER BY n',
+        book,
+      )
+      .toArray();
     return {
       requests: rows.map((r) => ({ ...r, at: new Date(r.at).toISOString() })),
+      audio_requests: audio.map((r) => ({ ...r, at: new Date(r.at).toISOString() })),
       usage: this.usage(utcDay(now), est),
     };
   }

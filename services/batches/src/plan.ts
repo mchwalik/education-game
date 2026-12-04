@@ -14,6 +14,9 @@ export interface ManifestBatch {
   sentences?: number;
   chapters?: number[];
   status: BatchStatus | string;
+  /** audio Kokoro (04.12.2026): pending | processing | ready | failed; brak = batch sprzed audio (traktowany jak pending) */
+  audio?: string;
+  audio_bytes?: number;
 }
 
 export interface BatchManifest {
@@ -131,4 +134,25 @@ export function progressPct(batches: ManifestBatch[]): number {
   if (!batches.length) return 0;
   const ready = batches.filter((b) => b.status === 'ready').length;
   return Math.round((ready / batches.length) * 1000) / 10;
+}
+
+/**
+ * Kandydaci do uzupełnienia audio (audio.yml): batche gotowe tekstowo z okna max(1,k)…k+lookahead,
+ * których audio nie jest ready ani processing (brak pola = pending). Okno zaczyna się od bieżącego batcha,
+ * nie od 1 — przeczytanych batchy nie udźwiękawiamy. Kolejność: od najbliższego.
+ */
+export function audioCandidates(batches: ManifestBatch[], k: number, lookahead: number): number[] {
+  const lo = Math.max(1, k);
+  const hi = k + lookahead;
+  return batches
+    .filter(
+      (b) =>
+        b.n >= lo &&
+        b.n <= hi &&
+        b.status === 'ready' &&
+        b.audio !== 'ready' &&
+        b.audio !== 'processing',
+    )
+    .map((b) => b.n)
+    .sort((a, b) => a - b);
 }

@@ -1,6 +1,7 @@
 /**
  * Wiązania i zmienne Workera eg-batches.
  * Sekrety (wrangler secret put): GITHUB_TOKEN, MCP_PATH_SECRET, opcjonalnie MCP_BEARER, REST_TOKEN.
+ * GITHUB_TOKEN (Contents: read) wystarcza też do odczytu assetów GitHub Release (audio), także w repo prywatnym.
  * Zmienne (wrangler.toml [vars]): reszta. Wszystkie liczby jako tekst (tak przekazuje je Cloudflare).
  */
 export interface AppEnv {
@@ -45,6 +46,24 @@ export interface AppEnv {
   MCP_CHUNK_CHARS?: string; // rozmiar kawałka batcha w odpowiedzi narzędzia MCP
   MCP_ALLOWED_CIDRS?: string; // dozwolone adresy wywołań MCP (wychodzące IP Anthropic); "*" = bez filtra
   ALLOWED_ORIGINS?: string; // CORS dla REST, originy po przecinku; puste = brak CORS
+
+  // --- audio Kokoro (04.12.2026) ---
+  /** "false" = bez audio: book.yml bez inputu `audio`, brak uzupełniania przez audio.yml. Domyślnie "true". */
+  AUDIO_ENABLED?: string;
+  /** Workflow uzupełniania audio (inputy: book, batches). */
+  AUDIO_WORKFLOW?: string;
+  /** Dzienny limit batchy audio (book.yml z audio=true + audio.yml); niezależny od limitu USD modelu. */
+  MAX_AUDIO_BATCHES_PER_DAY?: string;
+  /** Blokada zleconego audio (s); trwający run przedłuża ją jak przy tekście. */
+  AUDIO_LOCK_TTL_SECONDS?: string;
+  /** Maks. bajtów MP3 na jedno wywołanie book_audio (196608 B = 262144 znaków base64). */
+  MCP_AUDIO_CHUNK_BYTES?: string;
+  /** Cache metadanych audio (books/<num>/audio/NNN.json) i listy assetów release (s). */
+  AUDIO_META_CACHE_SECONDS?: string;
+  /** Jak długo używać podpisanego adresu assetu z przekierowania GitHuba (s; adres jest ważny ~30 min). */
+  AUDIO_URL_CACHE_SECONDS?: string;
+  /** Pamięć izolatu na bajty audio (MB) — kawałki i całe assety, gdy CDN zignoruje Range. */
+  AUDIO_MEM_CACHE_MB?: string;
 }
 
 export function num(v: string | undefined, def: number): number {
@@ -89,7 +108,18 @@ export interface Config {
   mcpChunkChars: number;
   mcpAllowedCidrs: string[];
   allowedOrigins: string[];
+  audioEnabled: boolean;
+  audioWorkflow: string;
+  maxAudioBatchesPerDay: number;
+  audioLockTtlMs: number;
+  mcpAudioChunkBytes: number;
+  audioMetaCacheMs: number;
+  audioUrlCacheMs: number;
+  audioMemCacheBytes: number;
 }
+
+/** Twardy limit kawałka audio: base64 z 196608 B = 262144 znaków (jak kawałek book_batch). */
+export const MAX_AUDIO_CHUNK_BYTES = 196_608;
 
 export function config(env: AppEnv): Config {
   return {
@@ -121,5 +151,18 @@ export function config(env: AppEnv): Config {
     mcpChunkChars: Math.max(1024, num(env.MCP_CHUNK_CHARS, 262144)),
     mcpAllowedCidrs: list(env.MCP_ALLOWED_CIDRS),
     allowedOrigins: list(env.ALLOWED_ORIGINS),
+    audioEnabled: (env.AUDIO_ENABLED ?? 'true').trim().toLowerCase() !== 'false',
+    audioWorkflow: env.AUDIO_WORKFLOW || 'audio.yml',
+    maxAudioBatchesPerDay: num(env.MAX_AUDIO_BATCHES_PER_DAY, 20),
+    audioLockTtlMs: num(env.AUDIO_LOCK_TTL_SECONDS, 3600) * 1000,
+    // wielokrotność 3 -> base64 bez dopełnienia w środku pliku (kawałki można skleić po zdekodowaniu albo przed)
+    mcpAudioChunkBytes:
+      Math.floor(
+        Math.min(MAX_AUDIO_CHUNK_BYTES, Math.max(3072, num(env.MCP_AUDIO_CHUNK_BYTES, 196_608))) /
+          3,
+      ) * 3,
+    audioMetaCacheMs: num(env.AUDIO_META_CACHE_SECONDS, 300) * 1000,
+    audioUrlCacheMs: num(env.AUDIO_URL_CACHE_SECONDS, 240) * 1000,
+    audioMemCacheBytes: num(env.AUDIO_MEM_CACHE_MB, 24) * 1024 * 1024,
   };
 }

@@ -46,14 +46,24 @@ nic nie trafia na gałąź `books`). Prawdziwe, płatne przetwarzanie dopiero po
 
 ## Narzędzia MCP (`POST /mcp/<MCP_PATH_SECRET>`)
 
-| narzędzie       | wejście                                      | wynik (`result.payload` w artefakcie)                                                                                |
-| --------------- | -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `book_progress` | `{book: "45", sentence_id: "g45:c03:s0120"}` | `{k, window, requested, in_progress, deferred, limited, runs, failed, usage}` — jak REST `progress`                  |
-| `book_manifest` | `{book}`                                     | `{book_id, etag, manifest}`                                                                                          |
-| `book_batch`    | `{book, n, offset?}`                         | `{book_id, batch, etag, offset, next_offset, total_chars, chunk}` — kawałki po 256 Ki znaków; skleić i `JSON.parse`  |
-| `book_search`   | `{query}` (tytuł/autor, 2–120 znaków)        | `{query, source: "gutendex"\|"gitenberg", hits:[{num, title, author, language, downloads, available}]}`              |
-| `book_add`      | `{book}`                                     | walidacja (GITenberg, angielski, rozmiar) + batche startowe 1–2 (płatne); jak `book_progress` + `info`; idempotentne |
-| `book_status`   | `{book}`                                     | diagnostyka: wysłane batche (`dispatching`/`dispatched`, czas, run_id) i dzisiejsze zużycie limitów                  |
+| narzędzie           | wejście                                      | wynik (`result.payload` w artefakcie)                                                                                                                                                                      |
+| ------------------- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `book_progress`     | `{book: "45", sentence_id: "g45:c03:s0120"}` | `{k, window, requested, in_progress, deferred, limited, runs, failed, usage}` — jak REST `progress`                                                                                                        |
+| `book_manifest`     | `{book}`                                     | `{book_id, etag, manifest}`                                                                                                                                                                                |
+| `book_batch`        | `{book, n, offset?}`                         | `{book_id, batch, etag, offset, next_offset, total_chars, chunk}` — kawałki po 256 Ki znaków; skleić i `JSON.parse`                                                                                        |
+| `book_search`       | `{query}` (tytuł/autor, 2–120 znaków)        | `{query, source: "gutendex"\|"gitenberg", hits:[{num, title, author, language, downloads, available}]}`                                                                                                    |
+| `book_add`          | `{book}`                                     | walidacja (GITenberg, angielski, rozmiar) + batche startowe 1–2 (płatne); jak `book_progress` + `info`; idempotentne                                                                                       |
+| `book_status`       | `{book}`                                     | diagnostyka: wysłane batche (`dispatching`/`dispatched`, czas, run_id) i dzisiejsze zużycie limitów                                                                                                        |
+| `book_audio_meta`   | `{book, n}`                                  | treść `books/<num>/audio/NNN.json` (`v, book, n, voice, format, bitrate, sample_rate, bytes, asset, release, sentences[{sid,b0,b1,dur,words}], created`); brak → błąd `audio_not_ready` z `details.status` |
+| `book_audio`        | `{book, n, from?, to?}`                      | `{book, n, from, to, total, data_b64, etag}` — bajty `[from,to)` MP3 z GitHub Release `audio-g<num>/bNNN.mp3`, maks. 196 608 B (base64 ≤ 262 144 znaków); `to` przycinane; `etag` stały dla wersji assetu  |
+| `book_audio_status` | `{book}`                                     | audio wszystkich batchy (`pending/processing/ready/failed`, `audio_bytes`), audio zlecone przez Workera, dzienny limit audio                                                                               |
+
+Audio (od 04.12.2026): `book_progress` zleca `book.yml` z wejściem `audio` (`true`, gdy jest miejsce w `MAX_AUDIO_BATCHES_PER_DAY`;
+422 „Unexpected inputs” od starego `book.yml` → ponowienie bez `audio`) i uzupełnia przez `audio.yml` (`book`, `batches`) batche gotowe
+tekstowo bez audio w oknie `k…k+LOOKAHEAD`. Limit audio jest osobny (minuty GitHub Actions), niezależny od `MAX_USD_PER_DAY`.
+Bajty: API `releases/assets/{id}` (`Accept: application/octet-stream`, token `Contents: read`) → 302 na podpisany adres CDN
+(bez `Authorization`) z nagłówkiem `Range`; gdy CDN odda cały plik (200), Worker trzyma go w pamięci izolatu (`AUDIO_MEM_CACHE_MB`).
+Cache API (`caches.default`) nie działa na `*.workers.dev`, dlatego pamięć izolatu.
 
 Transport: Streamable HTTP bez sesji, odpowiedź JSON (wersje 2025-11-25, 2025-06-18, 2025-03-26). Błąd narzędzia = `isError: true`
 (w artefakcie odrzucenie `tool_error`, szczegóły w `error.result.structuredContent`).

@@ -131,6 +131,67 @@ export const TOOLS = [
     },
     annotations: { readOnlyHint: true },
   },
+  {
+    name: 'book_audio_meta',
+    title: 'Metadane audio batcha',
+    description:
+      'Zwraca metadane audio batcha (books/<num>/audio/NNN.json): {v, book, n, voice, format:"mp3", bitrate, sample_rate, bytes, ' +
+      'asset, release, sentences:[{sid, b0, b1, dur, words:[[ti,start,end]]|null}], created}. b0/b1 = zakres bajtów zdania w pliku MP3. ' +
+      'Audio niegotowe -> błąd audio_not_ready z polem details.status (pending|processing|failed|unknown).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        book: bookProp,
+        n: { type: 'integer', minimum: 1, maximum: 999, description: 'Numer batcha (1…).' },
+      },
+      required: ['book', 'n'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, openWorldHint: true },
+  },
+  {
+    name: 'book_audio',
+    title: 'Pobierz bajty audio batcha',
+    description:
+      'Zwraca bajty [from, to) pliku MP3 batcha jako base64: {book, n, from, to, total, data_b64, etag}. ' +
+      'Najwyżej 196608 bajtów na wywołanie (to przycinane do limitu i do końca pliku; brak to = pełny kawałek od from). ' +
+      'etag jest stały dla wersji pliku — zmiana etag między kawałkami = plik podmieniony, zacznij od nowa.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        book: bookProp,
+        n: { type: 'integer', minimum: 1, maximum: 999, description: 'Numer batcha (1…).' },
+        from: {
+          type: 'integer',
+          minimum: 0,
+          description: 'Pierwszy bajt (włącznie); domyślnie 0.',
+        },
+        to: {
+          type: 'integer',
+          minimum: 1,
+          description:
+            'Koniec zakresu (bajt wyłącznie); przycinany do from+196608 i do rozmiaru pliku.',
+        },
+      },
+      required: ['book', 'n'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, openWorldHint: true },
+  },
+  {
+    name: 'book_audio_status',
+    title: 'Stan audio książki',
+    description:
+      'Status audio wszystkich batchy książki (pending|processing|ready|failed, audio_bytes), audio zlecone przez Workera ' +
+      'i dzisiejsze zużycie dziennego limitu audio.',
+    inputSchema: {
+      type: 'object',
+      properties: { book: bookProp },
+      required: ['book'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, openWorldHint: true },
+  },
 ] as const;
 
 type Id = string | number | null;
@@ -187,7 +248,8 @@ export async function handleRpc(msg: unknown, svc: Service): Promise<object | nu
         capabilities: { tools: { listChanged: false } },
         serverInfo: SERVER_INFO,
         instructions:
-          'Serwer kolejkowania batchy książek Education game. Narzędzia: book_search, book_add, book_progress, book_manifest, book_batch, book_status.',
+          'Serwer kolejkowania batchy książek Education game. Narzędzia: book_search, book_add, book_progress, book_manifest, book_batch, book_status, ' +
+          'book_audio_meta, book_audio, book_audio_status (audio Kokoro: metadane batcha i bajty MP3 w kawałkach base64).',
       });
     }
     case 'ping':
@@ -247,6 +309,8 @@ async function callTool(name: string, args: Record<string, unknown>, svc: Servic
         } catch {
           /* diagnostyka nie może psuć odczytu manifestu */
         }
+        // pola audio/audio_bytes batchy przechodzą bez zmian; tu tylko stan runów audio (blokady, porażki)
+        await svc.checkAudioRuns(num, bs).catch(() => undefined);
       }
       return toolOk({ book_id: `gutenberg:${num}`, etag: m.etag, manifest, worker });
     }
@@ -272,6 +336,16 @@ async function callTool(name: string, args: Record<string, unknown>, svc: Servic
     }
     case 'book_status': {
       return toolOk({ book_id: `gutenberg:${num}`, ...(await svc.snapshot(num)) });
+    }
+    case 'book_audio_meta': {
+      const r = await svc.audioMeta(num, args.n);
+      return toolOk({ ...r.meta });
+    }
+    case 'book_audio': {
+      return toolOk({ ...(await svc.audioBytes(num, args.n, args.from, args.to)) });
+    }
+    case 'book_audio_status': {
+      return toolOk({ ...(await svc.audioStatus(num)) });
     }
   }
   throw new ServiceError('unknown_tool', 400, 'Nieznane narzędzie.');
