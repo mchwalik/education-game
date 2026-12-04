@@ -1,0 +1,6 @@
+# Dodatek do środowiska joba szybkiego startu audio (audio.yml, job `quick`, ~/.venv-eg-audio-quick; tor K, 04.12.2026):
+# instalowany RAZEM ze środowiskiem silnika (requirements-audio-phonon.txt albo requirements-audio.txt) — spaCy do tekstu okna
+# liczonego w jobie (eg_pipeline/quick_text.py), BEZ torcha i stanzy (segmentacja z cache segmentacji joba tekstu).
+# Wersje spaCy i modelu = requirements.txt (te same tokeny co job tekstu).
+spacy==3.8.18
+en_core_web_sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl

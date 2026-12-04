@@ -51,14 +51,14 @@ env:
   BATCH: ${{ inputs.batch }}
   EG_VOICE: ${{ inputs.voice }}
   TARGET_BRANCH: ${{ inputs.target_branch }}
+  # próbna gałąź (≠ books) -> osobny release audio-g<num>-<gałąź> (audio_build.release_tag), assety aplikacji nietknięte
+  RELEASE_TAG: audio-g${{ inputs.book }}${{ inputs.target_branch != 'books' && format('-{0}', inputs.target_branch) || '' }}
   FORCE: ${{ inputs.force }}
   GH_TOKEN: ${{ github.token }}
   REPO: ${{ github.repository }}
   EG_TTS_ENGINE: ${{ inputs.engine || 'phonon-31m' }}
   EG_AUDIO_MODELS: ${{ (inputs.engine || 'phonon-31m') == 'phonon-31m' && '~/.cache/eg-phonon' || '~/.cache/eg-kokoro' }}
   EG_AUDIO_CACHE: ~/.cache/eg-audio/sent
-  # próbna gałąź (≠ books) -> osobny release audio-g<num>-<gałąź> (audio_build.release_tag), assety aplikacji nietknięte
-  RELEASE_TAG: audio-g${{ inputs.book }}${{ inputs.target_branch != 'books' && format('-{0}', inputs.target_branch) || '' }}
 
 jobs:
   guard:

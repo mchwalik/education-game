@@ -17,6 +17,10 @@ name: audio
 # audio-from-en (04.12.2026): book.yml woła ten workflow z quick_only + wait_text RÓWNOLEGLE z jobem tekstu — przeskok do
 # batcha bez tekstu: quick czeka na books/<num>/batches/NNN.partial.json z samym angielskim (zapis zaraz po segmentacji),
 # nie na tłumaczenie ani pełny batch.
+# Tor K (04.12.2026): tekst okna liczy SAM job `quick` (lekkie środowisko audio + spaCy, bez torcha; segmentacja z cache
+# segmentacji joba tekstu — eg_pipeline/quick_text.py) w tle, równolegle z przywracaniem modelu; plik częściowy z gałęzi
+# zostaje zapasem (brak cache / inny text_hash). Na końcu joba kontrola zgodności z tekstem joba tekstu.
+# Próbna gałąź (target_branch ≠ books) -> osobny release `audio-g<num>-<gałąź>` (audio_build.release_tag), jak w engine-phonon.
 
 on:
   workflow_dispatch:
@@ -134,7 +138,7 @@ jobs:
         run: |
           args=(quick-target --book "$RAW_BOOK" --batches "$RAW_BATCHES" --from-sid "$FROM_SID" --voice "$RAW_VOICE" --target "$RAW_TARGET")
           [ "$FORCE" = "true" ] && args+=(--force)
-          [ "$WAIT_TEXT" = "true" ] && args+=(--wait-text)
+          [ "$WAIT_TEXT" = "true" ] && args+=(--wait-text --save-manifest "$RUNNER_TEMP/manifest.json")
           python3 -m eg_pipeline.audio_build "${args[@]}"
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -142,24 +146,54 @@ jobs:
         with:
           python-version: '3.13'
 
-      - name: Cache środowiska audio
+      # tor K: środowisko audio + spaCy (tekst okna w tym jobie), bez torcha; zapis cache przy braku (post-job, poza ścieżką
+      # krytyczną pierwszego dźwięku)
+      - name: Cache środowiska audio (+ spaCy)
         if: steps.t.outputs.skip == 'false'
         id: venv-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/.venv-eg-audio
-          key: venv-audio-${{ runner.os }}-py3.13-${{ env.EG_TTS_ENGINE == 'phonon-31m' && format('phonon-{0}', hashFiles('pipeline/requirements-audio-phonon.txt', 'pipeline/requirements-audio.txt')) || hashFiles('pipeline/requirements-audio.txt') }}
+          path: ~/.venv-eg-audio-quick
+          key: venv-audio-quick-${{ runner.os }}-py3.13-${{ env.EG_TTS_ENGINE == 'phonon-31m' && format('phonon-{0}', hashFiles('pipeline/requirements-audio-phonon.txt', 'pipeline/requirements-audio.txt', 'pipeline/requirements-audio-quick.txt')) || hashFiles('pipeline/requirements-audio.txt', 'pipeline/requirements-audio-quick.txt') }}
 
       - name: Zależności audio (tylko gdy brak w cache)
         if: steps.t.outputs.skip == 'false' && steps.venv-cache.outputs.cache-hit != 'true'
         run: |
-          python -m venv ~/.venv-eg-audio
+          python -m venv ~/.venv-eg-audio-quick
           req=requirements-audio.txt; [ "$EG_TTS_ENGINE" = "phonon-31m" ] && req=requirements-audio-phonon.txt
-          ~/.venv-eg-audio/bin/pip install -r "$req"
+          ~/.venv-eg-audio-quick/bin/pip install -r "$req" -r requirements-audio-quick.txt
 
       - name: Aktywuj środowisko
         if: steps.t.outputs.skip == 'false'
-        run: echo "$HOME/.venv-eg-audio/bin" >> "$GITHUB_PATH"
+        run: echo "$HOME/.venv-eg-audio-quick/bin" >> "$GITHUB_PATH"
+
+      # Tor K: źródło książki + segmentacja (stanza) z cache joba tekstu (book.yml, ta sama ścieżka i klucz). Nazwa pliku
+      # segmentacji zawiera text_hash, wersję stanzy i hash kodu — nieaktualny wpis z restore-keys nie zostanie użyty.
+      - name: Cache segmentacji książki (tekst okna w jobie audio)
+        if: steps.t.outputs.skip == 'false' && steps.t.outputs.text == 'wait'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: pipeline/out/book/.cache
+          key: segcache-${{ steps.t.outputs.num }}-${{ hashFiles('pipeline/eg_pipeline/segment.py', 'pipeline/eg_pipeline/clean.py', 'pipeline/requirements.txt') }}
+          restore-keys: |
+            segcache-${{ steps.t.outputs.num }}-
+
+      # Tor K: okno QUICK zdań od miejsca czytelnika liczone W TLE (clean + segmentacja z cache + spaCy, kilka s), w czasie
+      # przywracania modelu TTS; etap 1 bierze pierwszy gotowy tekst: ten plik albo plik częściowy z gałęzi (zapas).
+      - name: Tekst okna w tle (bez torcha)
+        if: steps.t.outputs.skip == 'false' && steps.t.outputs.text == 'wait'
+        id: local
+        env:
+          NUM: ${{ steps.t.outputs.num }}
+          BATCH: ${{ steps.t.outputs.batch }}
+          TARGET_BRANCH: ${{ steps.t.outputs.target }}
+        run: |
+          f="out/audio/text-local-$(printf '%03d' "$BATCH").json"
+          mkdir -p out/audio
+          echo "file=$f" >> "$GITHUB_OUTPUT"
+          nohup python -m eg_pipeline.quick_text local --book "$NUM" --batch "$BATCH" --from-sid "$FROM_SID" --window "$QUICK" \
+            --manifest "$RUNNER_TEMP/manifest.json" --cache-dir out/book/.cache --out "$f" > "$RUNNER_TEMP/quick-text.log" 2>&1 &
+          echo "tekst okna: w tle -> $f (log: $RUNNER_TEMP/quick-text.log)"
 
       - name: Cache modelu TTS i głosów
         if: steps.t.outputs.skip == 'false'
@@ -196,22 +230,26 @@ jobs:
           EG_VOICE: ${{ steps.t.outputs.voice }}
           TARGET_BRANCH: ${{ steps.t.outputs.target }}
           QUICK_FIRST: ${{ vars.EG_AUDIO_QUICK_FIRST || '2' }}
+          LOCAL_TEXT: ${{ steps.local.outputs.file }}
           GH_REPO: ${{ github.repository }}
           SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
           nnn=$(printf '%03d' "$BATCH")
+          local_args=()
+          [ -n "${LOCAL_TEXT:-}" ] && local_args=(--text-local "$LOCAL_TEXT")
           python -m eg_pipeline.audio_build build --book "$NUM" --batch "$BATCH" --window-from "$FROM_SID" \
             --window "$( [ "$QUICK_FIRST" -gt 0 ] && [ "$QUICK_FIRST" -lt "$QUICK" ] && echo "$QUICK_FIRST" || echo "$QUICK" )" \
-            --text-wait "$TEXT_WAIT_S" --out out/audio
+            --text-wait "$TEXT_WAIT_S" "${local_args[@]}" --out out/audio
+          cat "$RUNNER_TEMP/quick-text.log" 2>/dev/null || true
           [ -f "out/audio/b$nnn.mp3" ] || { echo "stop=true" >> "$GITHUB_OUTPUT"; exit 0; }
           okv() { GITHUB_OUTPUT="$RUNNER_TEMP/ok-$1.txt" python3 -m eg_pipeline.audio_build partial-ok --book "$NUM" --batch "$BATCH"; }
           okv pre
           grep -q '^partial=true' "$RUNNER_TEMP/ok-pre.txt" || { echo "stop=true" >> "$GITHUB_OUTPUT"; exit 0; }
-          tag="audio-g$NUM"
+          tag="audio-g$NUM"; [ "$TARGET_BRANCH" != "books" ] && tag="$tag-$TARGET_BRANCH"
           if ! gh release view "$tag" >/dev/null 2>&1; then
             gh release create "$tag" --target "$SHA" --prerelease --latest=false --title "Audio: książka $NUM" \
-              --notes "Audio Kokoro (MP3 32 kbps mono 24 kHz) dla batchy książki $NUM; metadane: gałąź books, books/$NUM/audio/NNN.json." \
+              --notes "Audio TTS ($EG_TTS_ENGINE; MP3 24 kbps mono 24 kHz) dla batchy książki $NUM; metadane: gałąź $TARGET_BRANCH, books/$NUM/audio/NNN.json." \
               || gh release view "$tag" >/dev/null
           fi
           for attempt in 1 2 3; do
@@ -331,6 +369,21 @@ jobs:
           BATCH: ${{ steps.t.outputs.batch }}
           TARGET_BRANCH: ${{ steps.t.outputs.target }}
         run: python3 -m eg_pipeline.audio_build publish --book "$NUM" --batch "$BATCH" --out out/audio --partial
+
+      # Tor K: dowód zgodności — tekst okna z tego joba vs plik joba tekstu (plik częściowy EN / pełny batch z gałęzi):
+      # sid, rozdział, akapit, text i pola anotacji tokenów. Po publikacji (poza ścieżką pierwszego dźwięku); rozbieżność = błąd
+      # w podsumowaniu runu (job ma continue-on-error, pełne audio i tak liczy się z pełnego batcha).
+      - name: Zgodność tekstu lokalnego z jobem tekstu
+        if: always() && steps.first.outputs.text == 'local'
+        env:
+          NUM: ${{ steps.t.outputs.num }}
+          BATCH: ${{ steps.t.outputs.batch }}
+          TARGET_BRANCH: ${{ steps.t.outputs.target }}
+          LOCAL_TEXT: ${{ steps.local.outputs.file }}
+        run: |
+          cat "${LOCAL_TEXT}.report.json" 2>/dev/null && echo
+          python -m eg_pipeline.quick_text compare --local "$LOCAL_TEXT" --book "$NUM" --batch "$BATCH" --from-sid "$FROM_SID" \
+            --wait "$TEXT_WAIT_S"
 
   params:
     if: inputs.quick_only != true

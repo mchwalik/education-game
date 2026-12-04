@@ -32,6 +32,7 @@ from .lexicon import Lexicon
 from .llm import BudgetExceeded, LLMClient, ResumableStop, make_client
 from .package import build_chapter_package, build_manifest, dumps, sha256_hex
 from .prompts import prompt_version
+from .quick_text import en_window_doc
 from .segment import StanzaSegmenter, load_segment_cache, save_segment_cache, segment_chapter
 from .timing import StageTimer
 from .validate import validate_batch_file, validate_batch_manifest, validate_batch_partial
@@ -200,23 +201,11 @@ def _window_writer(n: int, book_num: int, book_id: str, clean, client, prompt_ve
 def _en_window_doc(n: int, book_id: str, clean, jobs, win_ids: set[str], client, prompt_version: str) -> dict:
     """Plik częściowy z SAMYM angielskim (od 04.12.2026, audio-from-en): zdania okna zaraz po segmentacji i anotacji —
     te same sentence_id, text i tokeny (t, upos, ...) co później w pełnym batchu, bez tłumaczeń (`pl` = "", bez fraz, glos
-    i gier); `partial.en_only = true`. Budowany SYNCHRONICZNIE przed enrich_wave (enrich zmienia tokeny w miejscu)."""
-    pkgs = []
-    for job in jobs:
-        sents = [s for s in job.sents if s.sentence_id in win_ids]
-        if not sents:
-            continue
-        pkgs.append(build_chapter_package(
-            gutenberg_id=int(book_id.split(":")[1]), chapter_no=job.chapter, chapter_title=clean.chapters[job.chapter - 1].title,
-            text_hash=clean.text_hash, sentences=sents, state=BookState(), model_name=client.model_name,
-            model_version=client.model_version, prompt_version=prompt_version))
-    for p in pkgs:
-        p["games"] = {}
-        for s in p["sentences"]:
-            s["pl"] = ""
-    sids = [s["sentence_id"] for p in pkgs for s in p["sentences"]]
-    return {"schema_version": SCHEMA_VERSION, "book_id": book_id, "text_hash": clean.text_hash, "batch": n,
-            "partial": {"from_sid": sids[0], "last_sid": sids[-1], "sentences": len(sids), "en_only": True}, "chapters": pkgs}
+    i gier); `partial.en_only = true`. Budowany SYNCHRONICZNIE przed enrich_wave (enrich zmienia tokeny w miejscu).
+    Kod dokumentu wspólny z tekstem okna liczonym w jobie audio (quick_text.en_window_doc, tor K)."""
+    groups = [(job.chapter, [s for s in job.sents if s.sentence_id in win_ids]) for job in jobs]
+    return en_window_doc(n, book_id, clean.text_hash, {c.n: c.title for c in clean.chapters}, groups, client.model_name,
+                         client.model_version, prompt_version)
 
 
 def _en_window_write(doc: dict, n: int, book_num: int, manifest, out_dir: Path, sink, report: dict, t_all: float, log):

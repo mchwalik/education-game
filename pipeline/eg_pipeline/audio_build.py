@@ -1157,7 +1157,8 @@ def quick_params(raw_book: str, raw_voice: str, raw_target: str) -> tuple[str, s
     return num, voice, target
 
 
-def cmd_quick_target(br, num: int, raw_batches: str, from_sid: str, force: bool, wait_text: bool = False) -> int:
+def cmd_quick_target(br, num: int, raw_batches: str, from_sid: str, force: bool, wait_text: bool = False,
+                     save_manifest: Path | None = None) -> int:
     """Szybki start: batch zlecenia, do którego należy `from_sid` (first_sid..last_sid z manifestu, 1 zapytanie),
     i strażnik jak `check` (tekst ready, audio nie ready). Do GITHUB_OUTPUT: batch=N, skip=true|false, text=ready|wait.
     `wait_text` (audio-from-en, wywołanie z book.yml równolegle z tekstem): batch bez gotowego tekstu NIE jest pomijany —
@@ -1171,6 +1172,10 @@ def cmd_quick_target(br, num: int, raw_batches: str, from_sid: str, force: bool,
         _gh_output(skip="true", reason="error")
         return 0
     batches = (m or {}).get("batches") or []
+    if save_manifest is not None and m:
+        # tor K: tekst okna liczony w jobie audio (quick_text local) bierze granice batcha i text_hash z tego manifestu
+        save_manifest.parent.mkdir(parents=True, exist_ok=True)
+        save_manifest.write_text(json.dumps(m, ensure_ascii=False), encoding="utf-8")
     try:
         wanted = set(parse_batches(raw_batches.strip().strip("[]"), len(batches)))
         key = _sid_order(from_sid)
@@ -1240,6 +1245,8 @@ def main(argv: list[str] | None = None) -> int:
     b.add_argument("--merge", action="store_true", help="złóż plik i metadane z cache (bez modelu); brak zdań -> kod 3")
     b.add_argument("--text-wait", type=float, default=0, help="audio-from-en (z --window-from): model najpierw, potem czekaj "
                    "najwyżej S s na tekst okna (NNN.partial.json, także sam angielski, albo NNN.json) zamiast czytać NNN.json")
+    b.add_argument("--text-local", type=Path, help="tor K (z --text-wait): tekst okna liczony w tym jobie (quick_text local); "
+                   "pierwszy gotowy z: ten plik, gałąź; <plik>.failed = tylko gałąź")
     pl = sub.add_parser("plan", help="liczba shardów batcha -> shards=[0..N-1] do GITHUB_OUTPUT")
     pl.add_argument("--book", type=int, required=True)
     pl.add_argument("--batch", type=int, required=True)
@@ -1265,6 +1272,7 @@ def main(argv: list[str] | None = None) -> int:
     qt.add_argument("--target", default="")
     qt.add_argument("--force", action="store_true")
     qt.add_argument("--wait-text", action="store_true", help="audio-from-en: batch bez gotowego tekstu -> text=wait (nie pomijaj)")
+    qt.add_argument("--save-manifest", type=Path, help="tor K: zapisz pobrany manifest (dla quick_text local)")
     a = p.parse_args(argv)
 
     if a.cmd == "mp3libs":
@@ -1291,7 +1299,7 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         _gh_output(num=num, voice=voice, target=target)
         br = GitHubBranch(os.environ.get("REPO", ""), target, os.environ.get("GH_TOKEN", ""), None)
-        return cmd_quick_target(br, int(num), a.batches, a.from_sid, a.force, a.wait_text)
+        return cmd_quick_target(br, int(num), a.batches, a.from_sid, a.force, a.wait_text, a.save_manifest)
 
     if a.cmd == "check":
         return cmd_check(GitHubBranch.from_env(), a.book, a.batch, a.force)
@@ -1351,7 +1359,8 @@ def main(argv: list[str] | None = None) -> int:
 
             t_load = time.time()
             early = (make_engine(), time.time() - t_load)
-            batch, kind, waited = wait_for_text(GitHubBranch.from_env(), a.book, a.batch, a.window_from, a.text_wait)
+            batch, kind, waited = wait_for_text(GitHubBranch.from_env(), a.book, a.batch, a.window_from, a.text_wait,
+                                                local=a.text_local)
             _gh_output(text=kind, text_wait_s=str(waited))
             if batch is None:
                 print(f"[audio] szybki start: brak tekstu okna po {waited} s — pominięty")

@@ -132,6 +132,19 @@ i publikuje `EG_AUDIO_QUICK_FIRST` (2) zdania (meta `partial: true`), etap 2 dok
 (8; zdania etapu 1 z cache). Job `audio` po tekście nie dostaje już `from_sid`. Worker: `book_batch {partial: true}` oddaje
 `NNN.partial.json`.
 
+**Tekst okna liczony w jobie audio (tor K, 04.12.2026).** Job `quick` nie musi czekać na job tekstu (przywracanie środowiska
+z torchem ok. 23 s): `eg_pipeline.quick_text local` liczy okno `EG_AUDIO_QUICK_SENTENCES` zdań od `from_sid` sam, w tle, w lekkim
+środowisku `requirements-audio-quick.txt` (audio + spaCy, bez torcha i stanzy): źródło i segmentacja z cache segmentacji joba
+tekstu (`out/book/.cache`, ten sam klucz actions/cache `segcache-<num>-…`; nazwa pliku z text_hash, wersją stanzy z
+`requirements.txt` i hashem kodu), `clean_book` (text_hash musi być równy manifestowi), granice batcha z manifestu
+(`quick-target --save-manifest`), anotacja spaCy zdań okna, dokument jak plik częściowy EN (`quick_text.en_window_doc` — ten
+sam kod co w jobie tekstu). Etap 1 (`build --text-local`) bierze pierwszy gotowy tekst: plik lokalny (sprawdzany co 0,2 s)
+albo plik z gałęzi (zapas, co 1 s); błąd lokalny (`<plik>.failed`: brak cache, inny text_hash) = tylko gałąź jak wcześniej.
+Zgodność: `sentence_id`, rozdział, akapit, `text` i pola anotacji tokenów (`t sep k lem upos func pn dep pos blk prt`)
+identyczne z pełnym batchem (test `tests/test_quick_text.py`; w CI ostatni krok joba `quick` porównuje z plikiem joba tekstu
+i wpisuje wynik do podsumowania). Pole `n` tokenu liczone w oknie (jak w pliku częściowym EN), audio go nie używa.
+Próbna gałąź (`target_branch` ≠ `books`) publikuje audio do osobnego release `audio-g<num>-<gałąź>` (`audio_build.release_tag`).
+
 Pozostałe przyspieszenia z tej samej gałęzi: `ctx` (align) liczony w tle po każdej odpowiedzi (`EG_ALIGN_WORKERS`), czas
 każdego zapytania w logu (`[llm] <custom_id> <etap>: X s`) i raporcie (`llm.timings`, `llm.request_seconds`), model align
 pobierany w workflow curl-em w tle od startu joba (`EG_ALIGN_LOCAL_DIR`, znacznik `.complete`), status `processing` w tle.

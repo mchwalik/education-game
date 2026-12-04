@@ -8,6 +8,8 @@ wywołany z book.yml równolegle z `build`) przygotowuje środowisko, ładuje mo
   1. books/<num>/batches/NNN.json (pełny batch już gotowy),
   2. books/<num>/batches/NNN.partial.json zawierający `from_sid` (wersja EN albo z tłumaczeniem — synteza potrzebuje tylko
      angielskiego tekstu i tokenów).
+Tor K (04.12.2026): job może też liczyć tekst okna sam (eg_pipeline.quick_text, plik lokalny `local`) — wtedy wygrywa pierwszy
+gotowy: plik lokalny albo gałąź.
 Zwracany dokument ma format pliku batcha (chapters[].sentences[] z sentence_id, text, tokens) — `build_batch` z `window`
 i `validate_meta` działają na nim bez zmian (okno = ciągły fragment batcha od `from_sid`).
 
@@ -43,42 +45,73 @@ def usable(doc: dict | None, from_sid: str) -> bool:
                for ch in doc.get("chapters") or [] for s in ch.get("sentences") or [])
 
 
+LOCAL_POLL_S = 0.2  # tekst lokalny (quick_text, plik w tym samym jobie) sprawdzany częściej niż gałąź
+
+
+def _read_local(local: Path, from_sid: str):
+    """Tekst okna policzony w tym jobie (quick_text local): (dokument | None, powód porażki | None)."""
+    failed = local.with_name(local.name + ".failed")
+    if failed.exists():
+        return None, failed.read_text(encoding="utf-8", errors="replace")[:300] or "błąd"
+    if not local.exists():
+        return None, None
+    try:
+        doc = json.loads(local.read_text(encoding="utf-8"))
+    except ValueError:
+        return None, "uszkodzony plik"
+    return (doc, None) if usable(doc, from_sid) else (None, "okno bez from_sid albo bez tokenów")
+
+
 def wait_for_text(br, book: int | str, n: int, from_sid: str, wait_s: float, poll_s: float = POLL_S,
                   now: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep,
-                  log=None) -> tuple[dict | None, str, float]:
-    """Czeka (najwyżej `wait_s`) na tekst okna. Zwraca (dokument, źródło, czas oczekiwania w s); źródło: full | partial |
-    en | timeout. Błędy sieci są ponawiane do końca limitu (zapis pliku może trwać, gałąź może jeszcze nie istnieć)."""
+                  log=None, local: Path | None = None) -> tuple[dict | None, str, float]:
+    """Czeka (najwyżej `wait_s`) na tekst okna. Zwraca (dokument, źródło, czas oczekiwania w s); źródło: local | full |
+    partial | en | timeout. `local` (tor K): plik tekstu okna liczonego w tym samym jobie (quick_text local) — sprawdzany co
+    LOCAL_POLL_S; jego porażka (`<plik>.failed`) = dalej tylko gałąź. Błędy sieci są ponawiane do końca limitu (zapis pliku
+    może trwać, gałąź może jeszcze nie istnieć)."""
     log = log or (lambda m: print(m, file=sys.stderr, flush=True))
     full = f"books/{book}/batches/{batch_filename(n)}"
     part = f"books/{book}/batches/{batch_partial_filename(n)}"
     t0 = now()
     tries = 0
     last_err = ""
+    next_remote = t0
     while True:
-        tries += 1
-        try:
-            # plik częściowy co próbę, pełny co FULL_EVERY prób (po zapisie pełnego plik częściowy znika) — mniej zapytań
-            paths = ((part, "partial"), (full, "full")) if tries % FULL_EVERY == 1 or FULL_EVERY == 1 else ((part, "partial"),)
-            for path, kind in paths:
-                raw, _sha = br.get(path)
-                if raw is None:
-                    continue
-                try:
-                    doc = json.loads(raw)
-                except ValueError:
-                    continue  # plik w trakcie podmiany — kolejna próba
-                if usable(doc, from_sid):
-                    if kind == "partial" and (doc.get("partial") or {}).get("en_only"):
-                        kind = "en"
-                    waited = round(now() - t0, 1)
-                    log(f"[audio-text] {path}: {kind} po {waited} s ({tries} zapytań)")
-                    return doc, kind, waited
-        except (RuntimeError, OSError) as e:
-            last_err = str(e)[:200]
+        if local is not None:
+            doc, why = _read_local(Path(local), from_sid)
+            if doc is not None:
+                waited = round(now() - t0, 1)
+                log(f"[audio-text] {local}: local po {waited} s (tekst okna policzony w jobie audio)")
+                return doc, "local", waited
+            if why is not None:
+                log(f"[audio-text] tekst lokalny niedostępny ({why}) — tylko gałąź")
+                local = None
+        if now() >= next_remote:
+            tries += 1
+            try:
+                # plik częściowy co próbę, pełny co FULL_EVERY prób (po zapisie pełnego plik częściowy znika) — mniej zapytań
+                paths = ((part, "partial"), (full, "full")) if tries % FULL_EVERY == 1 or FULL_EVERY == 1 else ((part, "partial"),)
+                for path, kind in paths:
+                    raw, _sha = br.get(path)
+                    if raw is None:
+                        continue
+                    try:
+                        doc = json.loads(raw)
+                    except ValueError:
+                        continue  # plik w trakcie podmiany — kolejna próba
+                    if usable(doc, from_sid):
+                        if kind == "partial" and (doc.get("partial") or {}).get("en_only"):
+                            kind = "en"
+                        waited = round(now() - t0, 1)
+                        log(f"[audio-text] {path}: {kind} po {waited} s ({tries} zapytań)")
+                        return doc, kind, waited
+            except (RuntimeError, OSError) as e:
+                last_err = str(e)[:200]
+            next_remote = now() + poll_s
         if now() - t0 >= wait_s:
             log(f"[audio-text] brak tekstu okna po {round(now() - t0, 1)} s ({tries} zapytań){': ' + last_err if last_err else ''}")
             return None, "timeout", round(now() - t0, 1)
-        sleep(poll_s)
+        sleep(min(LOCAL_POLL_S, poll_s) if local is not None else max(0.0, next_remote - now()))
 
 
 def main(argv: list[str] | None = None) -> int:

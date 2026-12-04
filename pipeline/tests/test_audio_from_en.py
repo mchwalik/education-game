@@ -137,7 +137,8 @@ def test_build_text_wait_uses_en_partial(monkeypatch, tmp_path):
     monkeypatch.setenv("REPO", "o/r")
     monkeypatch.setenv("GH_TOKEN", "t")
     order = []
-    monkeypatch.setattr(ab, "ensure_models", lambda d=None, verify=True: (order.append("model"), (Path("m"), Path("v")))[1])
+    monkeypatch.setenv("EG_TTS_ENGINE", "kokoro")  # atrapa FakeEngine = ścieżka Kokoro (Phonon: test_quick_text)
+    monkeypatch.setattr(ab, "ensure_models", lambda d=None, verify=True, **kw: (order.append("model"), (Path("m"), Path("v")))[1])
     monkeypatch.setattr(ab, "Engine", lambda mp, vp, voice: FakeEngine())
     doc = _doc(SIDS, en_only=True)
 
