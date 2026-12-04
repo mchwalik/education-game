@@ -286,7 +286,8 @@ def test_workflow_quick_local_text():
     assert seg_q["with"]["key"] == seg_b["with"]["key"].replace("needs.params.outputs.num", "steps.t.outputs.num")
     # dowód zgodności na końcu joba (tylko gdy użyto tekstu lokalnego)
     cmp_ = by["Zgodność tekstu lokalnego z jobem tekstu"]
-    assert names.index("Zgodność tekstu lokalnego z jobem tekstu") == len(names) - 1
+    # ostatnie kroki joba: kontrole zgodności (tor K: tekst lokalny; tor H: okno nowej książki vs pełny batch)
+    assert names[-2:] == ["Zgodność tekstu lokalnego z jobem tekstu", "Zgodność okna nowej książki z pełnym batchem"]
     assert "steps.first.outputs.text == 'local'" in cmp_["if"] and "quick_text compare" in cmp_["run"]
     # osobny release dla próbnej gałęzi w każdym miejscu joba quick
     assert text.count('tag="audio-g$NUM"; [ "$TARGET_BRANCH" != "books" ] && tag="$tag-$TARGET_BRANCH"') == 3

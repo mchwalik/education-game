@@ -28,6 +28,7 @@ class Sink:
         self.files: dict[str, bytes] = {}
         self.ops: list[tuple[str, str]] = []
         self.snap: dict[str, bytes] = {}
+        self.first_puts: dict[str, bytes] = {}
 
     def get_json(self, path):
         d = self.files.get(path)
@@ -45,6 +46,7 @@ class Sink:
     def put_file(self, path, data, message, attempts=8):
         self.files[path] = data
         self.snap[path] = data
+        self.first_puts.setdefault(path, data)
         self.ops.append(("put", path))
 
     def delete_file(self, path, message, attempts=4):

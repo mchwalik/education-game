@@ -20,6 +20,9 @@ name: audio
 # Tor K (04.12.2026): tekst okna liczy SAM job `quick` (lekkie środowisko audio + spaCy, bez torcha; segmentacja z cache
 # segmentacji joba tekstu — eg_pipeline/quick_text.py) w tle, równolegle z przywracaniem modelu; plik częściowy z gałęzi
 # zostaje zapasem (brak cache / inny text_hash). Na końcu joba kontrola zgodności z tekstem joba tekstu.
+# Tor H (04.12.2026, nowa książka): from_sid = pierwsze zdanie książki i brak manifestu -> quick nie czeka na manifest
+# (powstaje dopiero po odpowiedziach modelu językowego): batch 1 z definicji, tekst okna z pliku częściowego EN joba tekstu
+# (books/<num>/batches/001.partial.json, ok. 7 s po starcie pipeline'u); na końcu kontrola zgodności z pełnym 001.json.
 # Próbna gałąź (target_branch ≠ books) -> osobny release `audio-g<num>-<gałąź>` (audio_build.release_tag), jak w engine-phonon.
 
 on:
@@ -128,7 +131,9 @@ jobs:
           persist-credentials: false
 
       # nowa książka (04.12.2026, pierwszy dźwięk): Worker zleca batch 1 z from_sid zanim powstanie manifest — przy
-      # wait_text czekamy (najwyżej TEXT_WAIT_S) na manifest, który job tekstu zapisuje zaraz po segmentacji
+      # wait_text czekamy (najwyżej TEXT_WAIT_S) na manifest. Tor H: from_sid = pierwsze zdanie książki (g<num>:c01:s0001,
+      # zlecenie Workera dla nowej książki) -> BEZ czekania: batch 1 z definicji, tekst okna z pliku częściowego EN joba tekstu
+      # (manifest powstaje dopiero po odpowiedziach modelu językowego, ok. 3–4 min)
       - name: Czekaj na manifest (nowa książka)
         if: inputs.wait_text == true
         env:
@@ -138,6 +143,9 @@ jobs:
           num="${RAW_BOOK##*:}"
           [[ "$num" =~ ^[0-9]{1,7}$ ]] || { echo "zły numer książki — pomijam czekanie"; exit 0; }
           [[ "$RAW_TARGET" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "zła gałąź — pomijam czekanie"; exit 0; }
+          if [[ "$FROM_SID" =~ ^g([0-9]+):c0*1:s0*1$ ]] && [ "${BASH_REMATCH[1]}" = "$num" ]; then
+            echo "from_sid = początek książki — bez czekania na manifest (batch 1, tekst z pliku częściowego EN)"; exit 0
+          fi
           t0=$SECONDS
           until gh api "repos/$REPO/contents/books/$num/manifest.json?ref=$RAW_TARGET" --silent 2>/dev/null; do
             if (( SECONDS - t0 >= TEXT_WAIT_S )); then echo "::warning::manifest książki $num nie powstał w ${TEXT_WAIT_S} s"; exit 0; fi
@@ -187,8 +195,9 @@ jobs:
 
       # Tor K: źródło książki + segmentacja (stanza) z cache joba tekstu (book.yml, ta sama ścieżka i klucz). Nazwa pliku
       # segmentacji zawiera text_hash, wersję stanzy i hash kodu — nieaktualny wpis z restore-keys nie zostanie użyty.
+      # (nowa książka: brak manifestu i cache segmentacji — tekst okna tylko z gałęzi, krok pomijany)
       - name: Cache segmentacji książki (tekst okna w jobie audio)
-        if: steps.t.outputs.skip == 'false' && steps.t.outputs.text == 'wait'
+        if: steps.t.outputs.skip == 'false' && steps.t.outputs.text == 'wait' && steps.t.outputs.newbook != 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: pipeline/out/book/.cache
@@ -199,7 +208,7 @@ jobs:
       # Tor K: okno QUICK zdań od miejsca czytelnika liczone W TLE (clean + segmentacja z cache + spaCy, kilka s), w czasie
       # przywracania modelu TTS; etap 1 bierze pierwszy gotowy tekst: ten plik albo plik częściowy z gałęzi (zapas).
       - name: Tekst okna w tle (bez torcha)
-        if: steps.t.outputs.skip == 'false' && steps.t.outputs.text == 'wait'
+        if: steps.t.outputs.skip == 'false' && steps.t.outputs.text == 'wait' && steps.t.outputs.newbook != 'true'
         id: local
         env:
           NUM: ${{ steps.t.outputs.num }}
@@ -402,6 +411,22 @@ jobs:
           cat "${LOCAL_TEXT}.report.json" 2>/dev/null && echo
           python -m eg_pipeline.quick_text compare --local "$LOCAL_TEXT" --book "$NUM" --batch "$BATCH" --from-sid "$FROM_SID" \
             --wait "$TEXT_WAIT_S"
+
+      # Tor H (nowa książka): tekst okna = plik częściowy EN joba tekstu (ten sam przebieg co pełny batch). Dowód zgodności:
+      # zdania okna, z którego powstało audio szybkiego startu (out/audio/text-001.json), vs pełny batches/001.json po
+      # tłumaczeniu — sid, rozdział, akapit, text, tokeny. Po publikacji (poza ścieżką pierwszego dźwięku).
+      - name: Zgodność okna nowej książki z pełnym batchem
+        if: always() && steps.t.outputs.newbook == 'true' && steps.first.outputs.text != '' && steps.first.outputs.text != 'timeout'
+        env:
+          NUM: ${{ steps.t.outputs.num }}
+          BATCH: ${{ steps.t.outputs.batch }}
+          TARGET_BRANCH: ${{ steps.t.outputs.target }}
+          FULL_WAIT_S: ${{ vars.EG_AUDIO_FULL_WAIT || '540' }}
+        run: |
+          f="out/audio/text-$(printf '%03d' "$BATCH").json"
+          [ -f "$f" ] || { echo "brak $f — nie sprawdzono"; exit 0; }
+          python -m eg_pipeline.quick_text compare --local "$f" --book "$NUM" --batch "$BATCH" --from-sid "$FROM_SID" \
+            --wait "$FULL_WAIT_S" --full
 
   params:
     if: inputs.quick_only != true

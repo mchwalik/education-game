@@ -23,6 +23,9 @@ CLI (workflow audio.yml, job `quick`, w tle):
         --manifest m.json --cache-dir out/book/.cache --out out/audio/text-local-006.json
     python -m eg_pipeline.quick_text compare --local out/audio/text-local-006.json --book 16 --batch 6 \
         --from-sid g16:c06:s0103 --wait 180
+    # tor H (nowa książka): okno, z którego powstało audio szybkiego startu, vs pełny batch po tłumaczeniu
+    python -m eg_pipeline.quick_text compare --local out/audio/text-001.json --book 113 --batch 1 \
+        --from-sid g113:c01:s0001 --wait 540 --full
 """
 
 from __future__ import annotations
@@ -241,20 +244,22 @@ def cmd_compare(a) -> int:
     from .ghbranch import GitHubBranch
 
     local = json.loads(Path(a.local).read_text(encoding="utf-8"))
-    doc, kind, waited = wait_for_text(GitHubBranch.from_env(), a.book, a.batch, a.from_sid, a.wait)
+    what = "okna szybkiego startu" if a.full else "lokalnego"
+    doc, kind, waited = wait_for_text(GitHubBranch.from_env(), a.book, a.batch, a.from_sid, a.wait, full_only=a.full,
+                                      poll_s=5.0 if a.full else 1.0)
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if doc is None:
-        msg = f"zgodność tekstu lokalnego: brak tekstu joba tekstu po {waited} s — nie sprawdzono"
+        msg = f"zgodność tekstu {what}: brak tekstu joba tekstu po {waited} s — nie sprawdzono"
         rc = 0
     else:
         errs = compare(local, doc)
         n = len(_sents(local))
         if errs:
-            msg = f"zgodność tekstu lokalnego z `{kind}`: ROZBIEŻNOŚĆ ({len(errs)}): " + "; ".join(errs[:3])
-            print(f"::error title=Tekst lokalny::{msg[:900]}")
+            msg = f"zgodność tekstu {what} z `{kind}`: ROZBIEŻNOŚĆ ({len(errs)}): " + "; ".join(errs[:3])
+            print(f"::error title=Tekst szybkiego startu::{msg[:900]}")
             rc = 1
         else:
-            msg = f"zgodność tekstu lokalnego z `{kind}` (po {waited} s): OK — {n} zdań, sid/text/tokeny identyczne"
+            msg = f"zgodność tekstu {what} z `{kind}` (po {waited} s): OK — {n} zdań, sid/text/tokeny identyczne"
             rc = 0
     print(msg)
     if summary:
@@ -280,6 +285,7 @@ def main(argv: list[str] | None = None) -> int:
     co.add_argument("--batch", type=int, required=True)
     co.add_argument("--from-sid", required=True)
     co.add_argument("--wait", type=float, default=180.0)
+    co.add_argument("--full", action="store_true", help="tor H: porównaj tylko z pełnym batches/NNN.json (nie z plikiem częściowym)")
     a = p.parse_args(argv)
     return cmd_local(a) if a.cmd == "local" else cmd_compare(a)
 

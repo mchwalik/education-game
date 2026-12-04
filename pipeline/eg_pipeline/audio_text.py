@@ -64,10 +64,11 @@ def _read_local(local: Path, from_sid: str):
 
 def wait_for_text(br, book: int | str, n: int, from_sid: str, wait_s: float, poll_s: float = POLL_S,
                   now: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep,
-                  log=None, local: Path | None = None) -> tuple[dict | None, str, float]:
+                  log=None, local: Path | None = None, full_only: bool = False) -> tuple[dict | None, str, float]:
     """Czeka (najwyżej `wait_s`) na tekst okna. Zwraca (dokument, źródło, czas oczekiwania w s); źródło: local | full |
     partial | en | timeout. `local` (tor K): plik tekstu okna liczonego w tym samym jobie (quick_text local) — sprawdzany co
-    LOCAL_POLL_S; jego porażka (`<plik>.failed`) = dalej tylko gałąź. Błędy sieci są ponawiane do końca limitu (zapis pliku
+    LOCAL_POLL_S; jego porażka (`<plik>.failed`) = dalej tylko gałąź. `full_only` (tor H, kontrola zgodności): tylko pełny
+    NNN.json, co próbę. Błędy sieci są ponawiane do końca limitu (zapis pliku
     może trwać, gałąź może jeszcze nie istnieć)."""
     log = log or (lambda m: print(m, file=sys.stderr, flush=True))
     full = f"books/{book}/batches/{batch_filename(n)}"
@@ -90,7 +91,12 @@ def wait_for_text(br, book: int | str, n: int, from_sid: str, wait_s: float, pol
             tries += 1
             try:
                 # plik częściowy co próbę, pełny co FULL_EVERY prób (po zapisie pełnego plik częściowy znika) — mniej zapytań
-                paths = ((part, "partial"), (full, "full")) if tries % FULL_EVERY == 1 or FULL_EVERY == 1 else ((part, "partial"),)
+                if full_only:
+                    paths = ((full, "full"),)
+                elif tries % FULL_EVERY == 1 or FULL_EVERY == 1:
+                    paths = ((part, "partial"), (full, "full"))
+                else:
+                    paths = ((part, "partial"),)
                 for path, kind in paths:
                     raw, _sha = br.get(path)
                     if raw is None:
