@@ -1,6 +1,6 @@
 # Wersja stabilna 04.12.2026 („bardzo dobrze działa” — Marcin, 16:49)
 
-Ta gałąź (`stable-2026-12-04`, tag `stable-2026-12-04`) jest zamrożona. NIE zmieniać, nie robić force-push. Nowe zmiany idą na `main`.
+Ta gałąź (`stable-2026-12-04`) jest zamrożona. NIE zmieniać, nie robić force-push. Nowe zmiany idą na `main`.
 
 ## Co tu jest
 - Kod repozytorium = `main` w commicie **29a1323** (pipeline, Worker, workflowy).
