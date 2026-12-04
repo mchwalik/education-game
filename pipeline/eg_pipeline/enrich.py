@@ -21,6 +21,7 @@ from .annotate import ASentence, AToken
 from .config import LLMConfig
 from .labels import LEMMA_POS
 from .cache import ResponseCache
+from .phrase_filter import judge as judge_phrase
 from .llm import LLMClient, LLMRequest, LLMResponse, StopWithPartial, parse_json_text
 from .lexicon import Lexicon, clean_gloss, lex_key
 from .prompts import LEXICON_REPAIR_NOTE, PROMPT_VERSION_LITE, SYSTEM_GAMES, SYSTEM_LEXICON, SYSTEM_SENTENCES, SYSTEM_SENTENCES_LITE
@@ -285,7 +286,16 @@ def _apply_sentence(s: ASentence, e: dict, state: BookState) -> None:
         if not label or ":" in raw_label or "#" in raw_label:
             state.warnings.append(f"{s.sentence_id}: odrzucona fraza {label!r}")
             continue
-        cand.append((p, label, int(p["a"]), int(p["b"])))
+        a, b = int(p["a"]), int(p["b"])
+        # phrase-filter@1 (U035/U036): fraza = utrwalone wyrażenie w minimalnej formie — zakres przycięty do słów klucza,
+        # wolne grupy wyrazów odrzucone (ten sam algorytm co EG.phrases w aplikacji)
+        span = [{"t": t.t, "lem": t.lem, "upos": t.upos, "gl": t.gl or ""} for t in s.tokens[a : b + 1]]
+        r = judge_phrase(label, span, str(p.get("gl", "")), str(p.get("ctx", "")))
+        if not r["keep"]:
+            state.warnings.append(f"{s.sentence_id}: odrzucona fraza {label!r} (grupa wyrazów, nie wyrażenie: {r['reason']})")
+            continue
+        a, b = a + r["a"], a + r["b"]
+        cand.append((p, label, a, b))
     taken = {i for i, t in enumerate(s.tokens) if t.ph is not None}
     keep = set()
     for ci in sorted(range(len(cand)), key=lambda k: (-(cand[k][3] - cand[k][2]), k)):

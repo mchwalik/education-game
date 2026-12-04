@@ -52,11 +52,21 @@ enrich-v3.4 (03.12.2026, uwaga Marcina U007 z aplikacji: „months” -> „week
 - gra Luka (uwaga toru N1: w batchach 1–2 książki 45 wszystkie luki odrzucone przez gap-ambiguity@2): model dawał jako
   dystraktory formy tego samego słowa (meet -> met/meets/meeting) albo słowa pasujące (parlor -> bedroom, four -> six);
   teraz 5 dystraktorów innych słów, zdanie z każdym wyraźnie błędne; kod wybiera 3 przechodzące test walidatora.
+enrich-v3.5 (04.12.2026, uwagi Marcina U035/U036 z aplikacji, książka 11: „change the subject of conversation” i
+  „in a low trembling voice” pokazane jako jedna fraza):
+- „phrases”: TYLKO utrwalone wyrażenia (idiom, czasownik frazowy, stała kolokacja) i w MINIMALNEJ formie — indeksy
+  obejmują wyłącznie słowa wyrażenia, bez dopełnień i określeń dookoła (change the subject of conversation -> tylko
+  „change the subject”); zakaz zwykłych grup wyrazów: przyimek + przymiotniki + rzeczownik opisujące sposób
+  (in a low trembling voice, in a soothing tone, with great curiosity), przymiotnik + rzeczownik o znaczeniu sumy słów
+  (poor child, long sigh), rzeczownik + of + rzeczownik dosłownie (saucer of milk), luźne porównania (like a candle),
+  fragmenty zdań z zaimkami osobowymi (as she spoke); test: czy polski odpowiednik to coś więcej niż przekład słów po kolei.
+- W kodzie: `phrase_filter.judge` (phrase-filter@1) przycina zakres do słów klucza i odrzuca wolne grupy niezależnie od
+  modelu (ten sam algorytm działa w aplikacji na już przetworzonych książkach).
 """
 
-PROMPT_VERSION = "enrich-v3.4"
+PROMPT_VERSION = "enrich-v3.5"
 
-# --- wspólne reguły trybów full i lite (enrich-v3.4 / enrich-lite-v4) -------------------------------------------------
+# --- wspólne reguły trybów full i lite (enrich-v3.5 / enrich-lite-v5) -------------------------------------------------
 # Jedno źródło: zmiana tutaj zmienia OBA prompty — trzeba podnieść PROMPT_VERSION i PROMPT_VERSION_LITE.
 _RULES_PL = '''- keep personal and place names from "names" in their ORIGINAL English spelling (e.g. Anne, Marilla, Avonlea, Green Gables);
   add Polish case endings only where Polish grammar requires them, never replace a name with a Polish equivalent;
@@ -87,7 +97,17 @@ _PHRASES_INFLECTED = '''- idioms often appear inflected or split by inserted wor
   kindness of one's heart"; "came out of her reverie" -> "come out of one's reverie"; "I should say" -> "I should say";'''
 
 _PHRASES_BANNED = '''- "phrases" only for real idioms or fixed expressions, NOT free combinations or basic words: do NOT return question tags
-  ("haven't you", "ain't it", "isn't it") or "a little", "a lot", "look at", "good night", "in this case", "just as";'''
+  ("haven't you", "ain't it", "isn't it") or "a little", "a lot", "look at", "good night", "in this case", "just as";
+- a phrase is ONE unit to learn, so give it in its MINIMAL form: the indices cover ONLY the words of the expression, never
+  the objects, complements or modifiers around it ("in a great hurry to change the subject of conversation" -> only
+  "change the subject"; "worth the trouble of" -> "worth the trouble");
+- NEVER return ordinary word groups whose meaning is just the sum of their words — they are learnt as single words:
+  preposition + adjective(s) + noun describing manner ("in a low trembling voice", "in a soothing tone",
+  "with great curiosity", "in a natural way"), adjective + noun ("poor child", "long sigh", "good practice"),
+  literal noun + of + noun ("saucer of milk", "a chorus of voices"), loose comparisons ("like a candle", "very like a
+  mouse"), parts of the sentence with he/she/they/we ("as she spoke"); test: return a group only if its Polish equivalent
+  is more than a word-by-word translation (idiom, phrasal verb, fixed collocation such as "change the subject",
+  "make up one's mind", "at once", "in the nick of time");'''
 
 _PHRASE_LABEL = '''in dictionary form: base form of the verb, "one's" for possessives, no inflection, no punctuation, lower case
   (e.g. "make up one's mind", "at all")'''
@@ -194,7 +214,10 @@ Rules:
 # - słownik (SYSTEM_LEXICON): glosa MUSI mieć część mowy i formę zgodną z upos (triangular ADJ -> „trójkątny”, nie „trójkąt”),
 #   formy stopniowane -> znaczenie formy podstawowej (bloomiest -> „kwitnący”, nie „najbardziej kwitnący”); w kodzie kontrola
 #   `lexicon.clean_gloss` + jedno żądanie naprawcze (LEXICON_REPAIR_NOTE) dla odrzuconych glos.
-PROMPT_VERSION_LITE = "enrich-lite-v4"
+# enrich-lite-v5 (04.12.2026, uwagi Marcina U035/U036): wspólne _PHRASES_BANNED z enrich-v3.5 — frazy tylko utrwalone i w
+#   minimalnej formie, zakaz zwykłych grup wyrazów (przyimek + przymiotniki + rzeczownik, przymiotnik + rzeczownik, luźne
+#   porównania, fragmenty zdań z zaimkami); w kodzie filtr `phrase_filter` (phrase-filter@1) w `_apply_sentence`.
+PROMPT_VERSION_LITE = "enrich-lite-v5"
 
 SYSTEM_SENTENCES_LITE = """You help a Polish adult learner (level B1-C1) read an English novel.
 You receive JSON: {"task": "sentences_lite", "context_before": [...], "names": [...], "sentences": [...]}.
