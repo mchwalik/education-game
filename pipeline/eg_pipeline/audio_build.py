@@ -493,7 +493,24 @@ class Engine:
 KITTEN_MAX_PHON = 350  # jak kittenml (p90 długości fonemów w treningu): dłuższe zdanie -> kilka wywołań modelu
 KITTEN_GAP_S = 0.15  # cisza między kawałkami jednego zdania (jak kittenml)
 KITTEN_END_TOKEN = 10
-KITTEN_TIMING_VERSION = 2  # przesunięcie/doklejanie czasów Kittena (KittenEngine.time_shift_s, snap_first_s) -> klucz cache
+KITTEN_TIMING_VERSION = 3  # czasy Kittena (time_shift_s, snap_first_s) i przycinanie ciszy brzegów -> klucz cache
+KITTEN_EDGE_DB = -40.0  # przycinanie ciszy na brzegach kawałka: ramka 10 ms ciszej niż szczyt o tyle = cisza
+KITTEN_EDGE_MARGIN_S = 0.05  # zostawiony zapas ciszy przed pierwszym / po ostatnim głośnym dźwięku
+
+
+def _loud_edges(w, sr: int = SAMPLE_RATE, frame_s: float = 0.01, db: float = KITTEN_EDGE_DB) -> tuple[int, int]:
+    """(pierwsza, za-ostatnią) próbka części głośnej (ramki 10 ms względem szczytu); cisza całkowita -> (0, len)."""
+    import numpy as np
+
+    f = max(1, int(frame_s * sr))
+    n = len(w) // f
+    if n == 0:
+        return 0, len(w)
+    rms = np.sqrt((np.asarray(w[: n * f], dtype=np.float32).reshape(n, f) ** 2).mean(1))
+    idx = np.nonzero(rms > float(rms.max()) * 10 ** (db / 20))[0]
+    if not len(idx) or float(rms.max()) == 0.0:
+        return 0, len(w)
+    return int(idx[0]) * f, min(len(w), (int(idx[-1]) + 1) * f)
 
 
 def split_phonemes(ph: str, limit: int = KITTEN_MAX_PHON) -> list[str]:
@@ -620,8 +637,12 @@ class KittenEngine:
             w = np.clip(np.asarray(wav, dtype=np.float32).reshape(-1), -1, 1)
             dur = np.asarray(dur, dtype=np.int64).reshape(-1)
             spf = max(1, round(len(w) / max(int(dur.sum()), 1)))  # próbki na ramkę (600)
-            lead = 0 if ci == 0 else max(0, int(dur[0]) - 1) * spf  # pauza startowa tylko w 1. kawałku (jak kittenml)
-            trail = max(0, int(dur[-1]) - 1) * spf  # ramki końcowego tokenu ucięte
+            # Brzegi: kittenml zostawia pauzę startową 1. kawałka (~0,38 s na zdanie; Kokoro ~0,04 s) i ramki tokenu końca.
+            # Tniemy ciszę wg energii z zapasem 50 ms, najwyżej do granicy tokenów wypełnienia (nigdy w głąb mowy).
+            on, off = _loud_edges(w)
+            margin = int(KITTEN_EDGE_MARGIN_S * SAMPLE_RATE)
+            lead = max(0, min(on - margin, int(dur[0]) * spf))
+            trail = max(0, min(len(w) - off - margin, (int(dur[-1]) + int(dur[-2])) * spf)) if len(dur) > 1 else 0
             if lead + trail + spf < len(w):
                 w = w[lead: len(w) - trail] if trail else w[lead:]
             else:

@@ -577,7 +577,8 @@ def test_split_phonemes_prefers_punctuation():
 
 
 class _FakeSess:
-    """Atrapa ONNX Kittena: każdy token 3 ramki po 600 próbek; waveform = szum o stałej amplitudzie."""
+    """Atrapa ONNX Kittena: każdy token 3 ramki po 600 próbek (pauza startowa 5); fale: cisza w tokenach wypełnienia
+    (pierwszy, token końca, ostatni), stała amplituda w fonemach."""
 
     def __init__(self):
         self.calls = []
@@ -588,7 +589,9 @@ class _FakeSess:
         self.calls.append(list(ids))
         dur = np.full(len(ids), 3, dtype=np.int64)
         dur[0] = 5  # pauza startowa
-        return np.full(int(dur.sum()) * 600, 0.3, dtype=np.float32), dur
+        amp = np.full(len(ids), 0.3, dtype=np.float32)
+        amp[0] = amp[-2] = amp[-1] = 0.0
+        return np.repeat(amp, dur * 600), dur
 
 
 def _fake_kitten():
@@ -607,10 +610,12 @@ def test_kitten_synth_timings_from_durations():
     assert eng.sess.calls[0][0] == 0 and eng.sess.calls[0][-2:] == [ab.KITTEN_END_TOKEN, 0]
     assert [c for c, _, _ in timed] == list("hˈlo wˈld.")
     fr = 600 / ab.SAMPLE_RATE
-    assert timed[0][1] == pytest.approx(5 * fr) and timed[0][2] == pytest.approx(8 * fr)  # po pauzie startowej (5 ramek)
+    m = ab.KITTEN_EDGE_MARGIN_S
+    # pauza startowa (5 ramek ciszy) przycięta do zapasu 50 ms; czasy przesunięte o tyle samo
+    assert timed[0][1] == pytest.approx(m, abs=0.0101) and timed[0][2] - timed[0][1] == pytest.approx(3 * fr)  # ramki 10 ms
     assert all(timed[i][2] == pytest.approx(timed[i + 1][1]) for i in range(len(timed) - 1))
-    # długość: wszystkie ramki minus ramki ostatniego tokenu poza jedną
-    assert len(audio) == (5 + 3 * (len(timed) + 2) - 2) * 600
+    # długość: zapas + fonemy (po 3 ramki) + zapas (cisza tokenu końca i wypełnienia przycięta)
+    assert abs(len(audio) - (round(2 * m * ab.SAMPLE_RATE) + 3 * len(timed) * 600)) <= 2 * 240
     # dopasowanie do znaków zdania jak przy Kokoro: każdy fonem dostaje czas
     times = ab.match_timings("hˈɛlo wˈɝld.", timed)
     assert times[2] is None and all(t is not None for i, t in enumerate(times) if i not in (2, 8))
@@ -625,10 +630,9 @@ def test_kitten_synth_long_sentence_chunks_continuous_times():
     starts = [a for _, a, _ in timed]
     assert starts == sorted(starts) and len(timed) == sum(len(p) for p in parts)  # spacje cięć wypadają
     assert timed[-1][2] <= len(audio) / ab.SAMPLE_RATE + 1e-9
-    # między kawałkami: koniec 1. (token końca 3 ramki + 1 ramka pauzy) + 0,15 s + 1 ramka pauzy startowej 2. kawałka
-    fr = 600 / ab.SAMPLE_RATE
+    # między kawałkami: zapas 50 ms po 1. + 0,15 s + zapas 50 ms przed 2. (cisza wypełnienia przycięta)
     n1 = len(parts[0])
-    assert timed[n1][1] - timed[n1 - 1][2] == pytest.approx(4 * fr + ab.KITTEN_GAP_S + fr)
+    assert timed[n1][1] - timed[n1 - 1][2] == pytest.approx(2 * ab.KITTEN_EDGE_MARGIN_S + ab.KITTEN_GAP_S, abs=0.0201)
 
 
 @needs_mp3

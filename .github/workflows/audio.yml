@@ -120,7 +120,8 @@ jobs:
           [ "$FORCE" = "true" ] && args+=(--force)
           python3 -m eg_pipeline.audio_build "${args[@]}"
 
-      # silnik -> wersja Pythona, katalog środowiska, klucz cache środowiska i modelu (kitten-nano: Python 3.12, misaki)
+      # silnik -> wersja Pythona, katalog środowiska, klucz cache środowiska i modelu (kitten-nano: Python 3.12, misaki).
+      # Ścieżki cache dosłownie z „~” jak w audio-batch.yml: wersja wpisu cache zależy od ścieżki, a cache zapisują shardy.
       - name: Środowisko silnika
         if: steps.t.outputs.skip == 'false'
         id: e
@@ -131,15 +132,15 @@ jobs:
         run: |
           if [ "$ENGINE" = "kitten-nano" ]; then
             echo "py=3.12" >> "$GITHUB_OUTPUT"
-            echo "venv=$HOME/.venv-eg-audio-kitten" >> "$GITHUB_OUTPUT"
+            echo "venv=~/.venv-eg-audio-kitten" >> "$GITHUB_OUTPUT"
             echo "venv_key=venv-audio-kitten-$RUNNER_OS-py3.12-$HASH_KITTEN" >> "$GITHUB_OUTPUT"
-            echo "models=$HOME/.cache/eg-kitten" >> "$GITHUB_OUTPUT"
+            echo "models=~/.cache/eg-kitten" >> "$GITHUB_OUTPUT"
             echo "models_key=kitten-tts-2-nano-en-int8-0843ae61" >> "$GITHUB_OUTPUT"
           else
             echo "py=3.13" >> "$GITHUB_OUTPUT"
-            echo "venv=$HOME/.venv-eg-audio" >> "$GITHUB_OUTPUT"
+            echo "venv=~/.venv-eg-audio" >> "$GITHUB_OUTPUT"
             echo "venv_key=venv-audio-$RUNNER_OS-py3.13-$HASH_KOKORO" >> "$GITHUB_OUTPUT"
-            echo "models=$HOME/.cache/eg-kokoro" >> "$GITHUB_OUTPUT"
+            echo "models=~/.cache/eg-kokoro" >> "$GITHUB_OUTPUT"
             echo "models_key=kokoro-v1.0-timestamped-fp32-dd4401a9-voices-v1.0" >> "$GITHUB_OUTPUT"
           fi
 
@@ -162,6 +163,7 @@ jobs:
           ENGINE: ${{ steps.t.outputs.engine }}
           VENV: ${{ steps.e.outputs.venv }}
         run: |
+          VENV="${VENV/#\~/$HOME}"
           python -m venv "$VENV"
           if [ "$ENGINE" = "kitten-nano" ]; then
             "$VENV/bin/pip" install -r requirements-audio-kitten.txt
@@ -174,7 +176,7 @@ jobs:
         if: steps.t.outputs.skip == 'false'
         env:
           VENV: ${{ steps.e.outputs.venv }}
-        run: echo "$VENV/bin" >> "$GITHUB_PATH"
+        run: echo "${VENV/#\~/$HOME}/bin" >> "$GITHUB_PATH"
 
       # klucz = wersja modelu (Kokoro: dd4401a9 + głosy v1.0; Kitten: rewizja HF 0843ae61)
       - name: Cache modelu
