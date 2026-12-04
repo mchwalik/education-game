@@ -37,6 +37,11 @@ on:
         type: string
         required: false
         default: ''
+      engine:
+        # silnik TTS: kokoro | phonon-31m (Phonon: wyrównanie wav2vec2 w drugim procesie, audio_build.PhononEngine)
+        type: string
+        required: false
+        default: 'kokoro'
 
 permissions:
   contents: read
@@ -49,8 +54,11 @@ env:
   FORCE: ${{ inputs.force }}
   GH_TOKEN: ${{ github.token }}
   REPO: ${{ github.repository }}
-  EG_AUDIO_MODELS: ~/.cache/eg-kokoro
+  EG_TTS_ENGINE: ${{ inputs.engine || 'kokoro' }}
+  EG_AUDIO_MODELS: ${{ inputs.engine == 'phonon-31m' && '~/.cache/eg-phonon' || '~/.cache/eg-kokoro' }}
   EG_AUDIO_CACHE: ~/.cache/eg-audio/sent
+  # próbna gałąź (≠ books) -> osobny release audio-g<num>-<gałąź> (audio_build.release_tag), assety aplikacji nietknięte
+  RELEASE_TAG: audio-g${{ inputs.book }}${{ inputs.target_branch != 'books' && format('-{0}', inputs.target_branch) || '' }}
 
 jobs:
   guard:
@@ -122,24 +130,25 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.venv-eg-audio
-          key: venv-audio-${{ runner.os }}-py3.13-${{ hashFiles('pipeline/requirements-audio.txt') }}
+          key: venv-audio-${{ runner.os }}-py3.13-${{ inputs.engine == 'phonon-31m' && format('phonon-{0}', hashFiles('pipeline/requirements-audio-phonon.txt', 'pipeline/requirements-audio.txt')) || hashFiles('pipeline/requirements-audio.txt') }}
 
       - name: Zależności audio (tylko gdy brak w cache)
         if: steps.venv-cache.outputs.cache-hit != 'true'
         run: |
           python -m venv ~/.venv-eg-audio
           ~/.venv-eg-audio/bin/python -m pip install --upgrade pip
-          ~/.venv-eg-audio/bin/pip install -r requirements-audio.txt
+          req=requirements-audio.txt; [ "$EG_TTS_ENGINE" = "phonon-31m" ] && req=requirements-audio-phonon.txt
+          ~/.venv-eg-audio/bin/pip install -r "$req"
 
       - name: Aktywuj środowisko
         run: echo "$HOME/.venv-eg-audio/bin" >> "$GITHUB_PATH"
 
-      # klucz = wersja modelu i głosów (adresy i sha256 w audio_build.py: MODEL / VOICES)
-      - name: Cache modelu Kokoro i głosów
+      # klucz = wersja modelu i głosów (adresy i sha256 w audio_build.py: MODEL / VOICES; Phonon: PHONON + FA_MODEL)
+      - name: Cache modelu TTS i głosów
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/.cache/eg-kokoro
-          key: kokoro-v1.0-timestamped-fp32-dd4401a9-voices-v1.0
+          path: ${{ env.EG_AUDIO_MODELS }}
+          key: ${{ inputs.engine == 'phonon-31m' && 'phonon-31m-en-q8-8f7a37c9-easton-w2v2fp32-a19f851b' || 'kokoro-v1.0-timestamped-fp32-dd4401a9-voices-v1.0' }}
 
       - name: Model i głosy (pobranie przy braku w cache, zawsze kontrola sha256)
         run: python -m eg_pipeline.audio_build models
@@ -172,6 +181,13 @@ jobs:
             exit 0
           fi
           exit "$rc"
+
+      - name: Raport shardu (czasy syntezy i wyrównania)
+        if: always()
+        run: |
+          f="out/audio/report-$(printf '%03d' "$BATCH")-s$SHARD.json"
+          [ -f "$f" ] || exit 0
+          { echo "### Shard $SHARD ($EG_TTS_ENGINE)"; echo '```json'; cat "$f"; echo; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Zapisz cache gotowych zdań (także po błędzie)
         if: always()
@@ -284,12 +300,12 @@ jobs:
           SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          tag="audio-g$NUM"
+          tag="$RELEASE_TAG"
           asset="out/audio/b$(printf '%03d' "$BATCH").mp3"
           if ! gh release view "$tag" >/dev/null 2>&1; then
             # NIE draft (Worker szuka przez /releases/tags/{tag}); prerelease OK. Równoległe joby: drugi create się nie uda, bo release już jest — wtedy wystarczy, że istnieje
             gh release create "$tag" --target "$SHA" --prerelease --latest=false --title "Audio: książka $NUM" \
-              --notes "Audio Kokoro (MP3 32 kbps mono 24 kHz) dla batchy książki $NUM; metadane: gałąź books, books/$NUM/audio/NNN.json." \
+              --notes "Audio TTS ($EG_TTS_ENGINE; MP3 32 kbps mono 24 kHz) dla batchy książki $NUM; metadane: gałąź $TARGET_BRANCH, books/$NUM/audio/NNN.json." \
               || gh release view "$tag" >/dev/null
           fi
           for attempt in 1 2 3; do
@@ -313,10 +329,10 @@ jobs:
           asset="out/audio/b$(printf '%03d' "$BATCH").mp3"
           want=$(stat -c %s "$asset")
           for attempt in 1 2 3; do
-            have=$(gh api "repos/$GH_REPO/releases/tags/audio-g$NUM" --jq ".assets[] | select(.name == \"$(basename "$asset")\") | .size")
+            have=$(gh api "repos/$GH_REPO/releases/tags/$RELEASE_TAG" --jq ".assets[] | select(.name == \"$(basename "$asset")\") | .size")
             [ "$have" = "$want" ] && { echo "asset OK ($want B)"; exit 0; }
             echo "::warning title=Audio::asset $have B ≠ pełny $want B — wysyłam ponownie"
-            gh release upload "audio-g$NUM" "$asset" --clobber || true
+            gh release upload "$RELEASE_TAG" "$asset" --clobber || true
             sleep $((attempt * 5))
           done
           exit 1

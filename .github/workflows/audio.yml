@@ -41,6 +41,10 @@ on:
         description: 'Szybki start: sid zdania czytelnika (np. g45:c03:s0120); puste = bez szybkiego startu'
         required: false
         default: ''
+      engine:
+        description: 'Silnik TTS: kokoro | phonon-31m (puste = zmienna EG_TTS_ENGINE, ta pusta = kokoro)'
+        required: false
+        default: ''
   workflow_call:
     inputs:
       book:
@@ -62,6 +66,10 @@ on:
         required: false
         default: 'books'
       from_sid:
+        type: string
+        required: false
+        default: ''
+      engine:
         type: string
         required: false
         default: ''
@@ -89,7 +97,8 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
       FORCE: ${{ inputs.force == true || inputs.force == 'true' }}
-      EG_AUDIO_MODELS: ~/.cache/eg-kokoro
+      EG_TTS_ENGINE: ${{ inputs.engine || vars.EG_TTS_ENGINE || 'kokoro' }}
+      EG_AUDIO_MODELS: ${{ (inputs.engine || vars.EG_TTS_ENGINE) == 'phonon-31m' && '~/.cache/eg-phonon' || '~/.cache/eg-kokoro' }}
       EG_AUDIO_CACHE: ~/.cache/eg-audio/sent
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -120,24 +129,25 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.venv-eg-audio
-          key: venv-audio-${{ runner.os }}-py3.13-${{ hashFiles('pipeline/requirements-audio.txt') }}
+          key: venv-audio-${{ runner.os }}-py3.13-${{ env.EG_TTS_ENGINE == 'phonon-31m' && format('phonon-{0}', hashFiles('pipeline/requirements-audio-phonon.txt', 'pipeline/requirements-audio.txt')) || hashFiles('pipeline/requirements-audio.txt') }}
 
       - name: Zależności audio (tylko gdy brak w cache)
         if: steps.t.outputs.skip == 'false' && steps.venv-cache.outputs.cache-hit != 'true'
         run: |
           python -m venv ~/.venv-eg-audio
-          ~/.venv-eg-audio/bin/pip install -r requirements-audio.txt
+          req=requirements-audio.txt; [ "$EG_TTS_ENGINE" = "phonon-31m" ] && req=requirements-audio-phonon.txt
+          ~/.venv-eg-audio/bin/pip install -r "$req"
 
       - name: Aktywuj środowisko
         if: steps.t.outputs.skip == 'false'
         run: echo "$HOME/.venv-eg-audio/bin" >> "$GITHUB_PATH"
 
-      - name: Cache modelu Kokoro i głosów
+      - name: Cache modelu TTS i głosów
         if: steps.t.outputs.skip == 'false'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/.cache/eg-kokoro
-          key: kokoro-v1.0-timestamped-fp32-dd4401a9-voices-v1.0
+          path: ${{ env.EG_AUDIO_MODELS }}
+          key: ${{ env.EG_TTS_ENGINE == 'phonon-31m' && 'phonon-31m-en-q8-8f7a37c9-easton-w2v2fp32-a19f851b' || 'kokoro-v1.0-timestamped-fp32-dd4401a9-voices-v1.0' }}
 
       - name: Model i głosy (pobranie przy braku w cache, zawsze kontrola sha256)
         if: steps.t.outputs.skip == 'false'
@@ -161,7 +171,10 @@ jobs:
           BATCH: ${{ steps.t.outputs.batch }}
           EG_VOICE: ${{ steps.t.outputs.voice }}
           TARGET_BRANCH: ${{ steps.t.outputs.target }}
-        run: python -m eg_pipeline.audio_build build --book "$NUM" --batch "$BATCH" --window-from "$FROM_SID" --window "$QUICK" --out out/audio
+        run: |
+          python -m eg_pipeline.audio_build build --book "$NUM" --batch "$BATCH" --window-from "$FROM_SID" --window "$QUICK" --out out/audio
+          f="out/audio/report-$(printf '%03d' "$BATCH").json"
+          [ -f "$f" ] && { echo "### Szybki start ($EG_TTS_ENGINE)"; echo '```json'; cat "$f"; echo; echo '```'; } >> "$GITHUB_STEP_SUMMARY" || true
 
       - name: Pełne audio jeszcze nie opublikowane?
         if: steps.build.outputs.window == 'true'
@@ -180,13 +193,14 @@ jobs:
           BATCH: ${{ steps.t.outputs.batch }}
           GH_REPO: ${{ github.repository }}
           SHA: ${{ github.sha }}
+          TARGET_BRANCH: ${{ steps.t.outputs.target }}
         run: |
           set -euo pipefail
-          tag="audio-g$NUM"
+          tag="audio-g$NUM"; [ "$TARGET_BRANCH" != "books" ] && tag="$tag-$TARGET_BRANCH"
           asset="out/audio/b$(printf '%03d' "$BATCH").mp3"
           if ! gh release view "$tag" >/dev/null 2>&1; then
             gh release create "$tag" --target "$SHA" --prerelease --latest=false --title "Audio: książka $NUM" \
-              --notes "Audio Kokoro (MP3 32 kbps mono 24 kHz) dla batchy książki $NUM; metadane: gałąź books, books/$NUM/audio/NNN.json." \
+              --notes "Audio TTS ($EG_TTS_ENGINE; MP3 32 kbps mono 24 kHz) dla batchy książki $NUM; metadane: gałąź $TARGET_BRANCH, books/$NUM/audio/NNN.json." \
               || gh release view "$tag" >/dev/null
           fi
           for attempt in 1 2 3; do
@@ -224,11 +238,12 @@ jobs:
           TARGET_BRANCH: ${{ steps.t.outputs.target }}
         run: |
           set -euo pipefail
+          tag="audio-g$NUM"; [ "$TARGET_BRANCH" != "books" ] && tag="$tag-$TARGET_BRANCH"
           name="b$(printf '%03d' "$BATCH").mp3"
-          have=$(gh api "repos/$GH_REPO/releases/tags/audio-g$NUM" --jq ".assets[] | select(.name == \"$name\") | .size")
+          have=$(gh api "repos/$GH_REPO/releases/tags/$tag" --jq ".assets[] | select(.name == \"$name\") | .size")
           if [ "$have" = "$FULL_BYTES" ]; then echo "asset pełny ($have B) — bez zmian"; exit 0; fi
           if [ -f "out/full/$name" ] && [ "$(stat -c %s "out/full/$name")" = "$FULL_BYTES" ]; then
-            gh release upload "audio-g$NUM" "out/full/$name" --clobber
+            gh release upload "$tag" "out/full/$name" --clobber
             echo "przywrócono pełny $name ($FULL_BYTES B)"
             exit 0
           fi
@@ -252,6 +267,7 @@ jobs:
       list: ${{ steps.p.outputs.list }}
       voice: ${{ steps.p.outputs.voice }}
       target: ${{ steps.p.outputs.target }}
+      engine: ${{ steps.p.outputs.engine }}
     steps:
       - name: Książka, batche, głos
         id: p
@@ -260,6 +276,7 @@ jobs:
           RAW_BATCHES: ${{ inputs.batches }}
           RAW_VOICE: ${{ inputs.voice || vars.EG_VOICE || 'af_heart' }}
           RAW_TARGET: ${{ inputs.target_branch || 'books' }}
+          RAW_ENGINE: ${{ inputs.engine || vars.EG_TTS_ENGINE || 'kokoro' }}
         run: |
           set -euo pipefail
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
@@ -283,8 +300,13 @@ jobs:
               raise SystemExit("Lista batchy pusta albo dłuższa niż 256")
           seen = []
           [seen.append(x) for x in out if x not in seen]
+          engine = os.environ["RAW_ENGINE"].strip().lower()
+          if engine not in ("kokoro", "phonon-31m"):
+              raise SystemExit(f"Niepoprawny silnik: {engine!r}")
           voice = os.environ["RAW_VOICE"].strip()
-          if not re.fullmatch(r"[a-z]{2}_[a-z]+", voice):
+          if engine == "phonon-31m" and not re.fullmatch(r"[A-Z][a-z]{1,30}", voice):
+              voice = "Easton"  # głos Kokoro (np. af_heart z EG_VOICE) -> domyślny głos Phonona; lista głosów: audio_build
+          if not re.fullmatch(r"[a-z]{2}_[a-z]+|[A-Z][a-z]{1,30}", voice):
               raise SystemExit(f"Niepoprawny głos: {voice!r}")
           target = os.environ["RAW_TARGET"].strip()
           if not re.fullmatch(r"books[A-Za-z0-9._-]*", target):
@@ -293,6 +315,7 @@ jobs:
           print("list=" + json.dumps(seen))
           print("voice=" + voice)
           print("target=" + target)
+          print("engine=" + engine)
           PY
 
   # Jeden batch = osobne wywołanie audio-batch.yml (strażnik -> N shardów syntezy równolegle -> scalanie i publikacja),
@@ -318,3 +341,4 @@ jobs:
       voice: ${{ needs.params.outputs.voice }}
       force: ${{ inputs.force == true || inputs.force == 'true' }}
       target_branch: ${{ needs.params.outputs.target }}
+      engine: ${{ needs.params.outputs.engine }}

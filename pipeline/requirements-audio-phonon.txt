@@ -1,0 +1,5 @@
+# Środowisko audio dla silnika Phonon 31m (EG_TTS_ENGINE=phonon-31m): to co Kokoro (onnxruntime + numpy służą też
+# wyrównaniu wav2vec2 ONNX, eg_pipeline/forced_align.py) + ptts 0.8.1 (Gradium, runtime Phonona, koło abi3, Apache-2.0/MIT).
+# Zweryfikowane 04.12.2026 (Python 3.13, 2 rdzenie). Model, głos i model wyrównania: `audio_build models --engine phonon-31m`.
+-r requirements-audio.txt
+ptts==0.8.1

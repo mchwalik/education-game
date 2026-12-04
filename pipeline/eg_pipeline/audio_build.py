@@ -25,7 +25,18 @@ Polecenia (workflow `.github/workflows/audio.yml`):
     python3 -m eg_pipeline.audio_build quick-target --book 45 --batches 3-6 --from-sid g45:c03:s0120  # szybki start
     python -m eg_pipeline.audio_build build   --book 45 --batch 3 --out out/audio [--batch-file f.json] [--verify]
     python3 -m eg_pipeline.audio_build publish --book 45 --batch 3 --out out/audio  # audio/NNN.json + manifest ready
-Zmienne: EG_VOICE (domyślnie af_heart), EG_AUDIO_MODELS, EG_AUDIO_CACHE, EG_AUDIO_DEADLINE_SECONDS, GH_TOKEN, REPO, TARGET_BRANCH.
+Zmienne: EG_TTS_ENGINE (kokoro | phonon-31m), EG_VOICE (domyślnie af_heart / Easton), EG_AUDIO_MODELS, EG_AUDIO_CACHE,
+EG_AUDIO_DEADLINE_SECONDS, GH_TOKEN, REPO, TARGET_BRANCH.
+
+Silnik alternatywny EG_TTS_ENGINE=phonon-31m (04.12.2026): Phonon 31m EN q8 (Gradium, Apache-2.0, pip `ptts`), głos Easton,
+1 wątek (na 2 vCPU najszybciej), stałe ziarno (`PHONON_SEED`) -> powtarzalny wynik i stabilny cache zdań. Runtime nie zwraca
+czasów wyrazów, więc liczy je wymuszone wyrównanie (`forced_align.py`: wav2vec2-base-960h ONNX + Viterbi CTC) w DRUGIM
+procesie (1 wątek ORT): synteza zdania i+1 idzie równolegle z wyrównaniem i kodowaniem zdania i. Tekst do syntezy
+(`phonon_text`): skróty rozwinięte słownie (Mrs. -> Missus, St. -> Saint/Street…) i wyrazy WERSALIKAMI pisane zwykle
+(Phonon czyta MRS/wersaliki jak litery); transkrypt wyrównania = jeden wpis na token (`phonon_spoken`), więc liczba tokenów
+i indeksy `ti` się nie zmieniają. Kontrola zrozumiałości: rozpoznanie zachłanne CTC z tych samych ramek porównane z
+transkryptem (`q.asr`); poniżej PHONON_RETRY_ASR -> jedno ponowienie z innym ziarnem, zostaje lepsze.
+Próbny przebieg na gałąź inną niż `books` publikuje do osobnego release `audio-g<num>-<gałąź>` (release_tag).
 """
 
 from __future__ import annotations
@@ -42,7 +53,7 @@ import sys
 import tempfile
 import time
 import urllib.request
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -77,6 +88,58 @@ VOICES = {
     "bytes": 28214398,
 }
 
+# Phonon 31m EN (Gradium, Apache-2.0): pliki z HF przypięte do rewizji, sha256 sprawdzane po pobraniu; głosy z katalogu
+# gradium/phonon-voices (osadzenia safetensors). Wyrównanie: forced_align.FA_MODEL.
+PHONON_REV = "8f7a37c94a4c58b04c8287300c53f11d2e208eae"
+PHONON_VOICES_REV = "da6c9ec0d47be8df5c87c730a3aa97187f3229c3"
+PHONON = {
+    "id": "phonon-31m-en-q8@8f7a37c9",
+    "files": [
+        {"file": "config.json", "sha256": "b5d0f88353638370d94035b7d73d7d6577c0554d78f8d7ecfd40490aae39ae85", "bytes": 4634},
+        {"file": "tokenizer.json", "sha256": "691a00068fa7b989f2f3e5ae5daa2d1a5bb319f2d5360deafcfb19a8bb6e7936", "bytes": 277967},
+        {"file": "default-voice.safetensors", "sha256": "dc537478eaadc1a5257fcda2e3501ab81e14c111a5d95a5838f350db2afd0f1a",
+         "bytes": 256136},
+        {"file": "model.q8.gguf", "sha256": "a7d9aad2cd6dc66473f24a08bc6d2939030ef4d751ef82349361fbef3272dbae", "bytes": 64512352},
+    ],
+    "base": f"https://huggingface.co/gradium/phonon-31m-en/resolve/{PHONON_REV}/",
+}
+PHONON_VOICE_FILES = {  # nazwa głosu -> plik osadzenia w katalogu gradium/phonon-voices
+    "Easton": {"file": "voices/LMDIYE0Oa377Qh6Z.safetensors", "bytes": 256136,
+               "sha256": "45c582673cb20edb04ddcca2b5a8865ddfb0a82599efadb269021e87d20fbdd4"},
+}
+PHONON_SEED = 4242  # stałe ziarno: ta sama fala dla tego samego tekstu (sprawdzone: różnica ≤ 1e-7)
+PHONON_TEMPERATURE = 0.3  # domyślna ptts (ta była w ślepym odsłuchu)
+PHONON_RETRY_ASR = 0.75  # podobieństwo rozpoznania zachłannego do transkryptu poniżej -> jedno ponowienie z innym ziarnem
+PHONON_TEXT_VERSION = 1  # wersja phonon_text/phonon_spoken (zmiana -> nowe klucze cache zdań Phonona)
+ENGINES = ("kokoro", "phonon-31m")
+DEFAULT_ENGINE = "kokoro"
+ENGINE_DEFAULT_VOICE = {"kokoro": DEFAULT_VOICE, "phonon-31m": "Easton"}
+
+
+def engine_name(raw: str | None = None) -> str:
+    """Silnik TTS: argument > EG_TTS_ENGINE > kokoro. Nieznana nazwa -> ValueError."""
+    e = (raw if raw is not None else os.environ.get("EG_TTS_ENGINE", "")).strip().lower() or DEFAULT_ENGINE
+    if e not in ENGINES:
+        raise ValueError(f"nieznany silnik TTS {e!r} (dozwolone: {', '.join(ENGINES)})")
+    return e
+
+
+def resolve_voice(raw: str | None, engine: str) -> str:
+    """Głos dla silnika: puste -> domyślny; przy Phononie głos spoza PHONON_VOICE_FILES (np. af_heart z EG_VOICE dla
+    Kokoro) -> domyślny głos Phonona (Easton)."""
+    v = (raw or "").strip()
+    if not v or (engine == "phonon-31m" and v not in PHONON_VOICE_FILES):
+        return ENGINE_DEFAULT_VOICE[engine]
+    return v
+
+
+def voice_valid(voice: str, engine: str) -> bool:
+    """Kokoro: af_heart itp.; Phonon: tylko głosy z PHONON_VOICE_FILES (pliki osadzeń przypięte sha256)."""
+    if engine == "phonon-31m":
+        return voice in PHONON_VOICE_FILES
+    return bool(re.fullmatch(r"[a-z]{2}_[a-z]+", voice))
+
+
 FFMPEG_ENCODE = ["-c:a", "libmp3lame", "-b:a", "32k", "-ar", str(SAMPLE_RATE), "-ac", "1", "-reservoir", "0",
                  "-write_xing", "0", "-id3v2_version", "0", "-write_id3v1", "0", "-f", "mp3"]
 
@@ -89,8 +152,11 @@ def asset_name(n: int) -> str:
     return f"b{n:03d}.mp3"
 
 
-def release_tag(num: int | str) -> str:
-    return f"audio-g{num}"
+def release_tag(num: int | str, target: str | None = None) -> str:
+    """`audio-g<num>` dla gałęzi books (kontrakt Workera). Inna gałąź docelowa (test) -> osobny release
+    `audio-g<num>-<gałąź>`, żeby próbny przebieg nie nadpisał assetów aplikacji (workflow liczy tag tak samo)."""
+    target = (target if target is not None else os.environ.get("TARGET_BRANCH", "")).strip() or "books"
+    return f"audio-g{num}" if target == "books" else f"audio-g{num}-{target}"
 
 
 def meta_path(num: int | str, n: int) -> str:
@@ -108,6 +174,53 @@ def speech_text(text: str) -> str:
     s = text.replace("_", "").replace("--", " — ")
     s = _ABBR_RE.sub(lambda m: m.group(1), s)
     return re.sub(r"\s+", " ", s).strip()
+
+
+# Phonon: skróty czytane słownie (bez rozwinięcia Phonon czyta „MRS” jak litery, a „St” bez kropki bywa przekręcane).
+# Każdy skrót = jeden wyraz, więc rozwinięcie nie zmienia liczby tokenów wyrównania.
+PHONON_ABBR = {"mrs": "Missus", "mr": "Mister", "messrs": "Messieurs", "dr": "Doctor", "mme": "Madame",
+               "mlle": "Mademoiselle", "prof": "Professor", "rev": "Reverend", "capt": "Captain", "col": "Colonel",
+               "gen": "General", "jr": "Junior", "sr": "Senior", "lt": "Lieutenant", "sgt": "Sergeant"}
+_PH_ABBR_RE = re.compile(r"\b(" + "|".join(sorted(set(PHONON_ABBR) | {"st"}, key=len, reverse=True)) + r")\.(?=\s*(\S?))",
+                         re.IGNORECASE)
+_ROMAN_RE = re.compile(r"^[IVXLCDM]+$")
+_CAPS_RE = re.compile(r"\b[A-Z][A-Z']*[A-Z]\b")
+
+
+def _abbr_spoken(abbr: str, nxt: str) -> str:
+    a = abbr.lower()
+    if a == "st":  # St. Lawrence / St. John's = Saint; „Baker St.” na końcu albo przed małą literą = Street
+        return "Saint" if nxt[:1].isupper() else "Street"
+    return PHONON_ABBR[a]
+
+
+def _uncaps(m: re.Match) -> str:
+    w = m.group(0)
+    return w if _ROMAN_RE.match(w) else w.capitalize()
+
+
+def phonon_text(text: str) -> str:
+    """Tekst zdania -> tekst do syntezy Phonona: jak speechText() aplikacji (`_`, `--`), skróty rozwinięte słownie,
+    wyrazy WERSALIKAMI zwykłą pisownią (poza liczbami rzymskimi)."""
+    s = text.replace("_", "").replace("--", " — ")
+    s = _PH_ABBR_RE.sub(lambda m: _abbr_spoken(m.group(1), m.group(2) or ""), s)
+    s = _CAPS_RE.sub(_uncaps, s)
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def phonon_spoken(tokens: list[dict]) -> list[str]:
+    """Forma wymawiana każdego tokenu (transkrypt wyrównania): ta sama zamiana skrótów co w `phonon_text`.
+    Długość listy = liczba tokenów; token bez liter/cyfr -> ''."""
+    out = []
+    for i, t in enumerate(tokens):
+        raw = str(t.get("t", ""))
+        w = token_word(t)
+        if w.lower() in PHONON_ABBR or w.lower() == "st":
+            if re.search(r"\.\W*$", raw) or raw.rstrip().endswith("."):
+                nxt = token_word(tokens[i + 1]) if i + 1 < len(tokens) else ""
+                w = _abbr_spoken(w, nxt)
+        out.append(w)
+    return out
 
 
 def token_word(tok: dict) -> str:
@@ -345,8 +458,9 @@ def measure_encoder_delay() -> int:
 
 
 # --- modele -------------------------------------------------------------------------------------------------------------
-def models_dir() -> Path:
-    return Path(os.environ.get("EG_AUDIO_MODELS") or Path.home() / ".cache" / "eg-kokoro").expanduser()
+def models_dir(engine: str | None = None) -> Path:
+    sub = "eg-phonon" if engine_name(engine) == "phonon-31m" else "eg-kokoro"
+    return Path(os.environ.get("EG_AUDIO_MODELS") or Path.home() / ".cache" / sub).expanduser()
 
 
 def _sha256(path: Path) -> str:
@@ -357,38 +471,58 @@ def _sha256(path: Path) -> str:
     return h.hexdigest()
 
 
-def ensure_models(d: Path | None = None, verify: bool = True) -> tuple[Path, Path]:
-    d = Path(d).expanduser() if d else models_dir()
+def _fetch(spec: dict, p: Path, verify: bool) -> Path:
+    p.parent.mkdir(parents=True, exist_ok=True)
+    if not p.exists() or p.stat().st_size != spec["bytes"]:
+        log(f"[audio] pobieram {spec['file']} ({spec['bytes'] / 1e6:.0f} MB)")
+        tmp = p.with_suffix(p.suffix + ".part")
+        for attempt in range(4):
+            try:
+                req = urllib.request.Request(spec["url"], headers={"User-Agent": "eg-pipeline"})
+                with urllib.request.urlopen(req, timeout=120) as r, open(tmp, "wb") as fh:
+                    shutil.copyfileobj(r, fh, 1 << 20)
+                break
+            except OSError as e:
+                if attempt == 3:
+                    raise RuntimeError(f"pobieranie {spec['url']}: {e}") from e
+                time.sleep(3 + 5 * attempt)
+        tmp.replace(p)
+    if verify:
+        got = _sha256(p)
+        if got != spec["sha256"]:
+            p.unlink(missing_ok=True)
+            raise RuntimeError(f"{spec['file']}: sha256 {got} ≠ {spec['sha256']}")
+    return p
+
+
+def phonon_specs() -> list[tuple[dict, str]]:
+    """(spec z url, ścieżka względna w katalogu modeli) — model Phonona, głosy i model wyrównania."""
+    from .forced_align import FA_MODEL
+
+    out = [(dict(f, url=PHONON["base"] + f["file"]), "phonon-31m-en/" + f["file"]) for f in PHONON["files"]]
+    for name, v in PHONON_VOICE_FILES.items():
+        out.append((dict(v, url=f"https://huggingface.co/gradium/phonon-voices/resolve/{PHONON_VOICES_REV}/{v['file']}"),
+                    f"phonon-31m-en/voices/{name}.safetensors"))
+    out.append((FA_MODEL, FA_MODEL["file"]))
+    return out
+
+
+def ensure_models(d: Path | None = None, verify: bool = True, engine: str | None = None) -> tuple[Path, Path]:
+    """Kokoro: (model, głosy). Phonon: (katalog modelu Phonona, plik ONNX wyrównania)."""
+    engine = engine_name(engine)
+    d = Path(d).expanduser() if d else models_dir(engine)
     d.mkdir(parents=True, exist_ok=True)
-    paths = []
-    for spec in (MODEL, VOICES):
-        p = d / spec["file"]
-        if not p.exists() or p.stat().st_size != spec["bytes"]:
-            log(f"[audio] pobieram {spec['file']} ({spec['bytes'] / 1e6:.0f} MB)")
-            tmp = p.with_suffix(p.suffix + ".part")
-            for attempt in range(4):
-                try:
-                    req = urllib.request.Request(spec["url"], headers={"User-Agent": "eg-pipeline"})
-                    with urllib.request.urlopen(req, timeout=120) as r, open(tmp, "wb") as fh:
-                        shutil.copyfileobj(r, fh, 1 << 20)
-                    break
-                except OSError as e:
-                    if attempt == 3:
-                        raise RuntimeError(f"pobieranie {spec['url']}: {e}") from e
-                    time.sleep(3 + 5 * attempt)
-            tmp.replace(p)
-        if verify:
-            got = _sha256(p)
-            if got != spec["sha256"]:
-                p.unlink(missing_ok=True)
-                raise RuntimeError(f"{spec['file']}: sha256 {got} ≠ {spec['sha256']}")
-        paths.append(p)
-    return paths[0], paths[1]
+    if engine == "phonon-31m":
+        paths = [_fetch(spec, d / rel, verify) for spec, rel in phonon_specs()]
+        return d / "phonon-31m-en", paths[-1]
+    return _fetch(MODEL, d / MODEL["file"], verify), _fetch(VOICES, d / VOICES["file"], verify)
 
 
 # --- silnik -------------------------------------------------------------------------------------------------------------
 class Engine:
     """Proces rezydentny: model ładowany raz na job."""
+
+    name = "kokoro"
 
     def __init__(self, model_path: Path, voices_path: Path, voice: str = DEFAULT_VOICE) -> None:
         from kokoro_onnx import Kokoro
@@ -501,13 +635,130 @@ def synth_sentence(engine: Engine, sentence: dict) -> tuple[object, list[list[fl
     return audio, words, ph2, q
 
 
+# --- Phonon 31m: synteza (proces główny, 1 wątek) + wyrównanie/kodowanie (proces pomocniczy, 1 wątek ORT) ----------------
+_FA = None  # Aligner w procesie pomocniczym
+
+
+def _fa_init(model_path: str, mp3_libs: str) -> None:
+    global _FA
+    if mp3_libs:
+        os.environ["EG_MP3_LIBS"] = mp3_libs
+    from .forced_align import Aligner
+
+    _FA = Aligner(model_path, threads=1)
+
+
+def _fa_ready() -> bool:
+    return _FA is not None
+
+
+def phonon_post(audio, spoken: list[str], tokens_n: int) -> tuple[object, list[list[float]] | None, dict]:
+    """Proces pomocniczy: wyrównanie (czasy wyrazów) + kontrola zrozumiałości + cisza na końcu. Zwraca (fala z ciszą,
+    words | None, q). `words` w sekundach od początku fali syntezy (jak Kokoro, przed opóźnieniem kodera)."""
+    import difflib as _dl
+
+    import numpy as np
+
+    from .forced_align import VOCAB, align_logprobs, transcript_word
+
+    t0 = time.process_time()
+    lp = _FA.logprobs(audio)
+    tr = [transcript_word(w) for w in spoken]
+    spans = align_logprobs(lp, tr)
+    # rozpoznanie zachłanne z tych samych ramek (bez kosztu modelu) vs transkrypt -> podobieństwo znaków
+    ids = lp.argmax(1)
+    inv = {v: k for k, v in VOCAB.items()}
+    hyp, prev = [], -1
+    for i in ids:
+        if i != prev and i != 0:
+            hyp.append(inv.get(int(i), ""))
+        prev = i
+    hyp_s = " ".join("".join(hyp).replace("|", " ").split())
+    ref_s = " ".join(" ".join(w for w in tr if w).replace("|", " ").split())
+    asr = _dl.SequenceMatcher(None, ref_s, hyp_s, autojunk=False).ratio() if ref_s else 1.0
+    words, missing = word_times(list(range(tokens_n)), spans, tokens_n)
+    content = sum(1 for w in tr if w)
+    lost = sum(1 for w, sp in zip(tr, spans) if w and sp is None)
+    q = {"asr": round(asr, 3), "missing": missing, "lost": lost, "tokens": tokens_n, "fa_cpu_s": 0.0}
+    if not tokens_n or not content or lost > max(1, MAX_MISSING * content):
+        words = None
+    else:
+        words = tighten(words, audio)
+    q["fa_cpu_s"] = round(time.process_time() - t0, 3)
+    audio = np.concatenate([np.asarray(audio, dtype=np.float32), np.zeros(int(TAIL_SILENCE_S * SAMPLE_RATE), dtype=np.float32)])
+    return audio, words, q
+
+
+def phonon_post_store(cache_dir: str, key: str, audio, spoken: list[str], tokens_n: int, text: str, seed: int,
+                      keep_if_better: bool = False) -> dict:
+    """Proces pomocniczy: phonon_post + MP3 + zapis do cache zdań. `keep_if_better` (ponowienie): nadpisuje wpis tylko,
+    gdy nowe podobieństwo ASR jest wyższe."""
+    a = time.time()
+    audio2, words, q = phonon_post(audio, spoken, tokens_n)
+    q["seed"] = seed
+    d = Path(cache_dir)
+    if keep_if_better and (d / f"{key}.json").exists():
+        old = json.loads((d / f"{key}.json").read_text()).get("q") or {}
+        if old.get("asr", 0) >= q["asr"]:
+            return dict(old, kept=True)
+    mp3 = encode_mp3(audio2)
+    (d / f"{key}.json").write_text(json.dumps({"words": words, "phonemes": text, "q": q}, ensure_ascii=False))
+    tmp = d / f"{key}.mp3.part"
+    tmp.write_bytes(mp3)
+    tmp.replace(d / f"{key}.mp3")
+    q["post_wall_s"] = round(time.time() - a, 3)
+    return q
+
+
+class PhononEngine:
+    """Phonon 31m q8 przez `ptts` (1 wątek) + proces pomocniczy z wyrównaniem wav2vec2 (ładuje się równolegle z modelem)."""
+
+    name = "phonon-31m"
+
+    def __init__(self, model_dir: Path, fa_model: Path, voice: str = "Easton", threads: int = 1) -> None:
+        import multiprocessing as mp
+
+        # najpierw proces pomocniczy (ładowanie ONNX wyrównania równolegle z modelem Phonona)
+        from . import mp3codec
+
+        libs = str(mp3codec.libs_dir())
+        self.pool = ProcessPoolExecutor(max_workers=1, mp_context=mp.get_context("spawn"), initializer=_fa_init,
+                                        initargs=(str(fa_model), libs))
+        self._warm = self.pool.submit(_fa_ready)
+        import ptts
+
+        ptts.set_num_threads(max(1, int(os.environ.get("EG_AUDIO_THREADS") or threads)))
+        self.tts = ptts.TTS(str(model_dir), lang="en", quant="q8")
+        vf = Path(model_dir) / "voices" / f"{voice}.safetensors"
+        if voice not in PHONON_VOICE_FILES or not vf.exists():
+            raise ValueError(f"nieznany głos Phonona {voice!r} (dostępne: {', '.join(PHONON_VOICE_FILES)})")
+        self.tts.add_voice(voice, str(vf))
+        if self.tts.sample_rate != SAMPLE_RATE:
+            raise RuntimeError(f"Phonon: częstotliwość {self.tts.sample_rate} ≠ {SAMPLE_RATE}")
+        self.voice = voice
+
+    def synth(self, text: str, seed: int = PHONON_SEED):
+        return self.tts.synth(text, voice=self.voice, seed=seed, temperature=PHONON_TEMPERATURE)
+
+    def close(self) -> None:
+        self.pool.shutdown(wait=True)
+
+
 # --- batch --------------------------------------------------------------------------------------------------------------
 def sentences_of(batch: dict) -> list[dict]:
     return [s for ch in batch.get("chapters") or [] for s in ch.get("sentences") or []]
 
 
-def sentence_key(sentence: dict, voice: str) -> str:
+def sentence_key(sentence: dict, voice: str, engine: str = "kokoro") -> str:
     tokens = [t.get("t") for t in sentence.get("tokens") or []]
+    if engine == "phonon-31m":
+        from .forced_align import FA_MODEL
+
+        raw = json.dumps({"v": AUDIO_VERSION, "engine": engine, "model": PHONON["id"], "voice": voice, "seed": PHONON_SEED,
+                          "temp": PHONON_TEMPERATURE, "text_v": PHONON_TEXT_VERSION, "fa": FA_MODEL["id"],
+                          "enc": FFMPEG_ENCODE, "tail": TAIL_SILENCE_S, "text": sentence["text"], "tokens": tokens},
+                         ensure_ascii=False, sort_keys=True)
+        return hashlib.sha256(raw.encode()).hexdigest()
     raw = json.dumps({"v": AUDIO_VERSION, "model": MODEL["id"], "voices": VOICES["id"], "voice": voice, "speed": SPEED,
                       "enc": FFMPEG_ENCODE, "tail": TAIL_SILENCE_S, "text": sentence["text"], "tokens": tokens,
                       "upos": [t.get("upos") for t in sentence.get("tokens") or []]}, ensure_ascii=False, sort_keys=True)
@@ -558,9 +809,10 @@ def window_indices(sents: list[dict], from_sid: str, k: int) -> list[int]:
     return list(range(i, min(len(sents), i + k)))
 
 
-def build_batch(batch: dict, num: int | str, n: int, engine: Engine | None, voice: str, cache_dir: Path | None = None,
+def build_batch(batch: dict, num: int | str, n: int, engine, voice: str, cache_dir: Path | None = None,
                 delay_samples: int | None = None, deadline: float | None = None,
-                select: set[int] | None = None, window: list[int] | None = None) -> tuple[bytes, dict, dict]:
+                select: set[int] | None = None, window: list[int] | None = None,
+                engine_id: str | None = None) -> tuple[bytes, dict, dict]:
     """`window` (kolejne indeksy zdań) = szybki start: synteza i złożenie TYLKO tych zdań, metadane z `partial: true`
     (wycinki od 0, lista sid = podciąg batcha) — tymczasowy plik bNNN.mp3, który scalanie podmienia na pełny.
     `select` (indeksy zdań) = tryb shardu: syntetyzuje tylko te zdania do cache i zwraca (b"", {}, raport) bez składania
@@ -568,6 +820,8 @@ def build_batch(batch: dict, num: int | str, n: int, engine: Engine | None, voic
     MissingSentences). Złożony plik i metadane są te same co przy syntezie w jednym jobie (zdania są niezależne).
     Zwraca (bajty pliku bNNN.mp3, metadane audio/NNN.json, raport). Zdania z cache nie są syntetyzowane ponownie.
     `deadline` (time.time()) — po jego przekroczeniu DeadlineReached (gotowe zdania zostają w cache)."""
+    engine_id = engine_name(getattr(engine, "name", None) or engine_id)
+    phonon = engine_id == "phonon-31m"
     cache_dir = (Path(cache_dir).expanduser() if cache_dir else cache_root()) / voice
     cache_dir.mkdir(parents=True, exist_ok=True)
     sents = sentences_of(batch)
@@ -576,8 +830,20 @@ def build_batch(batch: dict, num: int | str, n: int, engine: Engine | None, voic
     delay = measure_encoder_delay() if delay_samples is None else delay_samples
     t0 = time.time()
     stats = {"sentences": len(sents), "cached": 0, "synth_s": 0.0, "audio_s": 0.0, "words_null": 0, "low_ratio": []}
+    if phonon:
+        stats.update({"engine": engine_id, "align_cpu_s": 0.0, "wait_s": 0.0, "retries": 0, "asr_low": []})
     pending: dict[str, object] = {}
-    pool = ThreadPoolExecutor(max_workers=1)  # kodowanie ffmpeg równolegle z syntezą następnego zdania
+    # Kokoro: kodowanie MP3 w wątku równolegle z syntezą następnego zdania; Phonon: wyrównanie + kodowanie w procesie
+    # pomocniczym silnika (engine.pool)
+    pool = ThreadPoolExecutor(max_workers=1)
+    retry: list[tuple[str, dict]] = []
+
+    def collect(key: str, fut) -> None:
+        r = fut.result()
+        if phonon and isinstance(r, dict):
+            stats["align_cpu_s"] += r.get("fa_cpu_s", 0.0)
+            if r.get("asr", 1) < PHONON_RETRY_ASR and r.get("seed") == PHONON_SEED:
+                retry.append((key, r))
 
     def store(key: str, audio, words, ph, q):
         mp3 = encode_mp3(audio)
@@ -588,8 +854,10 @@ def build_batch(batch: dict, num: int | str, n: int, engine: Engine | None, voic
 
     try:
         keys = []
+        by_key: dict[str, dict] = {}
         for si, s in enumerate(sents):
-            key = sentence_key(s, voice)
+            key = sentence_key(s, voice, engine_id)
+            by_key[key] = s
             keys.append(key)
             if (select is not None and si not in select) or (window is not None and si not in window):
                 continue
@@ -599,20 +867,52 @@ def build_batch(batch: dict, num: int | str, n: int, engine: Engine | None, voic
             if deadline and time.time() > deadline:
                 raise DeadlineReached(f"limit czasu: gotowe {len(keys) - 1}/{len(sents)} zdań (zapisane w cache)")
             if engine is None:
-                missing = [x["sentence_id"] for x in sents if not (cache_dir / f"{sentence_key(x, voice)}.mp3").exists()]
+                missing = [x["sentence_id"] for x in sents
+                           if not (cache_dir / f"{sentence_key(x, voice, engine_id)}.mp3").exists()]
                 raise MissingSentences(f"brak {len(missing)}/{len(sents)} zdań w cache (np. {missing[:3]})")
             a = time.time()
-            audio, words, ph, q = synth_sentence(engine, s)
-            stats["synth_s"] += time.time() - a
-            pending[key] = pool.submit(store, key, audio, words, ph, q)
+            if phonon:
+                text = phonon_text(s["text"])
+                audio = engine.synth(text)
+                stats["synth_s"] += time.time() - a
+                pending[key] = engine.pool.submit(phonon_post_store, str(cache_dir), key, audio,
+                                                  phonon_spoken(s.get("tokens") or []), len(s.get("tokens") or []),
+                                                  text, PHONON_SEED)
+            else:
+                audio, words, ph, q = synth_sentence(engine, s)
+                stats["synth_s"] += time.time() - a
+                pending[key] = pool.submit(store, key, audio, words, ph, q)
             if len(pending) > 2:
+                w = time.time()
                 for k in list(pending)[:-2]:
-                    pending.pop(k).result()
-        for f in pending.values():
-            f.result()
+                    collect(k, pending.pop(k))
+                if phonon:
+                    stats["wait_s"] += time.time() - w
+        w = time.time()
+        for k in list(pending):
+            collect(k, pending.pop(k))
+        if phonon:
+            stats["wait_s"] += time.time() - w
+            # ponowienie słabo zrozumiałych zdań z innym ziarnem (zostaje lepsze z dwóch)
+            for key, r in retry:
+                s = by_key[key]
+                text = phonon_text(s["text"])
+                a = time.time()
+                audio = engine.synth(text, seed=PHONON_SEED + 1)
+                stats["synth_s"] += time.time() - a
+                r2 = engine.pool.submit(phonon_post_store, str(cache_dir), key, audio, phonon_spoken(s.get("tokens") or []),
+                                        len(s.get("tokens") or []), text, PHONON_SEED + 1, True).result()
+                stats["retries"] += 1
+                stats["align_cpu_s"] += r2.get("fa_cpu_s", 0.0) if not r2.get("kept") else 0.0
+                best = max(r.get("asr", 0), r2.get("asr", 0))
+                if best < PHONON_RETRY_ASR:
+                    stats["asr_low"].append([s["sentence_id"], best])
     finally:
         pool.shutdown(wait=True)
 
+    for k in ("align_cpu_s", "wait_s"):
+        if k in stats:
+            stats[k] = round(stats[k], 1)
     if select is not None:
         stats["sentences"] = len(select)
         stats["synth_s"] = round(stats["synth_s"], 1)
@@ -646,6 +946,11 @@ def build_batch(batch: dict, num: int | str, n: int, engine: Engine | None, voic
             "sample_rate": SAMPLE_RATE, "bytes": len(data), "asset": asset_name(n), "release": release_tag(num),
             "sentences": out_sents, "created": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "encoder_delay": round(dsec, 6), "engine": {"model": MODEL["id"], "speed": SPEED, "audio_version": AUDIO_VERSION}}
+    if phonon:
+        from .forced_align import FA_MODEL
+
+        meta["engine"] = {"name": engine_id, "model": PHONON["id"], "seed": PHONON_SEED, "temperature": PHONON_TEMPERATURE,
+                          "align": FA_MODEL["id"], "text_version": PHONON_TEXT_VERSION, "audio_version": AUDIO_VERSION}
     if window is not None:
         meta["partial"] = True  # rozszerzenie kontraktu (szybki start): brak pola / false = plik pełny
         stats["sentences"] = len(use)
@@ -813,8 +1118,9 @@ def quick_params(raw_book: str, raw_voice: str, raw_target: str) -> tuple[str, s
     num = raw_book.strip().removeprefix("gutenberg:")
     if not re.fullmatch(r"[1-9][0-9]*", num):
         raise ValueError(f"Niepoprawna książka: {raw_book!r}")
-    voice = (raw_voice or "").strip() or DEFAULT_VOICE
-    if not re.fullmatch(r"[a-z]{2}_[a-z]+", voice):
+    eng = engine_name()
+    voice = resolve_voice(raw_voice, eng)
+    if not voice_valid(voice, eng):
         raise ValueError(f"Niepoprawny głos: {voice!r}")
     target = (raw_target or "").strip() or "books"
     if not re.fullmatch(r"books[A-Za-z0-9._-]*", target):
@@ -883,12 +1189,14 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--only-from", default="")
     mo = sub.add_parser("models", help="pobierz model i głosy (sha256)")
     mo.add_argument("--dir", type=Path)
+    mo.add_argument("--engine", default=None, help="kokoro | phonon-31m (domyślnie EG_TTS_ENGINE albo kokoro)")
     b = sub.add_parser("build", help="synteza + MP3 + metadane (lokalnie, bez uploadu)")
     b.add_argument("--book", type=int, required=True)
     b.add_argument("--batch", type=int, required=True)
     b.add_argument("--out", type=Path, default=Path("out/audio"))
     b.add_argument("--batch-file", type=Path, help="lokalny batches/NNN.json (domyślnie z gałęzi przez Contents API)")
     b.add_argument("--voice", default="")
+    b.add_argument("--engine", default=None, help="kokoro | phonon-31m (domyślnie EG_TTS_ENGINE albo kokoro)")
     b.add_argument("--models", type=Path)
     b.add_argument("--cache", type=Path)
     b.add_argument("--verify", action="store_true", help="dekoduj każdy wycinek osobno i sprawdź")
@@ -932,8 +1240,9 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if a.cmd == "models":
-        mp, vp = ensure_models(a.dir)
-        print(f"[audio] modele OK: {mp} ({mp.stat().st_size} B), {vp} ({vp.stat().st_size} B)")
+        eng = engine_name(a.engine)
+        mp, vp = ensure_models(a.dir, engine=eng)
+        print(f"[audio] modele {eng} OK: {mp}, {vp} ({vp.stat().st_size} B)")
         return 0
 
     from .ghbranch import GitHubBranch, book_path
@@ -984,8 +1293,13 @@ def main(argv: list[str] | None = None) -> int:
 
     out: Path = getattr(a, "out", None) or Path("out/audio")  # partial-ok/plan/mp3libs nie mają --out
     if a.cmd == "build":
-        voice = a.voice or os.environ.get("EG_VOICE") or DEFAULT_VOICE
-        if not re.fullmatch(r"[a-z]{2}_[a-z]+", voice):
+        try:
+            eng = engine_name(a.engine)
+        except ValueError as e:
+            print(f"BŁĄD: {e}", file=sys.stderr)
+            return 2
+        voice = resolve_voice(a.voice or os.environ.get("EG_VOICE"), eng)
+        if not voice_valid(voice, eng):
             print(f"BŁĄD: niepoprawny głos {voice!r}", file=sys.stderr)
             return 2
         batch = load_batch()
@@ -1006,16 +1320,20 @@ def main(argv: list[str] | None = None) -> int:
         t0 = time.time()
         engine = None
         if not a.merge:
-            mp, vp = ensure_models(a.models)
-            engine = Engine(mp, vp, voice)
+            mp, vp = ensure_models(a.models, engine=eng)
+            engine = PhononEngine(mp, vp, voice) if eng == "phonon-31m" else Engine(mp, vp, voice)
         load_s = time.time() - t0
         dl = float(os.environ.get("EG_AUDIO_DEADLINE_SECONDS") or 0)
         try:
             data, meta, stats = build_batch(batch, a.book, a.batch, engine, voice, a.cache,
-                                            deadline=(time.time() + dl) if dl > 0 else None, select=select, window=window)
+                                            deadline=(time.time() + dl) if dl > 0 else None, select=select, window=window,
+                                            engine_id=eng)
         except (DeadlineReached, MissingSentences) as e:
             print(f"WZNOWIENIE: {e}", file=sys.stderr)
             return 3
+        finally:
+            if hasattr(engine, "close"):
+                engine.close()
         if select is not None:
             stats["model_load_s"] = round(load_s, 1)
             stats["shard"] = [a.shard, a.shards]
