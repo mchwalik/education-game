@@ -840,6 +840,8 @@ var audio = (function(){
   var PAR = 2;                              // równoległe wywołania book_audio
   var META_TTL_MS = 10 * 60 * 1000;         // meta z sieci odświeżana najwyżej co 10 min (offline: z IndexedDB)
   var PENDING_RECHECK_MS = 60000;           // batch „w przygotowaniu”: ponowne sprawdzenie manifestu
+  var QUICK_RECHECK_MS = 15000;             // batch processing (szybki start: meta partial kilku zdań) — częściej
+  var PARTIAL_TTL_MS = 15000;               // meta partial:true (tymczasowa) — krótko, pełna podmienia ją po scaleniu
   var SILENT = 'data:audio/mpeg;base64,//NExAAAAANIAAAAAExBTUUzLjEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMu//NExFMAAANIAAAAADEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMu//NExKYAAANIAAAAADEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NExKwAAANIAAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NExKwAAANIAAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV';
   var MSG = {
     loading: 'Ładuję nagranie… Stuknij ponownie za chwilę.',
@@ -1028,12 +1030,12 @@ var audio = (function(){
   function validMeta(m){ return m && typeof m === 'object' && Array.isArray(m.sentences) && +m.bytes > 0; }
   function getMeta(book, n){
     var mk = book + '|' + n, c = metas[mk];
-    if(c && c.m && Date.now() - c.t < META_TTL_MS) return Promise.resolve(c);
+    if(c && c.m && Date.now() - c.t < (c.m.partial ? PARTIAL_TTL_MS : META_TTL_MS)) return Promise.resolve(c);
     if(c && c.p) return c.p;
     var p = audioCall('book_audio_meta', {book: String(book), n: n}).then(function(r){
       var m = r && r.meta && !r.sentences ? r.meta : r;
       if(!validMeta(m)) throw mcpErr('bad_meta', 'book_audio_meta: zły format');
-      idbPut('meta', 'M|' + mk, {m: m, at: Date.now()});
+      if(!m.partial) idbPut('meta', 'M|' + mk, {m: m, at: Date.now()});   // tymczasowej meta nie utrwalamy
       return indexMeta(book, n, m);
     }).catch(function(e){
       if(notReady(e)){ statusOf[mk] = 'notready'; if(metas[mk]) metas[mk].p = null; throw mcpErr('pending', 'audio_not_ready'); }
@@ -1113,7 +1115,8 @@ var audio = (function(){
       return Promise.all(ns.map(function(n){
         var mk = book + '|' + n;
         var st = (list.filter(function(b){ return b.n === n; })[0] || {}).audio;
-        if(st && st !== 'ready'){ statusOf[mk] = st === 'failed' ? 'failed' : 'pending'; return {n: n, pending: true}; }
+        // processing: może już być szybki start (meta partial z kilkoma zdaniami od miejsca czytelnika)
+        if(st && st !== 'ready' && st !== 'processing'){ statusOf[mk] = st === 'failed' ? 'failed' : 'pending'; return {n: n, pending: true}; }
         return getMeta(book, n).then(function(M){
           if(opts.pin) pinned[M.V] = 1;
           var ks = {};
@@ -1123,8 +1126,10 @@ var audio = (function(){
             var nk = Math.ceil(+M.m.bytes / CH);
             for(var k = 0; k < nk; k++) if(!ks[k]) ensureChunk(book, n, k, M, 2, gen).catch(function(){});
           }
-          return first.then(function(){ return {n: n}; });
-        }, function(e){ if(errCode(e) === 'pending') return {n: n, pending: true}; throw e; });
+          var part = !!M.m.partial;
+          if(part) statusOf[mk] = 'pending';                       // reszta batcha jeszcze w przygotowaniu
+          return first.then(function(){ return part ? {n: n, pending: true, processing: true} : {n: n}; });
+        }, function(e){ if(errCode(e) === 'pending') return {n: n, pending: true, processing: st === 'processing'}; throw e; });
       }));
     });
   }
@@ -1143,7 +1148,8 @@ var audio = (function(){
       return fetchSids(book, (pageSids || []).filter(Boolean), {whole: true, pin: true, wholeNs: Object.keys(ns).map(Number)});
     }).then(function(r){
       if((r || []).some(function(x){ return x.pending; }) && g === bgGen){
-        recheck = setTimeout(function(){ if(g === bgGen){ manifest(book, true).catch(function(){}).then(function(){ prepare(book, chapterSids, pageSids); }); } }, PENDING_RECHECK_MS);
+        var wait = (r || []).some(function(x){ return x.processing; }) ? QUICK_RECHECK_MS : PENDING_RECHECK_MS;
+        recheck = setTimeout(function(){ if(g === bgGen){ manifest(book, true).catch(function(){}).then(function(){ prepare(book, chapterSids, pageSids); }); } }, wait);
       }
       return r;
     }).catch(function(e){ return null; });
