@@ -256,6 +256,29 @@ def test_merge_without_all_shards_is_resumable(tmp_path):
         ab.build_batch(batch, 45, 7, None, "af_heart", tmp_path, delay_samples=1105)
 
 
+@needs_ffmpeg
+def test_quick_start_window_partial_meta(tmp_path):
+    """Szybki start: okno K zdań od miejsca czytelnika = te same bajty zdań co w pełnym pliku, meta z partial:true."""
+    batch = _batch()
+    sents = ab.sentences_of(batch)
+    win = ab.window_indices(sents, sents[1]["sentence_id"], 5)
+    assert win == [1, 2] and ab.window_indices(sents, "g45:c09:s9999", 5) == []
+    eng = FakeEngine()
+    data, meta, st = ab.build_batch(batch, 45, 7, eng, "af_heart", tmp_path, delay_samples=1105, window=win)
+    assert eng.calls == 2 and meta["partial"] is True and st["sentences"] == 2
+    assert [s["sid"] for s in meta["sentences"]] == [sents[1]["sentence_id"], sents[2]["sentence_id"]]
+    assert meta["sentences"][0]["b0"] == 0 and meta["bytes"] == len(data)
+    assert ab.validate_meta(meta, batch) == []
+    full, fmeta, _ = ab.build_batch(batch, 45, 7, FakeEngine(), "af_heart", tmp_path, delay_samples=1105)
+    assert "partial" not in fmeta
+    f1 = fmeta["sentences"][1]
+    assert data == full[f1["b0"]:fmeta["sentences"][2]["b1"]]  # zdania z okna trafiają do cache i do pełnego pliku 1:1
+    for a, b in zip(meta["sentences"], fmeta["sentences"][1:]):
+        assert a["words"] == b["words"] and a["dur"] == b["dur"]
+    bad = dict(meta, sentences=[meta["sentences"][1]] + [dict(meta["sentences"][0], b0=meta["sentences"][1]["b1"] - 0)])
+    assert ab.validate_meta(bad, batch)
+
+
 def test_assign_shards_balanced_and_deterministic():
     sents = [{"text": "x" * n} for n in (300, 20, 250, 40, 180, 90, 60, 120, 10, 200)]
     a = ab.assign_shards(sents, 3)
@@ -366,7 +389,7 @@ def test_audio_workflow():
     assert sum(1 for k in keys if k.startswith("audio-sent-") and "matrix.shard" in k) == 2
     assert any("upload-artifact" in st.get("uses", "") for st in shard["steps"])
     # scalanie: bez modelu, kolejność asset -> meta -> manifest, statusy failed/pending
-    assert "always()" in merge["if"] and merge["permissions"]["contents"] == "write" and merge["needs"] == ["guard", "shard"]
+    assert "always()" in merge["if"] and merge["permissions"]["contents"] == "write" and merge["needs"] == ["guard", "shard", "quick"]
     mtext = yaml.safe_dump(merge, allow_unicode=True)
     assert "--merge" in mtext and "--verify" in mtext and "eg_pipeline.audio_build models" not in mtext
     order = [st.get("name", "") for st in merge["steps"]]

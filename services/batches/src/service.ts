@@ -567,6 +567,9 @@ export class Service {
       throw new ServiceError('audio_meta_invalid', 502, 'Metadane audio niezgodne z kontraktem.', {
         field: problem,
       });
+    // Szybki start (partial: true): tymczasowe metadane kilku zdań, które scalanie wkrótce podmieni na pełne —
+    // nie trzymamy ich w cache, żeby pełne metadane były widoczne od razu po publikacji.
+    if ((meta as AudioMeta).partial === true) invalidate(audioPath(num, nn));
     return { meta: meta as AudioMeta, etag: f.etag, n: nn };
   }
 

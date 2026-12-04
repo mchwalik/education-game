@@ -33,6 +33,10 @@ on:
         description: 'Gałąź z batchami i na metadane (books = aplikacja)'
         required: false
         default: 'books'
+      from_sid:
+        description: 'Szybki start: sid zdania czytelnika (np. g45:c03:s0120); puste = bez szybkiego startu'
+        required: false
+        default: ''
   workflow_call:
     inputs:
       book:
@@ -53,6 +57,10 @@ on:
         type: string
         required: false
         default: 'books'
+      from_sid:
+        type: string
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -132,3 +140,4 @@ jobs:
       voice: ${{ needs.params.outputs.voice }}
       force: ${{ inputs.force == true || inputs.force == 'true' }}
       target_branch: ${{ needs.params.outputs.target }}
+      from_sid: ${{ inputs.from_sid }}

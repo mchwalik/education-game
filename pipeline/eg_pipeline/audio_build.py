@@ -526,10 +526,21 @@ def assign_shards(sents: list[dict], shards: int) -> list[int]:
     return out
 
 
+def window_indices(sents: list[dict], from_sid: str, k: int) -> list[int]:
+    """Szybki start: indeksy K zdań batcha od zdania `from_sid` (miejsce czytelnika). Pusta lista = sid spoza batcha."""
+    ids = [s["sentence_id"] for s in sents]
+    if from_sid not in ids or k < 1:
+        return []
+    i = ids.index(from_sid)
+    return list(range(i, min(len(sents), i + k)))
+
+
 def build_batch(batch: dict, num: int | str, n: int, engine: Engine | None, voice: str, cache_dir: Path | None = None,
                 delay_samples: int | None = None, deadline: float | None = None,
-                select: set[int] | None = None) -> tuple[bytes, dict, dict]:
-    """`select` (indeksy zdań) = tryb shardu: syntetyzuje tylko te zdania do cache i zwraca (b"", {}, raport) bez składania
+                select: set[int] | None = None, window: list[int] | None = None) -> tuple[bytes, dict, dict]:
+    """`window` (kolejne indeksy zdań) = szybki start: synteza i złożenie TYLKO tych zdań, metadane z `partial: true`
+    (wycinki od 0, lista sid = podciąg batcha) — tymczasowy plik bNNN.mp3, który scalanie podmienia na pełny.
+    `select` (indeksy zdań) = tryb shardu: syntetyzuje tylko te zdania do cache i zwraca (b"", {}, raport) bez składania
     pliku. Scalanie = wywołanie bez silnika (engine=None) po zebraniu cache wszystkich shardów (brak zdania ->
     MissingSentences). Złożony plik i metadane są te same co przy syntezie w jednym jobie (zdania są niezależne).
     Zwraca (bajty pliku bNNN.mp3, metadane audio/NNN.json, raport). Zdania z cache nie są syntetyzowane ponownie.
@@ -557,7 +568,7 @@ def build_batch(batch: dict, num: int | str, n: int, engine: Engine | None, voic
         for si, s in enumerate(sents):
             key = sentence_key(s, voice)
             keys.append(key)
-            if select is not None and si not in select:
+            if (select is not None and si not in select) or (window is not None and si not in window):
                 continue
             if (cache_dir / f"{key}.mp3").exists() and (cache_dir / f"{key}.json").exists():
                 stats["cached"] += 1
@@ -589,7 +600,8 @@ def build_batch(batch: dict, num: int | str, n: int, engine: Engine | None, voic
     out_sents: list[dict] = []
     pos = 0
     dsec = delay / SAMPLE_RATE
-    for s, key in zip(sents, keys):
+    use = [i for i in range(len(sents)) if window is None or i in window]
+    for s, key in ((sents[i], keys[i]) for i in use):
         mp3 = (cache_dir / f"{key}.mp3").read_bytes()
         info = json.loads((cache_dir / f"{key}.json").read_text())
         check_frames(mp3)
@@ -611,6 +623,9 @@ def build_batch(batch: dict, num: int | str, n: int, engine: Engine | None, voic
             "sample_rate": SAMPLE_RATE, "bytes": len(data), "asset": asset_name(n), "release": release_tag(num),
             "sentences": out_sents, "created": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "encoder_delay": round(dsec, 6), "engine": {"model": MODEL["id"], "speed": SPEED, "audio_version": AUDIO_VERSION}}
+    if window is not None:
+        meta["partial"] = True  # rozszerzenie kontraktu (szybki start): brak pola / false = plik pełny
+        stats["sentences"] = len(use)
     stats["synth_s"] = round(stats["synth_s"], 1)
     stats["audio_s"] = round(stats["audio_s"], 1)
     stats["wall_s"] = round(time.time() - t0, 1)
@@ -641,7 +656,13 @@ def validate_meta(meta: dict, batch: dict | None = None) -> list[str]:
         err.append("created: ISO 8601 UTC")
     pos = 0
     toks = {s["sentence_id"]: len(s.get("tokens") or []) for s in sentences_of(batch)} if batch else None
-    if toks is not None and [s.get("sid") for s in meta["sentences"]] != list(toks):
+    sids = [s.get("sid") for s in meta["sentences"]]
+    if toks is not None and meta.get("partial"):
+        order = list(toks)
+        i0 = order.index(sids[0]) if sids and sids[0] in order else -1
+        if i0 < 0 or order[i0:i0 + len(sids)] != sids:
+            err.append("sentences (partial): nie jest ciągłym fragmentem batcha")
+    elif toks is not None and sids != list(toks):
         err.append("sentences: inna lista/kolejność sid niż w batchu")
     for i, s in enumerate(meta["sentences"]):
         p = f"sentences[{i}]"
@@ -789,6 +810,8 @@ def main(argv: list[str] | None = None) -> int:
     b.add_argument("--verify", action="store_true", help="dekoduj każdy wycinek osobno i sprawdź")
     b.add_argument("--shard", type=int, help="tylko zdania shardu I (z --shards N): synteza do cache, bez pliku/metadanych")
     b.add_argument("--shards", type=int, default=1)
+    b.add_argument("--window-from", default="", help="szybki start: sid zdania czytelnika (z --window K)")
+    b.add_argument("--window", type=int, default=0, help="szybki start: liczba zdań od --window-from")
     b.add_argument("--merge", action="store_true", help="złóż plik i metadane z cache (bez modelu); brak zdań -> kod 3")
     pl = sub.add_parser("plan", help="liczba shardów batcha -> shards=[0..N-1] do GITHUB_OUTPUT")
     pl.add_argument("--book", type=int, required=True)
@@ -800,6 +823,11 @@ def main(argv: list[str] | None = None) -> int:
     pu.add_argument("--book", type=int, required=True)
     pu.add_argument("--batch", type=int, required=True)
     pu.add_argument("--out", type=Path, default=Path("out/audio"))
+    pu.add_argument("--partial", action="store_true", help="tylko audio/NNN.json z partial:true (manifest bez zmian), "
+                                                           "o ile na gałęzi nie ma już pełnych metadanych")
+    pc = sub.add_parser("partial-ok", help="szybki start: partial=true do GITHUB_OUTPUT, gdy pełnego audio jeszcze nie ma")
+    pc.add_argument("--book", type=int, required=True)
+    pc.add_argument("--batch", type=int, required=True)
     a = p.parse_args(argv)
 
     if a.cmd == "models":
@@ -855,7 +883,13 @@ def main(argv: list[str] | None = None) -> int:
         if a.shard is not None and not (a.shards >= 1 and 0 <= a.shard < a.shards):
             print(f"BŁĄD: --shard {a.shard} poza 0..{a.shards - 1}", file=sys.stderr)
             return 2
-        select = None
+        select = window = None
+        if a.window_from:
+            window = window_indices(sentences_of(batch), a.window_from, a.window or 8)
+            if not window:
+                print(f"[audio] {a.window_from} nie należy do batcha {a.batch} — szybki start pominięty")
+                _gh_output(window="false")
+                return 0
         if a.shard is not None:
             select = {i for i, k in enumerate(assign_shards(sentences_of(batch), a.shards)) if k == a.shard}
         t0 = time.time()
@@ -867,7 +901,7 @@ def main(argv: list[str] | None = None) -> int:
         dl = float(os.environ.get("EG_AUDIO_DEADLINE_SECONDS") or 0)
         try:
             data, meta, stats = build_batch(batch, a.book, a.batch, engine, voice, a.cache,
-                                            deadline=(time.time() + dl) if dl > 0 else None, select=select)
+                                            deadline=(time.time() + dl) if dl > 0 else None, select=select, window=window)
         except (DeadlineReached, MissingSentences) as e:
             print(f"WZNOWIENIE: {e}", file=sys.stderr)
             return 3
@@ -887,6 +921,8 @@ def main(argv: list[str] | None = None) -> int:
         (out / asset_name(a.batch)).write_bytes(data)
         (out / batch_filename(a.batch)).write_text(json.dumps(meta, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
         stats["model_load_s"] = round(load_s, 1)
+        if window is not None:
+            _gh_output(window="true")
         if a.verify:
             stats["verify"] = verify_audio(data, meta)
             if stats["verify"]["errors"]:
@@ -895,6 +931,13 @@ def main(argv: list[str] | None = None) -> int:
                 return 1
         (out / f"report-{a.batch:03d}.json").write_text(json.dumps(stats, ensure_ascii=False, indent=1), encoding="utf-8")
         print(json.dumps(stats, ensure_ascii=False, indent=1))
+        return 0
+
+    if a.cmd == "partial-ok":
+        cur, _ = GitHubBranch.from_env().get_json(meta_path(a.book, a.batch))
+        ok = not cur or bool(cur.get("partial"))
+        _gh_output(partial="true" if ok else "false")
+        print(f"[audio] szybki start batcha {a.batch}: {'publikuję' if ok else 'pełne audio już jest — pomijam'}")
         return 0
 
     if a.cmd == "publish":
@@ -908,6 +951,18 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         # kolejność (uzgodniona z Workerem): asset w release (krok workflow) -> audio/NNN.json -> manifest audio=ready
         br = GitHubBranch.from_env()
+        if a.partial or meta.get("partial"):
+            if not meta.get("partial"):
+                print("BŁĄD: --partial dla pełnych metadanych", file=sys.stderr)
+                return 2
+            cur, _ = br.get_json(meta_path(a.book, a.batch))
+            if cur and not cur.get("partial"):
+                print("[audio] pełne metadane już są — szybki start nie nadpisuje")
+                return 0
+            br.put_file(meta_path(a.book, a.batch), json.dumps(meta, ensure_ascii=False, separators=(",", ":")).encode("utf-8"),
+                        f"książka {a.book}: audio batcha {a.batch} — szybki start ({len(meta['sentences'])} zdań)")
+            print(f"[audio] {meta_path(a.book, a.batch)} (partial, {len(meta['sentences'])} zdań) zapisane; manifest bez zmian")
+            return 0
         br.put_file(meta_path(a.book, a.batch), json.dumps(meta, ensure_ascii=False, separators=(",", ":")).encode("utf-8"),
                     f"książka {a.book}: audio batcha {a.batch} ({meta['bytes']} B)")
         br.update_json(book_path(a.book, "manifest.json"), audio_updater([a.batch], "ready", nbytes=meta["bytes"]),

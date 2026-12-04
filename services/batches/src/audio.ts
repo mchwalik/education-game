@@ -39,6 +39,8 @@ export interface AudioMeta {
   release: string;
   sentences: AudioSentence[];
   created: string;
+  /** szybki start: tylko kilka zdań od miejsca czytelnika; pełne metadane (bez pola) podmieniają je po scaleniu */
+  partial?: boolean;
   [k: string]: unknown;
 }
 
