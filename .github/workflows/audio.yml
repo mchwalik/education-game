@@ -13,6 +13,9 @@ name: audio
 # wejścia i znajduje batch czytelnika w manifeście (first_sid..last_sid), nagrywa EG_AUDIO_QUICK_SENTENCES (8) zdań od
 # miejsca czytelnika -> tymczasowy bNNN.mp3 + audio/NNN.json z `partial: true`. Pełny batch (shardy + scalanie) od niego
 # nie zależy; po wysłaniu tymczasowego pliku kontrola: gdy pełne metadane już są, asset wraca do pełnego pliku.
+# Silnik (engine): kokoro (domyślnie) albo kitten-nano (Kitten TTS 2 nano int8, Python 3.12, osobne środowisko i cache
+# modelu); wejście `engine` > zmienna repo EG_TTS_ENGINE > kokoro. Głos Kokoro (np. af_heart) przy Kittenie -> en_eleanor.
+# Gałąź docelowa ≠ books (próby) -> osobny release audio-g<num>-<gałąź>: próbny przebieg nie rusza assetów aplikacji.
 
 on:
   workflow_dispatch:
@@ -41,6 +44,10 @@ on:
         description: 'Szybki start: sid zdania czytelnika (np. g45:c03:s0120); puste = bez szybkiego startu'
         required: false
         default: ''
+      engine:
+        description: 'Silnik TTS: kokoro | kitten-nano (puste = zmienna EG_TTS_ENGINE, ta pusta = kokoro)'
+        required: false
+        default: ''
   workflow_call:
     inputs:
       book:
@@ -62,6 +69,10 @@ on:
         required: false
         default: 'books'
       from_sid:
+        type: string
+        required: false
+        default: ''
+      engine:
         type: string
         required: false
         default: ''
@@ -89,7 +100,6 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
       FORCE: ${{ inputs.force == true || inputs.force == 'true' }}
-      EG_AUDIO_MODELS: ~/.cache/eg-kokoro
       EG_AUDIO_CACHE: ~/.cache/eg-audio/sent
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -104,43 +114,81 @@ jobs:
           RAW_BATCHES: ${{ inputs.batches }}
           RAW_VOICE: ${{ inputs.voice || vars.EG_VOICE || 'af_heart' }}
           RAW_TARGET: ${{ inputs.target_branch || 'books' }}
+          RAW_ENGINE: ${{ inputs.engine || vars.EG_TTS_ENGINE || 'kokoro' }}
         run: |
-          args=(quick-target --book "$RAW_BOOK" --batches "$RAW_BATCHES" --from-sid "$FROM_SID" --voice "$RAW_VOICE" --target "$RAW_TARGET")
+          args=(quick-target --book "$RAW_BOOK" --batches "$RAW_BATCHES" --from-sid "$FROM_SID" --voice "$RAW_VOICE" --target "$RAW_TARGET" --engine "$RAW_ENGINE")
           [ "$FORCE" = "true" ] && args+=(--force)
           python3 -m eg_pipeline.audio_build "${args[@]}"
+
+      # silnik -> wersja Pythona, katalog środowiska, klucz cache środowiska i modelu (kitten-nano: Python 3.12, misaki)
+      - name: Środowisko silnika
+        if: steps.t.outputs.skip == 'false'
+        id: e
+        env:
+          ENGINE: ${{ steps.t.outputs.engine }}
+          HASH_KOKORO: ${{ hashFiles('pipeline/requirements-audio.txt') }}
+          HASH_KITTEN: ${{ hashFiles('pipeline/requirements-audio-kitten.txt', 'pipeline/requirements-audio-kitten-nodeps.txt') }}
+        run: |
+          if [ "$ENGINE" = "kitten-nano" ]; then
+            echo "py=3.12" >> "$GITHUB_OUTPUT"
+            echo "venv=$HOME/.venv-eg-audio-kitten" >> "$GITHUB_OUTPUT"
+            echo "venv_key=venv-audio-kitten-$RUNNER_OS-py3.12-$HASH_KITTEN" >> "$GITHUB_OUTPUT"
+            echo "models=$HOME/.cache/eg-kitten" >> "$GITHUB_OUTPUT"
+            echo "models_key=kitten-tts-2-nano-en-int8-0843ae61" >> "$GITHUB_OUTPUT"
+          else
+            echo "py=3.13" >> "$GITHUB_OUTPUT"
+            echo "venv=$HOME/.venv-eg-audio" >> "$GITHUB_OUTPUT"
+            echo "venv_key=venv-audio-$RUNNER_OS-py3.13-$HASH_KOKORO" >> "$GITHUB_OUTPUT"
+            echo "models=$HOME/.cache/eg-kokoro" >> "$GITHUB_OUTPUT"
+            echo "models_key=kokoro-v1.0-timestamped-fp32-dd4401a9-voices-v1.0" >> "$GITHUB_OUTPUT"
+          fi
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         if: steps.t.outputs.skip == 'false'
         with:
-          python-version: '3.13'
+          python-version: ${{ steps.e.outputs.py }}
 
       - name: Cache środowiska audio
         if: steps.t.outputs.skip == 'false'
         id: venv-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/.venv-eg-audio
-          key: venv-audio-${{ runner.os }}-py3.13-${{ hashFiles('pipeline/requirements-audio.txt') }}
+          path: ${{ steps.e.outputs.venv }}
+          key: ${{ steps.e.outputs.venv_key }}
 
       - name: Zależności audio (tylko gdy brak w cache)
         if: steps.t.outputs.skip == 'false' && steps.venv-cache.outputs.cache-hit != 'true'
+        env:
+          ENGINE: ${{ steps.t.outputs.engine }}
+          VENV: ${{ steps.e.outputs.venv }}
         run: |
-          python -m venv ~/.venv-eg-audio
-          ~/.venv-eg-audio/bin/pip install -r requirements-audio.txt
+          python -m venv "$VENV"
+          if [ "$ENGINE" = "kitten-nano" ]; then
+            "$VENV/bin/pip" install -r requirements-audio-kitten.txt
+            "$VENV/bin/pip" install --no-deps -r requirements-audio-kitten-nodeps.txt
+          else
+            "$VENV/bin/pip" install -r requirements-audio.txt
+          fi
 
       - name: Aktywuj środowisko
         if: steps.t.outputs.skip == 'false'
-        run: echo "$HOME/.venv-eg-audio/bin" >> "$GITHUB_PATH"
+        env:
+          VENV: ${{ steps.e.outputs.venv }}
+        run: echo "$VENV/bin" >> "$GITHUB_PATH"
 
-      - name: Cache modelu Kokoro i głosów
+      # klucz = wersja modelu (Kokoro: dd4401a9 + głosy v1.0; Kitten: rewizja HF 0843ae61)
+      - name: Cache modelu
         if: steps.t.outputs.skip == 'false'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/.cache/eg-kokoro
-          key: kokoro-v1.0-timestamped-fp32-dd4401a9-voices-v1.0
+          path: ${{ steps.e.outputs.models }}
+          key: ${{ steps.e.outputs.models_key }}
 
       - name: Model i głosy (pobranie przy braku w cache, zawsze kontrola sha256)
         if: steps.t.outputs.skip == 'false'
+        env:
+          EG_TTS_ENGINE: ${{ steps.t.outputs.engine }}
+          EG_AUDIO_MODELS: ${{ steps.e.outputs.models }}
         run: python -m eg_pipeline.audio_build models
 
       # ~1 s zamiast 17–57 s apt-get install ffmpeg; awaryjnie (brak archiwum Ubuntu) ffmpeg z apt
@@ -160,6 +208,8 @@ jobs:
           NUM: ${{ steps.t.outputs.num }}
           BATCH: ${{ steps.t.outputs.batch }}
           EG_VOICE: ${{ steps.t.outputs.voice }}
+          EG_TTS_ENGINE: ${{ steps.t.outputs.engine }}
+          EG_AUDIO_MODELS: ${{ steps.e.outputs.models }}
           TARGET_BRANCH: ${{ steps.t.outputs.target }}
         run: python -m eg_pipeline.audio_build build --book "$NUM" --batch "$BATCH" --window-from "$FROM_SID" --window "$QUICK" --out out/audio
 
@@ -180,13 +230,16 @@ jobs:
           BATCH: ${{ steps.t.outputs.batch }}
           GH_REPO: ${{ github.repository }}
           SHA: ${{ github.sha }}
+          TARGET_BRANCH: ${{ steps.t.outputs.target }}
+          ENGINE: ${{ steps.t.outputs.engine }}
         run: |
           set -euo pipefail
           tag="audio-g$NUM"
+          [ "$TARGET_BRANCH" = "books" ] || tag="$tag-$TARGET_BRANCH"  # próby: osobny release (audio_build.release_tag)
           asset="out/audio/b$(printf '%03d' "$BATCH").mp3"
           if ! gh release view "$tag" >/dev/null 2>&1; then
             gh release create "$tag" --target "$SHA" --prerelease --latest=false --title "Audio: książka $NUM" \
-              --notes "Audio Kokoro (MP3 32 kbps mono 24 kHz) dla batchy książki $NUM; metadane: gałąź books, books/$NUM/audio/NNN.json." \
+              --notes "Audio TTS (MP3 32 kbps mono 24 kHz) dla batchy książki $NUM; metadane: gałąź $TARGET_BRANCH, books/$NUM/audio/NNN.json (pole engine)." \
               || gh release view "$tag" >/dev/null
           fi
           for attempt in 1 2 3; do
@@ -194,6 +247,7 @@ jobs:
             [ "$attempt" -eq 3 ] && exit 1
             sleep $((attempt * 3))
           done
+          echo "wysłano $asset ($(stat -c %s "$asset") B, silnik $ENGINE) do $tag"
 
       # wyścig ze scalaniem: gdy pełne metadane pojawiły się w trakcie, tymczasowy plik nie może zostać w release
       - name: Kontrola po wysłaniu (pełne audio w międzyczasie?)
@@ -225,10 +279,12 @@ jobs:
         run: |
           set -euo pipefail
           name="b$(printf '%03d' "$BATCH").mp3"
-          have=$(gh api "repos/$GH_REPO/releases/tags/audio-g$NUM" --jq ".assets[] | select(.name == \"$name\") | .size")
+          tag="audio-g$NUM"
+          [ "$TARGET_BRANCH" = "books" ] || tag="$tag-$TARGET_BRANCH"
+          have=$(gh api "repos/$GH_REPO/releases/tags/$tag" --jq ".assets[] | select(.name == \"$name\") | .size")
           if [ "$have" = "$FULL_BYTES" ]; then echo "asset pełny ($have B) — bez zmian"; exit 0; fi
           if [ -f "out/full/$name" ] && [ "$(stat -c %s "out/full/$name")" = "$FULL_BYTES" ]; then
-            gh release upload "audio-g$NUM" "out/full/$name" --clobber
+            gh release upload "$tag" "out/full/$name" --clobber
             echo "przywrócono pełny $name ($FULL_BYTES B)"
             exit 0
           fi
@@ -252,6 +308,7 @@ jobs:
       list: ${{ steps.p.outputs.list }}
       voice: ${{ steps.p.outputs.voice }}
       target: ${{ steps.p.outputs.target }}
+      engine: ${{ steps.p.outputs.engine }}
     steps:
       - name: Książka, batche, głos
         id: p
@@ -260,6 +317,7 @@ jobs:
           RAW_BATCHES: ${{ inputs.batches }}
           RAW_VOICE: ${{ inputs.voice || vars.EG_VOICE || 'af_heart' }}
           RAW_TARGET: ${{ inputs.target_branch || 'books' }}
+          RAW_ENGINE: ${{ inputs.engine || vars.EG_TTS_ENGINE || 'kokoro' }}
         run: |
           set -euo pipefail
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
@@ -283,7 +341,12 @@ jobs:
               raise SystemExit("Lista batchy pusta albo dłuższa niż 256")
           seen = []
           [seen.append(x) for x in out if x not in seen]
+          engine = os.environ["RAW_ENGINE"].strip().lower() or "kokoro"
+          if engine not in ("kokoro", "kitten-nano"):
+              raise SystemExit(f"Niepoprawny silnik: {engine!r}")
           voice = os.environ["RAW_VOICE"].strip()
+          if engine == "kitten-nano" and not voice.startswith("en_"):
+              voice = "en_eleanor"  # głos Kokoro (np. af_heart z EG_VOICE) -> domyślny głos Kittena (audio_build.resolve_voice)
           if not re.fullmatch(r"[a-z]{2}_[a-z]+", voice):
               raise SystemExit(f"Niepoprawny głos: {voice!r}")
           target = os.environ["RAW_TARGET"].strip()
@@ -293,6 +356,7 @@ jobs:
           print("list=" + json.dumps(seen))
           print("voice=" + voice)
           print("target=" + target)
+          print("engine=" + engine)
           PY
 
   # Jeden batch = osobne wywołanie audio-batch.yml (strażnik -> N shardów syntezy równolegle -> scalanie i publikacja),
@@ -318,3 +382,4 @@ jobs:
       voice: ${{ needs.params.outputs.voice }}
       force: ${{ inputs.force == true || inputs.force == 'true' }}
       target_branch: ${{ needs.params.outputs.target }}
+      engine: ${{ needs.params.outputs.engine }}

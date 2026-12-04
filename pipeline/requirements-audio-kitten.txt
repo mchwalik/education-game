@@ -1,0 +1,18 @@
+# Środowisko audio dla silnika Kitten TTS 2 nano (EG_TTS_ENGINE=kitten-nano; ~/.venv-eg-audio-kitten).
+# Python 3.12 (NIE 3.13): misaki 0.9.4 deklaruje python <3.13.
+# Front end jak w treningu Kittena: tts_norm (kittenml) -> misaki (leksykon + spaCy en_core_web_sm) -> CMUdict (z repo
+# modelu) -> espeak-ng (jak w treningu; zamiast BART z kittenml, który wymaga torch + transformers).
+# kittenml instalowany OSOBNO z --no-deps (requirements-audio-kitten-nodeps.txt): jego zależności to m.in. torch,
+# a używamy tylko frontu tekstowego (tts_norm, FOLD, EspeakFallback); model ONNX uruchamia audio_build.py sam.
+# Licencje: kittenml i wagi Apache-2.0, misaki Apache-2.0, spaCy MIT, en_core_web_sm MIT, espeak-ng GPL-3.0 (narzędzie CI).
+onnxruntime==1.32.0
+numpy==2.5.3
+misaki==0.9.4
+addict==2.4.0
+regex==2026.12.2
+spacy==3.8.18
+en_core_web_sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
+num2words==0.5.14
+phonemizer==3.6.0
+espeakng-loader==0.2.4
+huggingface_hub==2.5.0

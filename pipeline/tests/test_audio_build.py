@@ -412,7 +412,8 @@ def test_audio_workflow():
     assert shard["timeout-minutes"] == 60 and "--shard \"$SHARD\" --shards \"$SHARDS\"" in text
     # cache: modele po wersji, zdania (restore + save always, klucz per shard), artefakt dla scalania
     keys = [str(st.get("with", {}).get("key", "")) for st in shard["steps"]]
-    assert any(k.startswith("kokoro-v1.0-timestamped-fp32-") for k in keys)
+    assert any("'kokoro-v1.0-timestamped-fp32-dd4401a9-voices-v1.0'" in k and "'kitten-tts-2-nano-en-int8-0843ae61'" in k
+               for k in keys)
     assert sum(1 for k in keys if k.startswith("audio-sent-") and "matrix.shard" in k) == 2
     assert any("upload-artifact" in st.get("uses", "") for st in shard["steps"])
     # scalanie: bez modelu, kolejność asset -> meta -> manifest, statusy failed/pending
@@ -431,7 +432,7 @@ def test_audio_workflow():
     order = [st.get("name", "") for st in merge["steps"]]
     assert order.index("Zdania wszystkich shardów") < order.index("Scalanie (bez modelu) i weryfikacja wycinków") \
         < order.index("Plik audio do release audio-g<num>") < order.index("Metadane i status audio -> ready")
-    assert "gh release upload" in text and "--clobber" in text and 'tag="audio-g$NUM"' in text
+    assert "gh release upload" in text and "--clobber" in text and 'tag="$RELEASE_TAG"' in text
     assert "audio_build publish" in text and "--to failed" in text and "--to pending" in text
     assert ab.MODEL["id"].endswith("dd4401a9") and "dd4401a9" in text
     for t in (text, (WF / "audio.yml").read_text(encoding="utf-8")):
@@ -485,7 +486,14 @@ def test_partial_ok_and_quick_target_cli(monkeypatch, tmp_path):
     assert r["partial"] == "false" and r["full_bytes"] == "960"
     assert run("partial-ok", "--book", "45", "--batch", "3")["partial"] == "true"  # brak metadanych
     r = run("quick-target", "--book", "gutenberg:45", "--batches", "1-3", "--from-sid", "g45:c03:s0005")
-    assert r == {"num": "45", "voice": "af_heart", "target": "books", "skip": "false", "reason": "todo", "batch": "2"}
+    assert r == {"num": "45", "voice": "af_heart", "target": "books", "engine": "kokoro", "skip": "false", "reason": "todo",
+                 "batch": "2"}
+    r = run("quick-target", "--book", "45", "--batches", "1-3", "--from-sid", "g45:c03:s0005", "--voice", "af_heart",
+            "--engine", "kitten-nano", "--target", "books-kitten-test")
+    assert r["engine"] == "kitten-nano" and r["voice"] == "en_eleanor" and r["target"] == "books-kitten-test"
+    assert run("quick-target", "--book", "45", "--batches", "2", "--from-sid", "g45:c03:s0005", "--voice", "en_otis",
+               "--engine", "kitten-nano")["voice"] == "en_otis"
+    assert ab.main(["quick-target", "--book", "45", "--batches", "1", "--from-sid", "g45:c01:s0001", "--engine", "piper"]) == 2
     assert run("quick-target", "--book", "45", "--batches", "2", "--from-sid", "g45:c02:s0041")["batch"] == "2"
     assert run("quick-target", "--book", "45", "--batches", "1-3", "--from-sid", "g45:c01:s0003")["reason"] == "audio-ready"
     assert run("quick-target", "--book", "45", "--batches", "1-3", "--from-sid", "g45:c04:s0011")["reason"] == "text-not-ready"
@@ -526,3 +534,168 @@ def test_real_kokoro_sentence(tmp_path):
     audio, words, ph, q = ab.synth_sentence(eng, s)
     assert "ɹˈɛd" in ph and words is not None and len(words) == 6 and q["ratio"] > 0.7
     assert all(words[i][1] <= words[i + 1][1] for i in range(5))
+
+
+# --- silnik Kitten TTS 2 nano (EG_TTS_ENGINE=kitten-nano) ----------------------------------------------------------------
+def test_engine_name_voice_and_release_tag(monkeypatch):
+    monkeypatch.delenv("EG_TTS_ENGINE", raising=False)
+    monkeypatch.delenv("TARGET_BRANCH", raising=False)
+    assert ab.engine_name() == "kokoro" and ab.engine_name("") == "kokoro" and ab.engine_name(" Kitten-Nano ") == "kitten-nano"
+    monkeypatch.setenv("EG_TTS_ENGINE", "kitten-nano")
+    assert ab.engine_name() == "kitten-nano"
+    with pytest.raises(ValueError):
+        ab.engine_name("piper")
+    assert ab.resolve_voice("", "kokoro") == "af_heart" and ab.resolve_voice("bf_emma", "kokoro") == "bf_emma"
+    assert ab.resolve_voice("af_heart", "kitten-nano") == "en_eleanor" and ab.resolve_voice("en_otis", "kitten-nano") == "en_otis"
+    assert ab.release_tag(45) == "audio-g45" and ab.release_tag(45, "books") == "audio-g45"
+    assert ab.release_tag(45, "books-kitten-test") == "audio-g45-books-kitten-test"
+    monkeypatch.setenv("TARGET_BRANCH", "books-x")
+    assert ab.release_tag("45") == "audio-g45-books-x"
+
+
+def test_sentence_key_kokoro_unchanged_kitten_separate(monkeypatch):
+    monkeypatch.delenv("EG_TTS_ENGINE", raising=False)
+    import hashlib
+
+    s = _batch()["chapters"][0]["sentences"][0]
+    tokens = s["tokens"]
+    raw = json.dumps({"v": ab.AUDIO_VERSION, "model": ab.MODEL["id"], "voices": ab.VOICES["id"], "voice": "af_heart",
+                      "speed": ab.SPEED, "enc": ab.FFMPEG_ENCODE, "tail": ab.TAIL_SILENCE_S, "text": s["text"],
+                      "tokens": [t.get("t") for t in tokens], "upos": [t.get("upos") for t in tokens]},
+                     ensure_ascii=False, sort_keys=True)
+    old = hashlib.sha256(raw.encode()).hexdigest()  # klucz sprzed silnika Kitten: cache zdań Kokoro zostaje ważny
+    assert ab.sentence_key(s, "af_heart") == old == ab.sentence_key(s, "af_heart", "kokoro")
+    assert ab.sentence_key(s, "af_heart", "kitten-nano") != old
+
+
+def test_split_phonemes_prefers_punctuation():
+    ph = ("ɐ " * 100).strip() + ", " + ("bˈi " * 60).strip() + ". " + ("sˈi " * 30).strip()
+    parts = ab.split_phonemes(ph, 350)
+    assert all(len(p) <= 350 for p in parts) and " ".join(parts) == " ".join(ph.split())
+    assert parts[0].endswith(",")  # cięcie po przecinku, nie w środku frazy
+    assert ab.split_phonemes("kˈæt.") == ["kˈæt."] and ab.split_phonemes("") == []
+
+
+class _FakeSess:
+    """Atrapa ONNX Kittena: każdy token 3 ramki po 600 próbek; waveform = szum o stałej amplitudzie."""
+
+    def __init__(self):
+        self.calls = []
+
+    def run(self, _outs, feeds):
+        np = pytest.importorskip("numpy")
+        ids = feeds["input_ids"][0]
+        self.calls.append(list(ids))
+        dur = np.full(len(ids), 3, dtype=np.int64)
+        dur[0] = 5  # pauza startowa
+        return np.full(int(dur.sum()) * 600, 0.3, dtype=np.float32), dur
+
+
+def _fake_kitten():
+    np = pytest.importorskip("numpy")
+    eng = ab.KittenEngine.__new__(ab.KittenEngine)
+    eng.vocab = {c: i + 20 for i, c in enumerate("abcdefghijklmnopqrstuvwxyzˈ ,.")}
+    eng.pack = np.zeros((510, 256), dtype=np.float32)
+    eng.sess = _FakeSess()
+    eng.voice = "en_eleanor"
+    return eng
+
+
+def test_kitten_synth_timings_from_durations():
+    eng = _fake_kitten()
+    audio, timed = eng.synth("hˈɛlo wˈɝld.")  # ɛ i ɝ spoza atrapowego słownika -> pominięte (jak w kittenml)
+    assert eng.sess.calls[0][0] == 0 and eng.sess.calls[0][-2:] == [ab.KITTEN_END_TOKEN, 0]
+    assert [c for c, _, _ in timed] == list("hˈlo wˈld.")
+    fr = 600 / ab.SAMPLE_RATE
+    assert timed[0][1] == pytest.approx(5 * fr) and timed[0][2] == pytest.approx(8 * fr)  # po pauzie startowej (5 ramek)
+    assert all(timed[i][2] == pytest.approx(timed[i + 1][1]) for i in range(len(timed) - 1))
+    # długość: wszystkie ramki minus ramki ostatniego tokenu poza jedną
+    assert len(audio) == (5 + 3 * (len(timed) + 2) - 2) * 600
+    # dopasowanie do znaków zdania jak przy Kokoro: każdy fonem dostaje czas
+    times = ab.match_timings("hˈɛlo wˈɝld.", timed)
+    assert times[2] is None and all(t is not None for i, t in enumerate(times) if i not in (2, 8))
+
+
+def test_kitten_synth_long_sentence_chunks_continuous_times():
+    eng = _fake_kitten()
+    ph = " ".join(["abcde,"] * 70)  # 419 znaków -> 2 kawałki
+    audio, timed = eng.synth(ph)
+    assert len(eng.sess.calls) == 2
+    parts = ab.split_phonemes(ph)
+    starts = [a for _, a, _ in timed]
+    assert starts == sorted(starts) and len(timed) == sum(len(p) for p in parts)  # spacje cięć wypadają
+    assert timed[-1][2] <= len(audio) / ab.SAMPLE_RATE + 1e-9
+    # między kawałkami: koniec 1. (token końca 3 ramki + 1 ramka pauzy) + 0,15 s + 1 ramka pauzy startowej 2. kawałka
+    fr = 600 / ab.SAMPLE_RATE
+    n1 = len(parts[0])
+    assert timed[n1][1] - timed[n1 - 1][2] == pytest.approx(4 * fr + ab.KITTEN_GAP_S + fr)
+
+
+@needs_mp3
+def test_build_batch_kitten_meta_contract(tmp_path, monkeypatch):
+    monkeypatch.delenv("EG_TTS_ENGINE", raising=False)
+    batch = _batch()
+    eng = FakeEngine()
+    eng.name, eng.homographs = "kitten-nano", False
+    data, meta, _ = ab.build_batch(batch, 45, 7, eng, "en_eleanor", tmp_path, delay_samples=1105)
+    assert ab.validate_meta(meta, batch) == []
+    assert meta["engine"]["name"] == "kitten-nano" and meta["engine"]["model"] == ab.KITTEN["id"] and meta["voice"] == "en_eleanor"
+    # scalanie bez silnika: nazwa z EG_TTS_ENGINE, te same bajty i metadane zdań (cache per silnik)
+    monkeypatch.setenv("EG_TTS_ENGINE", "kitten-nano")
+    data2, meta2, st = ab.build_batch(batch, 45, 7, None, "en_eleanor", tmp_path, delay_samples=1105)
+    assert st["cached"] == 3 and data2 == data and meta2["sentences"] == meta["sentences"] and meta2["engine"] == meta["engine"]
+    monkeypatch.setenv("EG_TTS_ENGINE", "kokoro")  # inny silnik = inne klucze cache -> brak zdań
+    with pytest.raises(ab.MissingSentences):
+        ab.build_batch(batch, 45, 7, None, "en_eleanor", tmp_path, delay_samples=1105)
+    for s in meta["sentences"]:
+        assert all(s["words"][i][1] <= s["words"][i + 1][1] + 1e-9 for i in range(len(s["words"]) - 1))
+        assert all(0 <= w[1] <= w[2] <= s["dur"] for w in s["words"])
+
+
+def test_workflows_engine_switch():
+    wf = yaml.safe_load((WF / "audio.yml").read_text(encoding="utf-8"))
+    on = wf[True]
+    for trig in ("workflow_dispatch", "workflow_call"):
+        assert on[trig]["inputs"]["engine"]["default"] == ""
+    assert wf["jobs"]["params"]["outputs"]["engine"] and wf["jobs"]["audio"]["with"]["engine"] == "${{ needs.params.outputs.engine }}"
+    ptext = yaml.safe_dump(wf["jobs"]["params"], allow_unicode=True)
+    assert "vars.EG_TTS_ENGINE" in ptext and "kitten-nano" in ptext
+    q = wf["jobs"]["quick"]
+    qtext = yaml.safe_dump(q, allow_unicode=True)
+    assert "--engine" in qtext and "requirements-audio-kitten-nodeps.txt" in qtext and "--no-deps" in qtext
+    assert "py=3.12" in qtext and "steps.e.outputs.py" in qtext
+    bw = yaml.safe_load((WF / "audio-batch.yml").read_text(encoding="utf-8"))
+    assert bw[True]["workflow_call"]["inputs"]["engine"]["default"] == "kokoro"
+    assert "inputs.engine" in bw["env"]["EG_TTS_ENGINE"] and "eg-kitten" in bw["env"]["EG_AUDIO_MODELS"]
+    assert "audio-g{0}-{1}" in bw["env"]["RELEASE_TAG"]
+    shard = bw["jobs"]["shard"]
+    py = next(st for st in shard["steps"] if "setup-python" in st.get("uses", ""))
+    assert "'3.12'" in py["with"]["python-version"] and "'3.13'" in py["with"]["python-version"]
+    # scalanie: zawsze Python 3.13 + numpy (bez modelu, bez misaki)
+    mpy = next(st for st in bw["jobs"]["merge"]["steps"] if "setup-python" in st.get("uses", ""))
+    assert mpy["with"]["python-version"] == "3.13"
+    req = (ROOT / "pipeline" / "requirements-audio-kitten.txt").read_text(encoding="utf-8")
+    assert "misaki==0.9.4" in req and "torch" not in req.split("#")[-1] and "en_core_web_sm @ https://" in req
+    nodeps = (ROOT / "pipeline" / "requirements-audio-kitten-nodeps.txt").read_text(encoding="utf-8")
+    assert re.search(r"kittenml @ git\+https://github\.com/KittenML/KittenTTS\.git@[0-9a-f]{40}", nodeps)
+
+
+def _kitten_present():
+    try:
+        import kittenml  # noqa: F401
+        import misaki  # noqa: F401
+    except ImportError:
+        return False
+    d = ab.models_dir("kitten-nano")
+    return all((d / f["file"]).exists() for f in ab.KITTEN["files"])
+
+
+@needs_mp3
+@pytest.mark.skipif(not _kitten_present(), reason="brak kittenml/misaki albo modelu Kitten w EG_AUDIO_MODELS")
+def test_real_kitten_sentence():
+    eng = ab.make_engine("kitten-nano", "en_eleanor")
+    s = {"sentence_id": "g45:c01:s0001", "text": "Mrs. Lynde read the letter twice--then smiled.",
+         "tokens": _toks(["Mrs.", "Lynde", "read", "the", "letter", "twice--then", "smiled."])}
+    audio, words, ph, q = ab.synth_sentence(eng, s)
+    assert "ɹˈɛd" in ph and words is not None and len(words) == 7 and q["ratio"] > 0.7
+    assert all(words[i][1] <= words[i + 1][1] for i in range(6)) and words[-1][2] <= len(audio) / ab.SAMPLE_RATE

@@ -1,0 +1,2 @@
+# kittenml (Apache-2.0) z GitHub, przypięty commit; instalacja: pip install --no-deps -r requirements-audio-kitten-nodeps.txt
+kittenml @ git+https://github.com/KittenML/KittenTTS.git@c9b069436628a030165135e2d2570c210e3c74aa

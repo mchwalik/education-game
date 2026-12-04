@@ -1,4 +1,4 @@
-"""Audio Kokoro dla batchy książki (KONTRAKT-AUDIO, 04.12.2026).
+"""Audio TTS (Kokoro albo Kitten TTS 2 nano) dla batchy książki (KONTRAKT-AUDIO, 04.12.2026).
 
 Jednostka = zdanie z `books/<num>/batches/NNN.json`. Tekst do syntezy = pole `text` zdania (aplikacja czyta ten sam tekst:
 czytanie.html `speechText()` = tokeny złączone jak `text`, bez `_`, `--` -> pauza). Normalizacje tylko po stronie syntezy
@@ -17,6 +17,14 @@ Opóźnienie kodera+dekodera (LAME 576 + 529 = 1105 próbek przy dekodowaniu bez
 (`measure_encoder_delay`), zapisywane w `encoder_delay` i dodane do czasów wyrazów; `dur` = ramki × 576 / 24000 (dokładnie
 tyle próbek daje dekoder, więc w trybie ciągłym zdanie i zaczyna się w sumie `dur` poprzednich).
 
+Silnik alternatywny (EG_TTS_ENGINE=kitten-nano, domyślnie kokoro): Kitten TTS 2 nano int8 (KittenML, Apache-2.0, 17 MB
+ONNX), wywoływany bezpośrednio przez onnxruntime. Front tekstowy jak w treningu modelu: tts_norm (kittenml) -> misaki
+(leksykon + spaCy) -> CMUdict z repo modelu -> espeak-ng (fallback z treningu; kittenml w inferencji ma tu BART, który
+wymaga torch). Wyjście `durations [T]` (ramka = 600 próbek) daje czasy fonemów -> ta sama logika czasów wyrazów co Kokoro
+(difflib fonemów zdania vs wyrazów). Ten sam kontrakt (MP3, b0/b1, words), pole `engine.name` mówi, który silnik.
+Głosy Kittena: `en_<klucz>` (np. en_eleanor = pierwszy głos modelu, domyślny); głos Kokoro przy silniku Kitten -> domyślny.
+Wymaga Pythona <3.13 (misaki) — osobne środowisko: requirements-audio-kitten*.txt.
+
 Polecenia (workflow `.github/workflows/audio.yml`):
     python3 -m eg_pipeline.audio_build check  --book 45 --batch 3 [--force]     # strażnik (bez zależności spoza stdlib)
     python3 -m eg_pipeline.audio_build status --book 45 --batches 3 --to processing [--only-from pending,failed]
@@ -25,7 +33,7 @@ Polecenia (workflow `.github/workflows/audio.yml`):
     python3 -m eg_pipeline.audio_build quick-target --book 45 --batches 3-6 --from-sid g45:c03:s0120  # szybki start
     python -m eg_pipeline.audio_build build   --book 45 --batch 3 --out out/audio [--batch-file f.json] [--verify]
     python3 -m eg_pipeline.audio_build publish --book 45 --batch 3 --out out/audio  # audio/NNN.json + manifest ready
-Zmienne: EG_VOICE (domyślnie af_heart), EG_AUDIO_MODELS, EG_AUDIO_CACHE, EG_AUDIO_DEADLINE_SECONDS, GH_TOKEN, REPO, TARGET_BRANCH.
+Zmienne: EG_TTS_ENGINE (kokoro | kitten-nano), EG_VOICE (domyślnie af_heart / en_eleanor), EG_AUDIO_MODELS, EG_AUDIO_CACHE, EG_AUDIO_DEADLINE_SECONDS, GH_TOKEN, REPO, TARGET_BRANCH.
 """
 
 from __future__ import annotations
@@ -77,6 +85,44 @@ VOICES = {
     "bytes": 28214398,
 }
 
+# Kitten TTS 2 nano (angielski, int8): pliki z repo HF przypięte do rewizji, sha256 sprawdzane po pobraniu.
+KITTEN_REV = "0843ae614780b04e4260c91b601e374c4b81250d"
+KITTEN = {
+    "id": "kitten-tts-2-nano-en-int8@0843ae61",
+    "base": f"https://huggingface.co/KittenML/kitten-tts-2-nano/resolve/{KITTEN_REV}/",
+    "files": [
+        {"file": "config.json", "sha256": "165db76ea801f743b41ab922bdb50d0fcd40ea2b03db1dd0c9c3ce240cf73db7", "bytes": 21108},
+        {"file": "vocab.json", "sha256": "f96ba7baac25095152c28d9d23bca33685cd7411aad802f9fb1c9a3d2b06d046", "bytes": 1313},
+        {"file": "kitten_tts_2_nano_en.onnx", "sha256": "3a63a18b3f5cb1dbd99d7f53cb60fdb995e23a21e98d21f9f32d378668dab98e",
+         "bytes": 17364795},
+        {"file": "voices_en.npz", "sha256": "8dd673489b0130f23dd32d8c8b7cd49cf454cad029eaa6f0cd8c0f386c374e3e", "bytes": 5224846},
+        {"file": "g2p/cmu_misaki_us.json", "sha256": "ae564e1a76df3501058a5ec99d135d016759c9475042fb6c3811374daee1ef04",
+         "bytes": 3418388},
+    ],
+}
+ENGINES = ("kokoro", "kitten-nano")
+DEFAULT_ENGINE = "kokoro"
+ENGINE_DEFAULT_VOICE = {"kokoro": DEFAULT_VOICE, "kitten-nano": "en_eleanor"}
+ENGINE_MODEL_ID = {"kokoro": MODEL["id"], "kitten-nano": KITTEN["id"]}
+
+
+def engine_name(raw: str | None = None) -> str:
+    """Silnik TTS: argument > EG_TTS_ENGINE > kokoro. Nieznana nazwa -> ValueError."""
+    e = (raw if raw is not None else os.environ.get("EG_TTS_ENGINE", "")).strip().lower() or DEFAULT_ENGINE
+    if e not in ENGINES:
+        raise ValueError(f"nieznany silnik TTS {e!r} (dozwolone: {', '.join(ENGINES)})")
+    return e
+
+
+def resolve_voice(raw: str | None, engine: str) -> str:
+    """Głos dla silnika: puste -> domyślny; przy Kittenie głos spoza `en_*` (np. af_heart z EG_VOICE dla Kokoro) ->
+    domyślny głos Kittena (en_eleanor)."""
+    v = (raw or "").strip()
+    if not v or (engine == "kitten-nano" and not v.startswith("en_")):
+        return ENGINE_DEFAULT_VOICE[engine]
+    return v
+
+
 FFMPEG_ENCODE = ["-c:a", "libmp3lame", "-b:a", "32k", "-ar", str(SAMPLE_RATE), "-ac", "1", "-reservoir", "0",
                  "-write_xing", "0", "-id3v2_version", "0", "-write_id3v1", "0", "-f", "mp3"]
 
@@ -89,8 +135,11 @@ def asset_name(n: int) -> str:
     return f"b{n:03d}.mp3"
 
 
-def release_tag(num: int | str) -> str:
-    return f"audio-g{num}"
+def release_tag(num: int | str, target: str | None = None) -> str:
+    """`audio-g<num>` dla gałęzi books (kontrakt Workera). Inna gałąź docelowa (test) -> osobny release
+    `audio-g<num>-<gałąź>`, żeby próbny przebieg nie nadpisał assetów aplikacji (workflow liczy tag tak samo)."""
+    target = (target if target is not None else os.environ.get("TARGET_BRANCH", "")).strip() or "books"
+    return f"audio-g{num}" if target == "books" else f"audio-g{num}-{target}"
 
 
 def meta_path(num: int | str, n: int) -> str:
@@ -345,8 +394,9 @@ def measure_encoder_delay() -> int:
 
 
 # --- modele -------------------------------------------------------------------------------------------------------------
-def models_dir() -> Path:
-    return Path(os.environ.get("EG_AUDIO_MODELS") or Path.home() / ".cache" / "eg-kokoro").expanduser()
+def models_dir(engine: str | None = None) -> Path:
+    sub = "eg-kitten" if engine_name(engine) == "kitten-nano" else "eg-kokoro"
+    return Path(os.environ.get("EG_AUDIO_MODELS") or Path.home() / ".cache" / sub).expanduser()
 
 
 def _sha256(path: Path) -> str:
@@ -357,12 +407,16 @@ def _sha256(path: Path) -> str:
     return h.hexdigest()
 
 
-def ensure_models(d: Path | None = None, verify: bool = True) -> tuple[Path, Path]:
-    d = Path(d).expanduser() if d else models_dir()
+def ensure_models(d: Path | None = None, verify: bool = True, engine: str | None = None) -> tuple[Path, Path]:
+    """Kokoro: (model, głosy). Kitten: (katalog modelu, katalog modelu)."""
+    engine = engine_name(engine)
+    d = Path(d).expanduser() if d else models_dir(engine)
     d.mkdir(parents=True, exist_ok=True)
+    specs = [MODEL, VOICES] if engine == "kokoro" else [dict(f, url=KITTEN["base"] + f["file"]) for f in KITTEN["files"]]
     paths = []
-    for spec in (MODEL, VOICES):
+    for spec in specs:
         p = d / spec["file"]
+        p.parent.mkdir(parents=True, exist_ok=True)
         if not p.exists() or p.stat().st_size != spec["bytes"]:
             log(f"[audio] pobieram {spec['file']} ({spec['bytes'] / 1e6:.0f} MB)")
             tmp = p.with_suffix(p.suffix + ".part")
@@ -383,12 +437,17 @@ def ensure_models(d: Path | None = None, verify: bool = True) -> tuple[Path, Pat
                 p.unlink(missing_ok=True)
                 raise RuntimeError(f"{spec['file']}: sha256 {got} ≠ {spec['sha256']}")
         paths.append(p)
+    if engine != "kokoro":
+        return d, d
     return paths[0], paths[1]
 
 
 # --- silnik -------------------------------------------------------------------------------------------------------------
 class Engine:
     """Proces rezydentny: model ładowany raz na job."""
+
+    name = "kokoro"
+    homographs = True  # słownik homografów (espeak nie zna kontekstu)
 
     def __init__(self, model_path: Path, voices_path: Path, voice: str = DEFAULT_VOICE) -> None:
         from kokoro_onnx import Kokoro
@@ -431,11 +490,178 @@ class Engine:
         return audio, [(t.phoneme, t.start, t.end) for t in timings]
 
 
+KITTEN_MAX_PHON = 350  # jak kittenml (p90 długości fonemów w treningu): dłuższe zdanie -> kilka wywołań modelu
+KITTEN_GAP_S = 0.15  # cisza między kawałkami jednego zdania (jak kittenml)
+KITTEN_END_TOKEN = 10
+KITTEN_TIMING_VERSION = 2  # przesunięcie/doklejanie czasów Kittena (KittenEngine.time_shift_s, snap_first_s) -> klucz cache
+
+
+def split_phonemes(ph: str, limit: int = KITTEN_MAX_PHON) -> list[str]:
+    """Fonemy zdania -> kawałki ≤ limit znaków, cięte na spacji, najchętniej po interpunkcji (. ! ? ; : , —)."""
+    out: list[str] = []
+    rest = ph.strip()
+    while len(rest) > limit:
+        cut = -1
+        for marks in (".!?…", ";:—", ",", None):
+            for i in range(limit, 0, -1):
+                if rest[i] == " " and (marks is None or rest[i - 1] in marks):
+                    cut = i
+                    break
+            if cut > 0:
+                break
+        cut = cut if cut > 0 else limit
+        out.append(rest[:cut].strip())
+        rest = rest[cut:].strip()
+    if rest:
+        out.append(rest)
+    return out
+
+
+class _CmuEspeakFallback:
+    """Fallback misaki dla słów spoza jego leksykonu: CMUdict z repo modelu (imiona), potem espeak-ng (jak w treningu
+    Kittena; kittenml w inferencji używa tu BART z torch)."""
+
+    def __init__(self, cmu: dict, espeak):
+        self.cmu, self.espeak = cmu, espeak
+
+    def __call__(self, token):
+        w = str(token.text).lower().replace("’", "'")
+        ps = self.cmu.get(w)
+        if ps is None and w.endswith("'s") and w[:-2] in self.cmu:  # dzierżawczy, reguła -s misaki
+            stem = self.cmu[w[:-2]]
+            ps = stem + ("s" if stem[-1] in "ptkfθ" else "ᵻz" if stem[-1] in "szʃʒʧʤ" else "z")
+        if ps:
+            return ps, 2
+        return self.espeak(token)
+
+
+class KittenEngine:
+    """Kitten TTS 2 nano int8 (onnxruntime bezpośrednio): fonemy -> [0] + id + [10, 0] -> waveform + durations.
+    Interfejs jak Engine: phonemize_sentence / phonemize_words / synth -> (audio, [(fonem, start, koniec)])."""
+
+    name = "kitten-nano"
+    homographs = False
+    # Czasy z `durations` Kittena są systematycznie spóźnione względem mowy: na batchu 5 książki 45 (1086 wyrazów,
+    # wymuszone wyrównanie wav2vec2) mediana +56 ms (początek) / +76 ms (koniec) wobec +27 / +49 ms Kokoro -> przesunięcie
+    # o 30 ms do poziomu Kokoro. Pierwszy głośny dźwięk bywa do ~0,2 s przed pierwszym fonemem (Kokoro: ≤0,12 s), stąd
+    # szersze „doklejenie” początku pierwszego wyrazu do początku mowy.
+    time_shift_s = 0.03
+    snap_first_s = 0.25
+
+    def __init__(self, model_dir: Path, voice: str = ENGINE_DEFAULT_VOICE["kitten-nano"], threads: int | None = None) -> None:
+        import numpy as np
+        import onnxruntime as ort
+
+        d = Path(model_dir)
+        cfg = json.loads((d / "config.json").read_text(encoding="utf-8"))
+        lang = cfg["languages"]["en"]
+        self.vocab: dict[str, int] = json.loads((d / cfg.get("vocab", "vocab.json")).read_text(encoding="utf-8"))
+        keys = [v["key"] for v in cfg["voices"]["en"]]
+        key = voice.removeprefix("en_")
+        if not voice.startswith("en_") or key not in keys:
+            raise ValueError(f"nieznany głos Kittena {voice!r} (dostępne: {', '.join('en_' + k for k in keys)})")
+        with np.load(d / lang["voices"]) as z:
+            self.pack = z[key].astype(np.float32)
+        self.sample_rate = int(cfg.get("sample_rate", SAMPLE_RATE))
+        if self.sample_rate != SAMPLE_RATE:
+            raise RuntimeError(f"Kitten: częstotliwość {self.sample_rate} ≠ {SAMPLE_RATE}")
+        so = ort.SessionOptions()
+        threads = threads or int(os.environ.get("EG_AUDIO_THREADS") or 0)
+        if threads:
+            so.intra_op_num_threads = threads
+        model_file = (lang.get("model_files") or {}).get("int8") or lang["model_file"]
+        self.sess = ort.InferenceSession(str(d / model_file), so, providers=["CPUExecutionProvider"])
+        self.voice = voice
+
+        # front tekstowy jak w treningu (kittenml: tts_norm + FOLD; misaki; CMUdict + espeak dla słów spoza leksykonu)
+        from kittenml.kittentts2_tiny.frontend import phonemize_v1, tts_norm
+        from kittenml.kittentts2_tiny.frontend.espeak import EspeakFallback
+        from misaki import en
+
+        cmu = json.loads((d / cfg.get("g2p_dir", "g2p") / "cmu_misaki_us.json").read_text(encoding="utf-8"))
+        self._norm, self._pm = tts_norm.normalize, phonemize_v1
+        self.g2p = en.G2P(trf=False, british=False, fallback=_CmuEspeakFallback(cmu, EspeakFallback(british=False)), unk="")
+        self._memo: dict[str, str] = {}
+        # rozgrzanie: leniwe ładowanie (spaCy, espeak, pierwsze wywołanie ORT) przy starcie, nie przy 1. zdaniu
+        self.synth(self.phonemize_sentence("Warm up, please."))
+
+    def _ph(self, text: str) -> str:
+        ps = self._pm.phonemize_lang(self.g2p, self._norm(text), "en")
+        ps = "".join(c for c in ps if c in self.vocab or c.isspace())
+        return " ".join(ps.split())
+
+    def phonemize_sentence(self, text: str) -> str:
+        return self._ph(text)
+
+    def phonemize_words(self, words: list[str]) -> list[str]:
+        out = []
+        for w in words:
+            if not w:
+                out.append("")
+                continue
+            if w not in self._memo:
+                self._memo[w] = self._ph(w)
+            out.append(self._memo[w])
+        return out
+
+    def synth(self, phonemes: str):
+        import numpy as np
+
+        audio: list = []
+        timed: list[tuple[str, float, float]] = []
+        t_off = 0.0
+        chunks = split_phonemes(phonemes)
+        for ci, chunk in enumerate(chunks):
+            chars = [c for c in chunk if c in self.vocab]
+            tok = [0] + [self.vocab[c] for c in chars] + [KITTEN_END_TOKEN, 0]
+            style = self.pack[min(len(tok) - 1, self.pack.shape[0] - 1)][None]
+            wav, dur = self.sess.run(None, {"input_ids": np.array([tok], dtype=np.int64), "style": style,
+                                            "speed": np.array([SPEED], dtype=np.float32)})
+            w = np.clip(np.asarray(wav, dtype=np.float32).reshape(-1), -1, 1)
+            dur = np.asarray(dur, dtype=np.int64).reshape(-1)
+            spf = max(1, round(len(w) / max(int(dur.sum()), 1)))  # próbki na ramkę (600)
+            lead = 0 if ci == 0 else max(0, int(dur[0]) - 1) * spf  # pauza startowa tylko w 1. kawałku (jak kittenml)
+            trail = max(0, int(dur[-1]) - 1) * spf  # ramki końcowego tokenu ucięte
+            if lead + trail + spf < len(w):
+                w = w[lead: len(w) - trail] if trail else w[lead:]
+            else:
+                lead = 0
+            w = np.ascontiguousarray(w)
+            f = min(120, len(w) // 8)  # ~5 ms wyciszenia na brzegach
+            if f:
+                w[:f] *= np.linspace(0, 1, f, dtype=np.float32)
+                w[-f:] *= np.linspace(1, 0, f, dtype=np.float32)
+            cum = np.concatenate([[0], np.cumsum(dur)])
+            for k, c in enumerate(chars):  # token k+1 = fonem k
+                a = (int(cum[k + 1]) * spf - lead) / SAMPLE_RATE + t_off
+                b = (int(cum[k + 2]) * spf - lead) / SAMPLE_RATE + t_off
+                timed.append((c, max(a, t_off), max(b, t_off)))
+            audio.append(w)
+            t_off += len(w) / SAMPLE_RATE
+            if ci < len(chunks) - 1:
+                audio.append(np.zeros(int(KITTEN_GAP_S * SAMPLE_RATE), dtype=np.float32))
+                t_off += KITTEN_GAP_S
+        if not audio:
+            return np.zeros(0, dtype=np.float32), []
+        return np.concatenate(audio), timed
+
+
+def make_engine(engine: str, voice: str, models: Path | None = None):
+    """Silnik wg nazwy (model z cache/pobrany, sha256)."""
+    engine = engine_name(engine)
+    if engine == "kitten-nano":
+        d, _ = ensure_models(models, engine=engine)
+        return KittenEngine(d, voice)
+    mp, vp = ensure_models(models, engine=engine)
+    return Engine(mp, vp, voice)
+
+
 SNAP_FIRST_S = 0.12
 QUIET_DB = -35.0  # ramka 10 ms ciszej niż szczyt zdania o tyle = cisza (przycinanie brzegów wyrazów)
 
 
-def tighten(words: list[list[float]], audio, sr: int = SAMPLE_RATE, frame_s: float = 0.01) -> list[list[float]]:
+def tighten(words: list[list[float]], audio, sr: int = SAMPLE_RATE, frame_s: float = 0.01,
+            snap_first_s: float = SNAP_FIRST_S) -> list[list[float]]:
     """Zwęża [start, end] wyrazów do części głośnej: czas fonemu ostatniego przed interpunkcją obejmuje też pauzę, którą
     Kokoro/kokoro-onnx dokłada po znaku — bez tego podświetlenie i wycięcie wyrazu ciągnęłyby się przez ciszę.
     Tylko zwęża (nigdy nie poszerza); wyraz bez głośnych ramek zostaje bez zmian."""
@@ -461,7 +687,7 @@ def tighten(words: list[list[float]], audio, sr: int = SAMPLE_RATE, frame_s: flo
     first = next((w for w in out if w[2] > w[1]), None)
     if first is not None and loud.any():
         onset = int(np.argmax(loud)) * frame_s
-        if onset < first[1] and first[1] - onset <= SNAP_FIRST_S:
+        if onset < first[1] and first[1] - onset <= snap_first_s:
             first[1] = onset
     return out
 
@@ -487,7 +713,8 @@ def synth_sentence(engine: Engine, sentence: dict) -> tuple[object, list[list[fl
         raise RuntimeError(f"{sentence.get('sentence_id')}: brak fonemów")
     wph = engine.phonemize_words([token_word(t) for t in tokens])
     labels, ratio = label_phonemes(ph, wph)
-    ph2, labels2 = apply_overrides(ph, labels, homograph_overrides(tokens))
+    over = homograph_overrides(tokens) if getattr(engine, "homographs", True) else {}  # misaki (Kitten) ma kontekst sam
+    ph2, labels2 = apply_overrides(ph, labels, over)
     audio, timed = engine.synth(ph2)
     times = match_timings(ph2, timed)
     words, missing = word_times(labels2, times, len(tokens))
@@ -496,7 +723,10 @@ def synth_sentence(engine: Engine, sentence: dict) -> tuple[object, list[list[fl
     if not tokens or ratio < MIN_RATIO or missing > max(1, MAX_MISSING * max(content, 1)):
         words = None
     else:
-        words = tighten(words, audio)
+        shift = getattr(engine, "time_shift_s", 0.0)
+        if shift:
+            words = [[ti, max(a - shift, 0.0), max(b - shift, 0.0)] for ti, a, b in words]
+        words = tighten(words, audio, snap_first_s=getattr(engine, "snap_first_s", SNAP_FIRST_S))
     audio = np.concatenate([np.asarray(audio, dtype=np.float32), np.zeros(int(TAIL_SILENCE_S * SAMPLE_RATE), dtype=np.float32)])
     return audio, words, ph2, q
 
@@ -506,11 +736,15 @@ def sentences_of(batch: dict) -> list[dict]:
     return [s for ch in batch.get("chapters") or [] for s in ch.get("sentences") or []]
 
 
-def sentence_key(sentence: dict, voice: str) -> str:
+def sentence_key(sentence: dict, voice: str, engine: str | None = None) -> str:
     tokens = [t.get("t") for t in sentence.get("tokens") or []]
-    raw = json.dumps({"v": AUDIO_VERSION, "model": MODEL["id"], "voices": VOICES["id"], "voice": voice, "speed": SPEED,
-                      "enc": FFMPEG_ENCODE, "tail": TAIL_SILENCE_S, "text": sentence["text"], "tokens": tokens,
-                      "upos": [t.get("upos") for t in sentence.get("tokens") or []]}, ensure_ascii=False, sort_keys=True)
+    d = {"v": AUDIO_VERSION, "model": MODEL["id"], "voices": VOICES["id"], "voice": voice, "speed": SPEED,
+         "enc": FFMPEG_ENCODE, "tail": TAIL_SILENCE_S, "text": sentence["text"], "tokens": tokens,
+         "upos": [t.get("upos") for t in sentence.get("tokens") or []]}
+    engine = engine_name(engine)
+    if engine != "kokoro":  # Kokoro: klucz bez zmian (zachowany cache zdań)
+        d.update(model=ENGINE_MODEL_ID[engine], voices=ENGINE_MODEL_ID[engine], engine=engine, timing=KITTEN_TIMING_VERSION)
+    raw = json.dumps(d, ensure_ascii=False, sort_keys=True)
     return hashlib.sha256(raw.encode()).hexdigest()
 
 
@@ -560,14 +794,17 @@ def window_indices(sents: list[dict], from_sid: str, k: int) -> list[int]:
 
 def build_batch(batch: dict, num: int | str, n: int, engine: Engine | None, voice: str, cache_dir: Path | None = None,
                 delay_samples: int | None = None, deadline: float | None = None,
-                select: set[int] | None = None, window: list[int] | None = None) -> tuple[bytes, dict, dict]:
+                select: set[int] | None = None, window: list[int] | None = None,
+                engine_id: str | None = None) -> tuple[bytes, dict, dict]:
     """`window` (kolejne indeksy zdań) = szybki start: synteza i złożenie TYLKO tych zdań, metadane z `partial: true`
     (wycinki od 0, lista sid = podciąg batcha) — tymczasowy plik bNNN.mp3, który scalanie podmienia na pełny.
     `select` (indeksy zdań) = tryb shardu: syntetyzuje tylko te zdania do cache i zwraca (b"", {}, raport) bez składania
     pliku. Scalanie = wywołanie bez silnika (engine=None) po zebraniu cache wszystkich shardów (brak zdania ->
     MissingSentences). Złożony plik i metadane są te same co przy syntezie w jednym jobie (zdania są niezależne).
     Zwraca (bajty pliku bNNN.mp3, metadane audio/NNN.json, raport). Zdania z cache nie są syntetyzowane ponownie.
-    `deadline` (time.time()) — po jego przekroczeniu DeadlineReached (gotowe zdania zostają w cache)."""
+    `deadline` (time.time()) — po jego przekroczeniu DeadlineReached (gotowe zdania zostają w cache).
+    `engine_id` = nazwa silnika (kokoro | kitten-nano); domyślnie z obiektu silnika, a bez niego z EG_TTS_ENGINE."""
+    eng_name = engine_name(engine_id or getattr(engine, "name", None) or None)
     cache_dir = (Path(cache_dir).expanduser() if cache_dir else cache_root()) / voice
     cache_dir.mkdir(parents=True, exist_ok=True)
     sents = sentences_of(batch)
@@ -589,7 +826,7 @@ def build_batch(batch: dict, num: int | str, n: int, engine: Engine | None, voic
     try:
         keys = []
         for si, s in enumerate(sents):
-            key = sentence_key(s, voice)
+            key = sentence_key(s, voice, eng_name)
             keys.append(key)
             if (select is not None and si not in select) or (window is not None and si not in window):
                 continue
@@ -599,7 +836,8 @@ def build_batch(batch: dict, num: int | str, n: int, engine: Engine | None, voic
             if deadline and time.time() > deadline:
                 raise DeadlineReached(f"limit czasu: gotowe {len(keys) - 1}/{len(sents)} zdań (zapisane w cache)")
             if engine is None:
-                missing = [x["sentence_id"] for x in sents if not (cache_dir / f"{sentence_key(x, voice)}.mp3").exists()]
+                missing = [x["sentence_id"] for x in sents
+                           if not (cache_dir / f"{sentence_key(x, voice, eng_name)}.mp3").exists()]
                 raise MissingSentences(f"brak {len(missing)}/{len(sents)} zdań w cache (np. {missing[:3]})")
             a = time.time()
             audio, words, ph, q = synth_sentence(engine, s)
@@ -645,7 +883,8 @@ def build_batch(batch: dict, num: int | str, n: int, engine: Engine | None, voic
     meta = {"v": 1, "book": str(num), "n": int(n), "voice": voice, "format": "mp3", "bitrate": BITRATE,
             "sample_rate": SAMPLE_RATE, "bytes": len(data), "asset": asset_name(n), "release": release_tag(num),
             "sentences": out_sents, "created": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-            "encoder_delay": round(dsec, 6), "engine": {"model": MODEL["id"], "speed": SPEED, "audio_version": AUDIO_VERSION}}
+            "encoder_delay": round(dsec, 6),
+            "engine": {"name": eng_name, "model": ENGINE_MODEL_ID[eng_name], "speed": SPEED, "audio_version": AUDIO_VERSION}}
     if window is not None:
         meta["partial"] = True  # rozszerzenie kontraktu (szybki start): brak pola / false = plik pełny
         stats["sentences"] = len(use)
@@ -808,12 +1047,12 @@ def cmd_check(br, num: int, n: int, force: bool) -> int:
     return 0
 
 
-def quick_params(raw_book: str, raw_voice: str, raw_target: str) -> tuple[str, str, str]:
+def quick_params(raw_book: str, raw_voice: str, raw_target: str, raw_engine: str = "") -> tuple[str, str, str]:
     """Walidacja jak w jobie `params` audio.yml (szybki start liczy ją sam, bez czekania na `params`)."""
     num = raw_book.strip().removeprefix("gutenberg:")
     if not re.fullmatch(r"[1-9][0-9]*", num):
         raise ValueError(f"Niepoprawna książka: {raw_book!r}")
-    voice = (raw_voice or "").strip() or DEFAULT_VOICE
+    voice = resolve_voice(raw_voice, engine_name(raw_engine))
     if not re.fullmatch(r"[a-z]{2}_[a-z]+", voice):
         raise ValueError(f"Niepoprawny głos: {voice!r}")
     target = (raw_target or "").strip() or "books"
@@ -883,6 +1122,7 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--only-from", default="")
     mo = sub.add_parser("models", help="pobierz model i głosy (sha256)")
     mo.add_argument("--dir", type=Path)
+    mo.add_argument("--engine", default=None, help="kokoro | kitten-nano (domyślnie EG_TTS_ENGINE, potem kokoro)")
     b = sub.add_parser("build", help="synteza + MP3 + metadane (lokalnie, bez uploadu)")
     b.add_argument("--book", type=int, required=True)
     b.add_argument("--batch", type=int, required=True)
@@ -920,6 +1160,7 @@ def main(argv: list[str] | None = None) -> int:
     qt.add_argument("--from-sid", required=True)
     qt.add_argument("--voice", default="")
     qt.add_argument("--target", default="")
+    qt.add_argument("--engine", default="", help="surowe wejście: kokoro | kitten-nano (puste = kokoro)")
     qt.add_argument("--force", action="store_true")
     a = p.parse_args(argv)
 
@@ -932,19 +1173,25 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if a.cmd == "models":
-        mp, vp = ensure_models(a.dir)
-        print(f"[audio] modele OK: {mp} ({mp.stat().st_size} B), {vp} ({vp.stat().st_size} B)")
+        eng = engine_name(a.engine)
+        t0 = time.time()
+        mp, vp = ensure_models(a.dir, engine=eng)
+        if eng == "kokoro":
+            print(f"[audio] modele OK: {mp} ({mp.stat().st_size} B), {vp} ({vp.stat().st_size} B)")
+        else:
+            print(f"[audio] model {KITTEN['id']} OK w {mp} ({time.time() - t0:.1f} s)")
         return 0
 
     from .ghbranch import GitHubBranch, book_path
 
     if a.cmd == "quick-target":
         try:
-            num, voice, target = quick_params(a.book, a.voice, a.target)
+            num, voice, target = quick_params(a.book, a.voice, a.target, a.engine)
+            eng = engine_name(a.engine)
         except ValueError as e:
             print(f"BŁĄD: {e}", file=sys.stderr)
             return 2
-        _gh_output(num=num, voice=voice, target=target)
+        _gh_output(num=num, voice=voice, target=target, engine=eng)
         br = GitHubBranch(os.environ.get("REPO", ""), target, os.environ.get("GH_TOKEN", ""), None)
         return cmd_quick_target(br, int(num), a.batches, a.from_sid, a.force)
 
@@ -984,7 +1231,12 @@ def main(argv: list[str] | None = None) -> int:
 
     out: Path = getattr(a, "out", None) or Path("out/audio")  # partial-ok/plan/mp3libs nie mają --out
     if a.cmd == "build":
-        voice = a.voice or os.environ.get("EG_VOICE") or DEFAULT_VOICE
+        try:
+            eng = engine_name()
+        except ValueError as e:
+            print(f"BŁĄD: {e}", file=sys.stderr)
+            return 2
+        voice = resolve_voice(a.voice or os.environ.get("EG_VOICE"), eng)
         if not re.fullmatch(r"[a-z]{2}_[a-z]+", voice):
             print(f"BŁĄD: niepoprawny głos {voice!r}", file=sys.stderr)
             return 2
@@ -1006,16 +1258,17 @@ def main(argv: list[str] | None = None) -> int:
         t0 = time.time()
         engine = None
         if not a.merge:
-            mp, vp = ensure_models(a.models)
-            engine = Engine(mp, vp, voice)
+            engine = make_engine(eng, voice, a.models)
         load_s = time.time() - t0
         dl = float(os.environ.get("EG_AUDIO_DEADLINE_SECONDS") or 0)
         try:
             data, meta, stats = build_batch(batch, a.book, a.batch, engine, voice, a.cache,
-                                            deadline=(time.time() + dl) if dl > 0 else None, select=select, window=window)
+                                            deadline=(time.time() + dl) if dl > 0 else None, select=select, window=window,
+                                            engine_id=eng)
         except (DeadlineReached, MissingSentences) as e:
             print(f"WZNOWIENIE: {e}", file=sys.stderr)
             return 3
+        stats["engine"] = eng
         if select is not None:
             stats["model_load_s"] = round(load_s, 1)
             stats["shard"] = [a.shard, a.shards]
