@@ -261,6 +261,103 @@ describe('book_audio: zakresy bajtów', () => {
   });
 });
 
+describe('tryb „cała książka” (offline, 04.12.2026)', () => {
+  const audioInputs = (t: T) =>
+    dispatchesOf(t, 'audio.yml').map((c) => (c.body as { inputs: Record<string, string> }).inputs);
+  const W = {
+    ...AUDIO_ON,
+    LOOKAHEAD: '3',
+    RUN_CHECK_SECONDS: '0',
+    MAX_AUDIO_IN_FLIGHT: '2',
+    MAX_AUDIO_BATCHES_PER_CALL: '4',
+  };
+
+  it('okno czytelnika pierwsze, reszta książki po zwolnieniu miejsc (MAX_AUDIO_IN_FLIGHT), od czytelnika w przód, potem wstecz', async () => {
+    const t = setup({ ...W, MAX_AUDIO_BATCHES_PER_CALL: '5' });
+    t.gh.dispatchStatus = 200;
+    setManifest(t, Array<Status>(10).fill('ready'));
+    const sid = `g${t.book}:c03:s0001`; // k = 3 -> okno 3..6
+    const j1 = (await (await t.call(progress(t.book, sid))).json()) as {
+      audio: Record<string, unknown>;
+    };
+    // okno 3-6 bez limitu równoległości (4 w locie), więc na resztę miejsc brak (limit 2)
+    expect(j1.audio).toMatchObject({
+      requested: [3, 4, 5, 6],
+      whole_book: { queued: [7, 8, 9, 10, 2, 1], limited: 'in_flight' },
+    });
+    expect(audioInputs(t)).toEqual([{ book: t.book, batches: '3-6', from_sid: sid }]);
+    // run okna skończony, audio 3-6 gotowe -> miejsca wolne: 2 kolejne batche w przód
+    t.gh.runs.set('1001', { status: 'completed', conclusion: 'success' });
+    setManifest(t, Array<Status>(10).fill('ready'), [
+      undefined,
+      undefined,
+      'ready',
+      'ready',
+      'ready',
+      'ready',
+    ]);
+    t.clock.tick(60_000);
+    const j2 = (await (await t.call(progress(t.book, sid))).json()) as {
+      audio: Record<string, unknown>;
+    };
+    expect(j2.audio).toMatchObject({
+      requested: [7, 8],
+      whole_book: { queued: [9, 10, 2, 1], limited: 'in_flight' },
+    });
+    expect(audioInputs(t).at(-1)).toEqual({ book: t.book, batches: '7-8' });
+  });
+
+  it('cron dokańcza książkę bez aplikacji; po całości przestaje ją odwiedzać', async () => {
+    const t = setup(W);
+    t.gh.dispatchStatus = 200;
+    setManifest(t, Array<Status>(6).fill('ready'), Array(6).fill('ready').fill(undefined, 4));
+    // k = 1, okno 1..4 gotowe -> tryb „cała książka”: 5, 6
+    const j = (await (await t.call(progress(t.book, `g${t.book}:c01:s0001`))).json()) as {
+      audio: Record<string, unknown>;
+    };
+    expect(j.audio).toMatchObject({ requested: [5, 6], whole_book: { queued: [] } });
+    // run wciąż trwa -> cron nic nie zleca (blokada), nie kasuje książki
+    t.clock.tick(300_000);
+    expect(await t.cron()).toEqual([{ book: t.book, requested: [] }]);
+    // run zakończony, audio gotowe -> cron sprząta i przestaje odwiedzać książkę
+    t.gh.runs.set('1001', { status: 'completed', conclusion: 'success' });
+    setManifest(t, Array<Status>(6).fill('ready'), Array(6).fill('ready'));
+    t.clock.tick(300_000);
+    expect(await t.cron()).toEqual([{ book: t.book, requested: [] }]);
+    t.clock.tick(300_000);
+    expect((await t.cron()).filter((x) => x.book === t.book)).toEqual([]);
+  });
+
+  it('cron zleca kolejne batche, gdy zwolnią się miejsca; tekstu nie zleca', async () => {
+    const t = setup(W);
+    t.gh.dispatchStatus = 200;
+    // batche 1-8 gotowe tekstowo, 9 pending (tekst), audio 1-2 gotowe
+    setManifest(t, [...Array<Status>(8).fill('ready'), 'pending'], ['ready', 'ready']);
+    await t.call(progress(t.book, `g${t.book}:c01:s0001`)); // okno 1..4: audio 3-4 + tekst? (9 poza oknem)
+    expect(audioInputs(t)).toEqual([{ book: t.book, batches: '3-4' }]);
+    t.gh.runs.set('1001', { status: 'completed', conclusion: 'success' });
+    setManifest(
+      t,
+      [...Array<Status>(8).fill('ready'), 'pending'],
+      ['ready', 'ready', 'ready', 'ready'],
+    );
+    t.clock.tick(300_000);
+    expect(await t.cron()).toEqual([{ book: t.book, requested: [5, 6] }]);
+    expect(t.gh.dispatches().filter((c) => c.url.includes('/book.yml/'))).toHaveLength(0);
+  });
+
+  it('AUDIO_WHOLE_BOOK=false: tylko okno czytelnika', async () => {
+    const t = setup({ ...W, AUDIO_WHOLE_BOOK: 'false' });
+    setManifest(t, Array<Status>(10).fill('ready'));
+    const j = (await (await t.call(progress(t.book, `g${t.book}:c03:s0001`))).json()) as {
+      audio: Record<string, unknown>;
+    };
+    expect(j.audio).toMatchObject({ requested: [3, 4, 5, 6] });
+    expect(j.audio).not.toHaveProperty('whole_book');
+    expect(await t.cron()).toEqual([]);
+  });
+});
+
 describe('zlecanie audio', () => {
   it('book.yml dostaje input audio=true; licznik audio niezależny od limitu USD', async () => {
     const t = setup(AUDIO_ON);
@@ -347,7 +444,12 @@ describe('zlecanie audio', () => {
   });
 
   it('run audio zakończony bez audio -> ponowienie, po MAX_ATTEMPTS failed; gotowe -> czyszczenie', async () => {
-    const t = setup({ ...AUDIO_ON, RUN_CHECK_SECONDS: '0', LOOKAHEAD: '1' });
+    const t = setup({
+      ...AUDIO_ON,
+      RUN_CHECK_SECONDS: '0',
+      LOOKAHEAD: '1',
+      AUDIO_WHOLE_BOOK: 'false',
+    });
     t.gh.dispatchStatus = 200;
     setManifest(t, ['ready', 'ready', 'ready']);
     const sid = `g${t.book}:c02:s0001`;

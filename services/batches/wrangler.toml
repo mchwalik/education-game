@@ -17,6 +17,10 @@ class_name = "Coordinator"
 tag = "v1"
 new_sqlite_classes = ["Coordinator"]
 
+# Cron tryb „cała książka”: co 5 min sprawdza runy audio i zleca kolejne batche (bez aplikacji). Plan Free: do 5 cronów.
+[triggers]
+crons = ["*/5 * * * *"]
+
 [vars]
 GITHUB_REPO = "mchwalik/education-game"
 GITHUB_WORKFLOW = "book.yml"
@@ -65,8 +69,18 @@ MCP_CHUNK_CHARS = "262144"
 # "false" = book.yml bez inputu audio i brak uzupełniania (narzędzia odczytu audio działają dalej).
 AUDIO_ENABLED = "true"
 AUDIO_WORKFLOW = "audio.yml"
-# Osobny dzienny limit audio (minuty GitHub Actions ~0,12 USD/batch), niezależny od MAX_USD_PER_DAY (model).
-MAX_AUDIO_BATCHES_PER_DAY = "20"
+# Osobny dzienny limit audio (minuty GitHub Actions), niezależny od MAX_USD_PER_DAY (model). 04.12.2026: 60 = cała
+# książka typu Anne (28 batchy) w jeden dzień + zapas na drugą książkę/ponowienia.
+MAX_AUDIO_BATCHES_PER_DAY = "60"
+# Tryb „cała książka” (offline): po oknie czytelnika audio wszystkich batchy z gotowym tekstem, od miejsca czytelnika.
+AUDIO_WHOLE_BOOK = "true"
+# Najwyżej tyle batchy audio naraz (poza oknem czytelnika, które ma zawsze pierwszeństwo) — limit 20 równoległych jobów
+# konta GitHub: batch audio = strażnik + do EG_AUDIO_MAX_SHARDS shardów + szybki start.
+MAX_AUDIO_IN_FLIGHT = "3"
+# Batchy audio na jedno wywołanie book_progress / cron (okno czytelnika k…k+3 to 4 batche).
+MAX_AUDIO_BATCHES_PER_CALL = "4"
+# Cron dokańcza audio książek z postępem z ostatnich N godzin.
+AUDIO_WHOLE_BOOK_HOURS = "24"
 # Blokada zleconego audio (synteza ~20 min/batch); trwający run przedłuża ją, zakończony bez audio zwalnia.
 AUDIO_LOCK_TTL_SECONDS = "3600"
 # Kawałek book_audio: 196608 B = 262144 znaków base64 (jak MCP_CHUNK_CHARS); więcej Worker nie zwróci.

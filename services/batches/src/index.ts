@@ -151,8 +151,28 @@ export function createHandler(deps: Partial<Deps> = {}) {
   };
 }
 
+/**
+ * Cron (wrangler.toml [triggers]): tryb „cała książka” — dokańcza audio książek czytanych w ostatnich
+ * AUDIO_WHOLE_BOOK_HOURS, także gdy aplikacja jest zamknięta (sprawdza runy, zwalnia miejsca, zleca kolejne batche).
+ */
+export function createScheduled(deps: Partial<Deps> = {}) {
+  const d: Deps = {
+    fetch: deps.fetch ?? ((...a) => fetch(...a)),
+    now: deps.now ?? (() => Date.now()),
+  };
+  return async function scheduled(env: AppEnv) {
+    const r = await new Service(env, d).audioTick();
+    if (r.length) console.log('audio_tick', JSON.stringify(r));
+    return r;
+  };
+}
+
 const handler = createHandler();
+const tick = createScheduled();
 
 export default {
   fetch: (req: Request, env: AppEnv) => handler(req, env),
+  scheduled: async (_c: ScheduledController, env: AppEnv, ctx: ExecutionContext) => {
+    ctx.waitUntil(tick(env).then(() => undefined));
+  },
 } satisfies ExportedHandler<AppEnv>;

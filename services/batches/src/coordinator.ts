@@ -56,6 +56,11 @@ export interface ReserveAudioOptions {
   maxAudioPerDay: number;
   /** true = wszystkie kandydaty albo żaden (audio razem z tekstem w jednym runie book.yml) */
   allOrNothing?: boolean;
+  /**
+   * Tryb „cała książka”: najwyżej tyle batchy audio zleconych naraz (wszystkie książki, blokada jeszcze ważna) —
+   * limit równoległych jobów konta GitHub. Brak = bez limitu (okno czytelnika ma zawsze pierwszeństwo).
+   */
+  maxInFlight?: number;
 }
 
 export interface ReserveAudioResult {
@@ -64,7 +69,7 @@ export interface ReserveAudioResult {
   inFlight: number[];
   deferred: number[];
   failed: number[];
-  limited: null | 'per_call' | 'daily_audio';
+  limited: null | 'per_call' | 'daily_audio' | 'in_flight';
 }
 
 export interface AudioSettleItem {
@@ -113,6 +118,8 @@ export class Coordinator extends DurableObject {
         book TEXT NOT NULL, n INTEGER NOT NULL, status TEXT NOT NULL, at INTEGER NOT NULL,
         run_id TEXT, range TEXT, via TEXT, attempts INTEGER NOT NULL DEFAULT 0,
         checked INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (book, n));
+      CREATE TABLE IF NOT EXISTS audio_books (
+        book TEXT PRIMARY KEY, k INTEGER NOT NULL, at INTEGER NOT NULL);
     `);
     try {
       this.sql.exec('ALTER TABLE daily ADD COLUMN audio_batches INTEGER NOT NULL DEFAULT 0');
@@ -291,6 +298,13 @@ export class Coordinator extends DurableObject {
       allowed = left;
       limited = 'daily_audio';
     }
+    if (o.maxInFlight !== undefined) {
+      const leftFlight = Math.max(0, o.maxInFlight - this.audioInFlightAll(o.now, o.lockTtlMs));
+      if (allowed > leftFlight) {
+        allowed = leftFlight;
+        limited = 'in_flight';
+      }
+    }
     if (o.allOrNothing && (allowed < free.length || inFlight.length || failed.length)) allowed = 0;
     const chosen = free.slice(0, allowed);
     for (const n of chosen) {
@@ -319,6 +333,49 @@ export class Coordinator extends DurableObject {
       failed,
       limited: deferred.length ? limited : null,
     };
+  }
+
+  /** Liczba batchy audio zleconych i niezakończonych (wszystkie książki; blokada ważna, nie z „przyszłości”). */
+  audioInFlightAll(now: number, lockTtlMs: number): number {
+    const r = this.sql
+      .exec<{ c: number }>(
+        `SELECT COUNT(*) AS c FROM audio_requests WHERE status IN ('dispatching', 'dispatched') AND at > ? AND at <= ?`,
+        now - lockTtlMs,
+        now,
+      )
+      .toArray()[0];
+    return r?.c ?? 0;
+  }
+
+  /**
+   * Tryb „cała książka”: zapamiętaj książkę i miejsce czytelnika (k) — cron Workera dokończy audio, gdy aplikacja
+   * jest zamknięta. Wpis wygasa po AUDIO_WHOLE_BOOK_HOURS od ostatniego postępu.
+   */
+  wantWholeBook(book: string, k: number, now: number): void {
+    this.sql.exec(
+      `INSERT INTO audio_books (book, k, at) VALUES (?, ?, ?)
+       ON CONFLICT(book) DO UPDATE SET k = excluded.k, at = excluded.at`,
+      book,
+      k,
+      now,
+    );
+  }
+
+  /** Książki do dokończenia audio przez cron (postęp nie starszy niż maxAgeMs), najświeższe najpierw. */
+  wholeBooks(now: number, maxAgeMs: number, limit: number): { book: string; k: number }[] {
+    this.sql.exec('DELETE FROM audio_books WHERE at < ?', now - maxAgeMs);
+    return this.sql
+      .exec<{ book: string; k: number }>(
+        'SELECT book, k FROM audio_books WHERE at <= ? ORDER BY at DESC LIMIT ?',
+        now,
+        limit,
+      )
+      .toArray();
+  }
+
+  /** Książka ma już całe audio (albo nic do zrobienia) — cron przestaje ją odwiedzać. */
+  doneWholeBook(book: string): void {
+    this.sql.exec('DELETE FROM audio_books WHERE book = ?', book);
   }
 
   /** Po wywołaniu GitHuba: udane -> „dispatched” (z run_id), nieudane -> zwolnienie blokady i zwrot limitu audio. */

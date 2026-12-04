@@ -48,7 +48,7 @@ nic nie trafia na gałąź `books`). Prawdziwe, płatne przetwarzanie dopiero po
 
 | narzędzie           | wejście                                      | wynik (`result.payload` w artefakcie)                                                                                                                                                                      |
 | ------------------- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `book_progress`     | `{book: "45", sentence_id: "g45:c03:s0120"}` | `{k, window, requested, in_progress, deferred, limited, runs, failed, usage}` — jak REST `progress`                                                                                                        |
+| `book_progress`     | `{book: "45", sentence_id: "g45:c03:s0120"}` | `{k, window, requested, in_progress, deferred, limited, runs, failed, usage, jump?, audio?}` — jak REST `progress`                                                                                         |
 | `book_manifest`     | `{book}`                                     | `{book_id, etag, manifest}`                                                                                                                                                                                |
 | `book_batch`        | `{book, n, offset?}`                         | `{book_id, batch, etag, offset, next_offset, total_chars, chunk}` — kawałki po 256 Ki znaków; skleić i `JSON.parse`                                                                                        |
 | `book_search`       | `{query}` (tytuł/autor, 2–120 znaków)        | `{query, source: "gutendex"\|"gitenberg", hits:[{num, title, author, language, downloads, available}]}`                                                                                                    |
@@ -64,6 +64,18 @@ tekstowo bez audio w oknie `k…k+LOOKAHEAD`. Limit audio jest osobny (minuty Gi
 Bajty: API `releases/assets/{id}` (`Accept: application/octet-stream`, token `Contents: read`) → 302 na podpisany adres CDN
 (bez `Authorization`) z nagłówkiem `Range`; gdy CDN odda cały plik (200), Worker trzyma go w pamięci izolatu (`AUDIO_MEM_CACHE_MB`).
 Cache API (`caches.default`) nie działa na `*.workers.dev`, dlatego pamięć izolatu.
+
+Tryb „cała książka” (offline, 04.12.2026, `AUDIO_WHOLE_BOOK="true"`): po oknie czytelnika (zawsze pierwsze, bez limitu
+równoległości) Worker zleca audio pozostałych batchy z gotowym tekstem — od miejsca czytelnika w przód, potem wstecz — najwyżej
+`MAX_AUDIO_IN_FLIGHT` batchy naraz (wszystkie książki; limit 20 równoległych jobów konta GitHub) i `MAX_AUDIO_BATCHES_PER_CALL`
+na wywołanie; dzienny limit `MAX_AUDIO_BATCHES_PER_DAY` (60) z rezerwą `LOOKAHEAD+1` dla okna. Odpowiedź: `audio.whole_book =
+{queued, limited}`. Cron Workera (`*/5 * * * *`) dokańcza audio książek czytanych w ostatnich `AUDIO_WHOLE_BOOK_HOURS` (24 h)
+także przy zamkniętej aplikacji; tekstu (koszt modelu) cron nie zleca.
+
+Przeskok (04.12.2026): czytelnik w batchu `k` za frontem gotowych batchy → zlecany jest tekst batcha `k` (osobny run `book.yml`
+z `audio=true` i `from_sid` = zdanie czytelnika, szybki start audio zaraz po tekście) oraz `k+1…k+LOOKAHEAD`; nigdy dziury
+`1…k-1` (bezpiecznik J8 bez kaskady). Odpowiedź: `k` = batch czytelnika, `jump: {front}`. `book.yml` bez wejścia `from_sid`
+(422) → ponowienie z `audio`, bez `from_sid`.
 
 Transport: Streamable HTTP bez sesji, odpowiedź JSON (wersje 2025-11-25, 2025-06-18, 2025-03-26). Błąd narzędzia = `isError: true`
 (w artefakcie odrzucenie `tool_error`, szczegóły w `error.result.structuredContent`).

@@ -1,5 +1,5 @@
 import { config, type AppEnv, type Config } from './env';
-import type { AudioSettleItem, Coordinator, DailyUsage } from './coordinator';
+import type { AudioSettleItem, Coordinator, DailyUsage, ReserveResult } from './coordinator';
 import {
   dispatchAudio,
   dispatchBatches,
@@ -20,10 +20,12 @@ import {
 } from './audio';
 import {
   audioCandidates,
+  audioWholeBook,
   batchOf,
   expandRange,
   parseSid,
   plan,
+  planFrom,
   readBatches,
   readyFront,
   type ManifestBatch,
@@ -328,22 +330,76 @@ export class Service {
         400,
         'Tego zdania nie ma w żadnym batchu manifestu.',
       );
-    // Bezpiecznik kosztów (J8, 03.12.2026): k nie może wyjść poza front gotowych batchy (najwyższe m, dla którego
-    // batche 1..m są ready). Zdanie z batcha niegotowego (np. stary postęp z pełnych rozdziałów) = czytelnik na
-    // froncie -> najwyżej batche front+1…front+1+LOOKAHEAD, nigdy kaskada w głąb książki.
+    // Bezpiecznik kosztów (J8, 03.12.2026) + przeskok (04.12.2026): czytelnik za frontem gotowych batchy (najwyższe m,
+    // dla którego 1..m są ready) dostaje tekst SWOJEGO batcha i k+1…k+LOOKAHEAD (planFrom), nigdy dziur 1…k-1 — więc bez
+    // kaskady w głąb książki. Batch czytelnika jedzie osobnym runem book.yml z audio=true i from_sid (szybki start audio
+    // zaraz po tekście); limity USD/batchy/dispatchy jak zawsze.
     const chk = await this.checkRuns(num, batches);
     const front = readyFront(batches);
-    const k = Math.min(kSid, front);
-    const p = plan(batches, k, this.cfg.lookahead);
-    const r = await this.dispatchPending(num, k, p, token, false);
+    const k = kSid;
+    const jump = k > front;
+    const p = jump
+      ? planFrom(batches, k, this.cfg.lookahead)
+      : plan(batches, k, this.cfg.lookahead);
+    const kBatch = batches.find((b) => b.n === k);
+    const readerText = kBatch?.status === 'ready';
+    const r = await this.dispatchPending(num, k, p, token, false, {
+      first: jump ? k : undefined,
+      fromSid: sid && !readerText ? String(sentenceId) : undefined,
+    });
     if (this.cfg.audioEnabled) {
       await this.checkAudioRuns(num, batches).catch(() => undefined);
-      // szybki start tylko, gdy czytelnik jest w batchu z gotowym tekstem (k = kSid)
-      const fromSid = sid && k === kSid ? String(sentenceId) : undefined;
+      // szybki start audio.yml tylko, gdy batch czytelnika ma gotowy tekst (inaczej from_sid idzie z book.yml)
+      const fromSid = sid && readerText ? String(sentenceId) : undefined;
       r.audio = await this.dispatchAudioBackfill(num, batches, k, token, r, fromSid);
+      if (this.cfg.audioWholeBook) await this.coord().wantWholeBook(num, k, this.deps.now());
     }
     const runInfo = chk.retried.length ? { retried: chk.retried } : {};
-    return k < kSid ? { ...r, ...runInfo, k_reported: kSid } : { ...r, ...runInfo };
+    return jump ? { ...r, ...runInfo, jump: { front } } : { ...r, ...runInfo };
+  }
+
+  /**
+   * Cron Workera (tryb „cała książka”): dla książek z postępem z ostatnich AUDIO_WHOLE_BOOK_HOURS sprawdza runy audio
+   * i zleca kolejne batche audio (gotowy tekst, audio pending) w granicach MAX_AUDIO_IN_FLIGHT i dziennego limitu.
+   * Tekstu NIE zleca (koszt modelu tylko z postępu czytelnika). Błędy jednej książki nie przerywają pozostałych.
+   */
+  async audioTick(maxBooks = 3): Promise<{ book: string; requested: number[]; error?: string }[]> {
+    if (!this.cfg.audioEnabled || !this.cfg.audioWholeBook || !this.env.GITHUB_TOKEN) return [];
+    const now = this.deps.now();
+    const books = await this.coord().wholeBooks(now, this.cfg.audioWholeBookMs, maxBooks);
+    const out: { book: string; requested: number[]; error?: string }[] = [];
+    for (const { book, k } of books) {
+      try {
+        const m = await this.manifestText(book, 0);
+        const batches = readBatches(JSON.parse(m.body));
+        if (!batches) continue;
+        await this.checkAudioRuns(book, batches);
+        const text: ProgressResult = {
+          book_id: `gutenberg:${book}`,
+          k,
+          window: [],
+          requested: [],
+          in_progress: [],
+          deferred: [],
+          limited: null,
+          runs: [],
+          failed: [],
+          usage: { day: '', batches: 0, dispatches: 0, est_usd: 0, audio_batches: 0 },
+          failed_batches: [],
+          audio: emptyAudio(),
+        };
+        const a = await this.dispatchAudioBackfill(book, batches, k, this.token(), text);
+        out.push({ book, requested: a.requested });
+        // nic do zrobienia i nic w toku: całe audio (z gotowego tekstu) jest albo wstrzymane po porażkach
+        const left = batches.some(
+          (b) => b.status !== 'ready' || (b.audio !== 'ready' && b.audio !== 'failed'),
+        );
+        if (!left) await this.coord().doneWholeBook(book);
+      } catch (e) {
+        out.push({ book, requested: [], error: e instanceof Error ? e.message : String(e) });
+      }
+    }
+    return out;
   }
 
   /** Rezerwuje w Durable Object (blokada + limity) batche `p.pending` i uruchamia dla nich workflow. */
@@ -353,9 +409,10 @@ export class Service {
     p: { window: number[]; pending: number[]; processing: number[] },
     token: string,
     bootstrap: boolean,
+    opts: { first?: number; fromSid?: string } = {},
   ): Promise<ProgressResult> {
     const now = this.deps.now();
-    const r = await this.coord().reserve(num, p.pending, {
+    const ro = {
       now,
       lockTtlMs: this.cfg.lockTtlMs,
       failedHoldMs: this.cfg.failedHoldMs,
@@ -364,7 +421,30 @@ export class Service {
       maxDispatchesPerDay: this.cfg.maxDispatchesPerDay,
       maxUsdPerDay: this.cfg.maxUsdPerDay,
       estUsdPerBatch: this.cfg.estUsdPerBatch,
-    });
+    };
+    // przeskok: batch czytelnika osobnym runem (jego audio rusza zaraz po jego tekście, nie po całej macierzy)
+    const first = opts.first !== undefined && p.pending.includes(opts.first) ? opts.first : null;
+    let r: ReserveResult = await this.coord().reserve(
+      num,
+      first !== null ? [first] : p.pending,
+      ro,
+    );
+    if (first !== null) {
+      const rest = p.pending.filter((n) => n !== first);
+      const left = this.cfg.maxBatchesPerCall - r.reserved.length;
+      if (rest.length) {
+        const r2 = await this.coord().reserve(num, rest, { ...ro, maxPerCall: Math.max(0, left) });
+        r = {
+          reserved: [...r.reserved, ...r2.reserved],
+          ranges: [...r.ranges, ...r2.ranges],
+          inFlight: [...r.inFlight, ...r2.inFlight],
+          deferred: [...r.deferred, ...r2.deferred],
+          failed: [...r.failed, ...r2.failed],
+          limited: r.limited ?? r2.limited,
+          usage: r2.usage,
+        };
+      }
+    }
     const runs: { range: string; run_id: string | null }[] = [];
     const failed: { range: string; error: string }[] = [];
     const settle = [];
@@ -385,7 +465,15 @@ export class Service {
         });
         audio = ar.reserved.length === ns.length;
       }
-      let d = await dispatchBatches(this.cfg, token, this.deps.fetch, num, range, audio);
+      const fromSid =
+        audio && opts.fromSid && opts.first !== undefined && ns.includes(opts.first)
+          ? opts.fromSid
+          : undefined;
+      let d = await dispatchBatches(this.cfg, token, this.deps.fetch, num, range, audio, fromSid);
+      if (!d.ok && d.status === 422 && fromSid) {
+        // book.yml bez wejścia `from_sid` -> ponów z audio, bez szybkiego startu
+        d = await dispatchBatches(this.cfg, token, this.deps.fetch, num, range, audio);
+      }
       let audioSent = audio === true && d.ok;
       if (!d.ok && d.status === 422 && audio !== undefined) {
         // book.yml bez wejścia `audio` (workflow sprzed audio) -> „Unexpected inputs”; ponów bez niego
@@ -433,8 +521,11 @@ export class Service {
   }
 
   /**
-   * Uzupełnianie audio (audio.yml) dla batchy gotowych tekstowo bez audio, w oknie max(1,k)…k+LOOKAHEAD.
-   * Osobny dzienny limit MAX_AUDIO_BATCHES_PER_DAY; błąd zlecenia audio nigdy nie psuje odpowiedzi tekstowej.
+   * Uzupełnianie audio (audio.yml) dla batchy gotowych tekstowo bez audio:
+   *  1) okno czytelnika max(1,k)…k+LOOKAHEAD — zawsze pierwsze, bez limitu równoległości (tylko dzienny limit audio);
+   *  2) tryb „cała książka” (AUDIO_WHOLE_BOOK) — reszta książki od miejsca czytelnika, najwyżej MAX_AUDIO_IN_FLIGHT batchy
+   *     naraz (wszystkie książki) i z dziennego limitu pomniejszonego o rezerwę na okno (LOOKAHEAD+1).
+   * Razem najwyżej MAX_AUDIO_BATCHES_PER_CALL na wywołanie. Błąd zlecenia audio nigdy nie psuje odpowiedzi tekstowej.
    */
   private async dispatchAudioBackfill(
     num: string,
@@ -447,17 +538,37 @@ export class Service {
     const out: AudioProgress = text.audio ?? emptyAudio();
     const now = this.deps.now();
     const skip = new Set([...text.requested, ...out.with_text]);
-    const cands = audioCandidates(batches, k, this.cfg.lookahead).filter((n) => !skip.has(n));
-    if (!cands.length) return out;
-    const ar = await this.coord().reserveAudio(num, cands, {
+    const near = audioCandidates(batches, k, this.cfg.lookahead).filter((n) => !skip.has(n));
+    const far = this.cfg.audioWholeBook
+      ? audioWholeBook(batches, k, this.cfg.lookahead).filter((n) => !skip.has(n))
+      : [];
+    if (!near.length && !far.length) return out;
+    const base = {
       now,
       lockTtlMs: this.cfg.audioLockTtlMs,
       failedHoldMs: this.cfg.failedHoldMs,
-      maxPerCall: this.cfg.maxBatchesPerCall,
-      maxAudioPerDay: this.cfg.maxAudioBatchesPerDay,
-    });
+    };
+    const perCall = this.cfg.maxAudioBatchesPerCall;
+    const ar = near.length
+      ? await this.coord().reserveAudio(num, near, {
+          ...base,
+          maxPerCall: perCall,
+          maxAudioPerDay: this.cfg.maxAudioBatchesPerDay,
+        })
+      : null;
+    const left = perCall - (ar?.reserved.length ?? 0);
+    const wr =
+      far.length && left > 0
+        ? await this.coord().reserveAudio(num, far, {
+            ...base,
+            maxPerCall: left,
+            maxAudioPerDay: Math.max(0, this.cfg.maxAudioBatchesPerDay - (this.cfg.lookahead + 1)),
+            maxInFlight: this.cfg.maxAudioInFlight,
+          })
+        : null;
     const settle: AudioSettleItem[] = [];
-    for (const range of ar.ranges) {
+    const ranges = [...(ar?.ranges ?? []), ...(wr?.ranges ?? [])];
+    for (const range of ranges) {
       const withReader = fromSid !== undefined && expandRange(range).includes(k);
       const d = await dispatchAudio(
         this.cfg,
@@ -474,10 +585,26 @@ export class Service {
       } else out.failed.push({ range, error: d.error ?? 'dispatch_failed' });
     }
     if (settle.length) text.usage.audio_batches = await this.coord().settleAudio(num, settle, now);
-    out.in_progress = [...new Set([...out.in_progress, ...ar.inFlight])].sort((a, b) => a - b);
-    out.deferred = ar.deferred;
-    out.failed_batches = ar.failed;
-    out.limited = ar.limited;
+    out.in_progress = [
+      ...new Set([...out.in_progress, ...(ar?.inFlight ?? []), ...(wr?.inFlight ?? [])]),
+    ].sort((a, b) => a - b);
+    if (ar) {
+      out.deferred = ar.deferred;
+      out.limited = ar.limited;
+    }
+    out.failed_batches = [...new Set([...(ar?.failed ?? []), ...(wr?.failed ?? [])])].sort(
+      (a, b) => a - b,
+    );
+    if (this.cfg.audioWholeBook) {
+      // reszta książki czekająca na wolne miejsce (MAX_AUDIO_IN_FLIGHT / per call / dzienny limit) — dokończy cron
+      const reserved = new Set(wr?.reserved ?? []);
+      const flying = new Set(wr?.inFlight ?? []);
+      const held = new Set(wr?.failed ?? []);
+      out.whole_book = {
+        queued: far.filter((n) => !reserved.has(n) && !flying.has(n) && !held.has(n)),
+        limited: wr ? wr.limited : far.length ? 'per_call' : null,
+      };
+    }
     return out;
   }
 
@@ -708,8 +835,8 @@ export interface ProgressResult {
   usage: DailyUsage;
   /** true = manifestu nie było; zlecono batche startowe (pipeline założy manifest) */
   bootstrap?: boolean;
-  /** batch zgłoszonego zdania, gdy k przycięto do frontu gotowych batchy (J8) */
-  k_reported?: number;
+  /** przeskok: czytelnik w batchu k za frontem gotowych batchy (front = najwyższe m z 1..m ready) */
+  jump?: { front: number };
   /** z okna: batche wstrzymane po MAX_ATTEMPTS nieudanych przebiegach (status failed, FAILED_HOLD_SECONDS) */
   failed_batches: number[];
   /** batche ponowione automatycznie w tym wywołaniu po nieudanym runie */
@@ -729,6 +856,8 @@ export interface AudioProgress {
   deferred: number[];
   failed_batches: number[];
   limited: string | null;
+  /** tryb „cała książka”: batche z gotowym tekstem czekające na audio (kolejność od czytelnika) i powód czekania */
+  whole_book?: { queued: number[]; limited: string | null };
 }
 
 function emptyAudio(): AudioProgress {

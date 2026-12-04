@@ -112,6 +112,7 @@ export async function dispatchBatches(
   bookNum: string,
   range: string,
   audio?: boolean,
+  fromSid?: string,
 ): Promise<DispatchResult> {
   // Wejścia book.yml: book_id i batches (kontrakt) oraz mock jawnie (w formularzu domyślnie true).
   // mock="false" = prawdziwy, PŁATNY przebieg (Claude API); włączany tylko przez DISPATCH_MOCK="false".
@@ -123,6 +124,9 @@ export async function dispatchBatches(
     mock: cfg.dispatchMock ? 'true' : 'false',
   };
   if (audio !== undefined) inputs.audio = audio ? 'true' : 'false';
+  // from_sid (przeskok, 04.12.2026): batch czytelnika bez gotowego tekstu -> book.yml przekazuje zdanie do audio.yml
+  // (szybki start zaraz po tekście). Tylko z audio=true; book.yml bez tego wejścia -> 422 i ponowienie bez niego.
+  if (audio && fromSid) inputs.from_sid = fromSid;
   return dispatchWorkflow(cfg, token, doFetch, cfg.workflow, inputs);
 }
 

@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:workers';
 import { expect } from 'vitest';
-import { createHandler } from '../src/index';
+import { createHandler, createScheduled } from '../src/index';
 import type { AppEnv } from '../src/env';
 
 /** Atrapa GitHuba: manifesty i batche z pamięci, rejestr wywołań dispatch. Żadnych prawdziwych połączeń. */
@@ -69,6 +69,8 @@ export class FakeGitHub {
   cdnExpired = 0;
   /** book.yml bez wejścia `audio` (stary workflow) -> 422 dla dispatchu z audio */
   rejectAudioInput = false;
+  /** book.yml bez wejścia `from_sid` (workflow sprzed przeskoku) -> 422 dla dispatchu z from_sid */
+  rejectFromSidInput = false;
   /** workflowy, których nie ma (404 przy dispatchu) */
   missingWorkflows = new Set<string>();
   /** wywołania z opcją redirect (sprawdzenie redirect: 'manual') */
@@ -154,6 +156,10 @@ export class FakeGitHub {
       const inputs = (body as { inputs?: Record<string, string> } | null)?.inputs ?? {};
       if (this.rejectAudioInput && disp[1] === 'book.yml' && 'audio' in inputs)
         return new Response('{"message":"Unexpected inputs provided: [\\"audio\\"]"}', {
+          status: 422,
+        });
+      if (this.rejectFromSidInput && disp[1] === 'book.yml' && 'from_sid' in inputs)
+        return new Response('{"message":"Unexpected inputs provided: [\\"from_sid\\"]"}', {
           status: 422,
         });
       if (this.failNextDispatch > 0) {
@@ -267,7 +273,9 @@ export function setup(overrides: Partial<AppEnv> = {}) {
   const e = { ...(env as unknown as AppEnv), ALLOWED_BOOKS: `45,${book}`, ...overrides } as AppEnv;
   const handler = createHandler({ fetch: gh.fetch as typeof fetch, now: clock.fn });
   const call = (req: Request) => handler(req, e);
-  return { gh, clock, book, env: e, call };
+  const sched = createScheduled({ fetch: gh.fetch as typeof fetch, now: clock.fn });
+  const cron = () => sched(e);
+  return { gh, clock, book, env: e, call, cron };
 }
 
 export const REST = 'https://eg-batches.example.workers.dev';

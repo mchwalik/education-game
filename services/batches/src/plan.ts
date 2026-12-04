@@ -156,3 +156,42 @@ export function audioCandidates(batches: ManifestBatch[], k: number, lookahead: 
     .map((b) => b.n)
     .sort((a, b) => a - b);
 }
+
+/**
+ * Okno tekstu po przeskoku (04.12.2026): czytelnik w batchu k za frontem gotowych batchy -> tylko batche k…k+lookahead
+ * (bez dziur 1…k-1, czyli bez kaskady w głąb książki). Kolejność: od batcha czytelnika.
+ */
+export function planFrom(batches: ManifestBatch[], k: number, lookahead: number): Plan {
+  const window: number[] = [];
+  const pending: number[] = [];
+  const processing: number[] = [];
+  for (const b of batches) {
+    if (b.n < k || b.n > k + lookahead) continue;
+    window.push(b.n);
+    if (b.status === 'pending') pending.push(b.n);
+    else if (b.status === 'processing') processing.push(b.n);
+  }
+  return { k, window, pending, processing };
+}
+
+/**
+ * Tryb „cała książka” (offline, 04.12.2026): pozostałe batche gotowe tekstowo bez audio ready/processing, POZA oknem
+ * max(1,k)…k+lookahead (okno obsługuje audioCandidates z priorytetem). Kolejność od miejsca czytelnika: najpierw dalej
+ * w przód (k+lookahead+1 … koniec), potem przeczytane wstecz (k-1 … 1).
+ */
+export function audioWholeBook(batches: ManifestBatch[], k: number, lookahead: number): number[] {
+  const lo = Math.max(1, k);
+  const hi = k + lookahead;
+  const free = batches.filter(
+    (b) => b.status === 'ready' && b.audio !== 'ready' && b.audio !== 'processing',
+  );
+  const ahead = free
+    .filter((b) => b.n > hi)
+    .map((b) => b.n)
+    .sort((a, b) => a - b);
+  const behind = free
+    .filter((b) => b.n < lo)
+    .map((b) => b.n)
+    .sort((a, b) => b - a);
+  return [...ahead, ...behind];
+}

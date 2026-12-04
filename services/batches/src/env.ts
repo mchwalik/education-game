@@ -54,6 +54,17 @@ export interface AppEnv {
   AUDIO_WORKFLOW?: string;
   /** Dzienny limit batchy audio (book.yml z audio=true + audio.yml); niezależny od limitu USD modelu. */
   MAX_AUDIO_BATCHES_PER_DAY?: string;
+  /**
+   * "true" (domyślnie) = tryb „cała książka” (offline): po oknie czytelnika zlecane jest audio WSZYSTKICH batchy z gotowym
+   * tekstem (od miejsca czytelnika), z limitem równoległości MAX_AUDIO_IN_FLIGHT; cron Workera dokańcza bez aplikacji.
+   */
+  AUDIO_WHOLE_BOOK?: string;
+  /** Tryb „cała książka”: najwyżej tyle batchy audio naraz (wszystkie książki); okno czytelnika nie jest tym limitowane. */
+  MAX_AUDIO_IN_FLIGHT?: string;
+  /** Batchy audio na jedno wywołanie (okno czytelnika + cała książka razem). */
+  MAX_AUDIO_BATCHES_PER_CALL?: string;
+  /** Ile godzin po ostatnim postępie cron dokańcza audio książki. */
+  AUDIO_WHOLE_BOOK_HOURS?: string;
   /** Blokada zleconego audio (s); trwający run przedłuża ją jak przy tekście. */
   AUDIO_LOCK_TTL_SECONDS?: string;
   /** Maks. bajtów MP3 na jedno wywołanie book_audio (196608 B = 262144 znaków base64). */
@@ -111,6 +122,10 @@ export interface Config {
   audioEnabled: boolean;
   audioWorkflow: string;
   maxAudioBatchesPerDay: number;
+  audioWholeBook: boolean;
+  maxAudioInFlight: number;
+  maxAudioBatchesPerCall: number;
+  audioWholeBookMs: number;
   audioLockTtlMs: number;
   mcpAudioChunkBytes: number;
   audioMetaCacheMs: number;
@@ -153,7 +168,12 @@ export function config(env: AppEnv): Config {
     allowedOrigins: list(env.ALLOWED_ORIGINS),
     audioEnabled: (env.AUDIO_ENABLED ?? 'true').trim().toLowerCase() !== 'false',
     audioWorkflow: env.AUDIO_WORKFLOW || 'audio.yml',
-    maxAudioBatchesPerDay: num(env.MAX_AUDIO_BATCHES_PER_DAY, 20),
+    // 04.12.2026: cała książka w jeden dzień (Anne = 28 batchy) z zapasem na drugą książkę i ponowienia
+    maxAudioBatchesPerDay: num(env.MAX_AUDIO_BATCHES_PER_DAY, 60),
+    audioWholeBook: (env.AUDIO_WHOLE_BOOK ?? 'true').trim().toLowerCase() !== 'false',
+    maxAudioInFlight: Math.max(1, num(env.MAX_AUDIO_IN_FLIGHT, 3)),
+    maxAudioBatchesPerCall: Math.max(1, num(env.MAX_AUDIO_BATCHES_PER_CALL, 4)),
+    audioWholeBookMs: num(env.AUDIO_WHOLE_BOOK_HOURS, 24) * 3_600_000,
     audioLockTtlMs: num(env.AUDIO_LOCK_TTL_SECONDS, 3600) * 1000,
     // wielokrotność 3 -> base64 bez dopełnienia w środku pliku (kawałki można skleić po zdekodowaniu albo przed)
     mcpAudioChunkBytes:

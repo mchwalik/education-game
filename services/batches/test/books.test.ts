@@ -242,26 +242,73 @@ describe('reguła wyprzedzenia LOOKAHEAD=1 (produkcja od 03.12.2026)', () => {
   });
 });
 
-describe('bezpiecznik J8: k przycięte do frontu gotowych batchy', () => {
-  it('zdanie z niegotowego batcha 8 przy gotowych 1-2 -> tylko batch 3 (k=2, k_reported=8)', async () => {
-    const t = setup({ LOOKAHEAD: '1' });
+describe('przeskok (J8 + 04.12.2026): czytelnik za frontem gotowych batchy', () => {
+  const bookInputs = (t: ReturnType<typeof setup>) =>
+    t.gh
+      .dispatches()
+      .filter((c) => c.url.includes('/workflows/book.yml/'))
+      .map((c) => (c.body as { inputs: Record<string, string> }).inputs);
+
+  it('zdanie z niegotowego batcha 8 przy gotowych 1-2 -> najpierw tekst 8 (osobny run, audio + from_sid), potem 9; bez 3-7', async () => {
+    const t = setup({ LOOKAHEAD: '1', AUDIO_ENABLED: 'true' });
     t.gh.setManifest(t.book, ['ready', 'ready', ...Array<'pending'>(7).fill('pending')]);
-    const r = await t.call(progress(t.book, `g${t.book}:c08:s0001`));
+    const sid = `g${t.book}:c08:s0120`;
+    const r = await t.call(progress(t.book, sid));
     expect(await r.json()).toMatchObject({
-      k: 2,
-      k_reported: 8,
-      window: [1, 2, 3],
-      requested: [3],
+      k: 8,
+      jump: { front: 2 },
+      window: [8, 9],
+      requested: [8, 9],
       deferred: [],
+      audio: { with_text: [8, 9] },
     });
-    expect(t.gh.dispatches()).toHaveLength(1);
+    expect(bookInputs(t)).toEqual([
+      { book_id: `gutenberg:${t.book}`, batches: '8', mock: 'false', audio: 'true', from_sid: sid },
+      { book_id: `gutenberg:${t.book}`, batches: '9', mock: 'false', audio: 'true' },
+    ]);
   });
 
-  it('dziura w gotowych (1 ready, 2 pending, 3 ready) -> front=1, zleca tylko 2', async () => {
-    const t = setup({ LOOKAHEAD: '1' });
+  it('book.yml bez wejścia from_sid (422) -> ponowienie z audio, bez from_sid', async () => {
+    const t = setup({ LOOKAHEAD: '1', AUDIO_ENABLED: 'true' });
+    t.gh.rejectFromSidInput = true;
+    t.gh.setManifest(t.book, ['ready', 'ready', ...Array<'pending'>(7).fill('pending')]);
+    const r = await t.call(progress(t.book, `g${t.book}:c08:s0001`));
+    expect(await r.json()).toMatchObject({ requested: [8, 9], audio: { with_text: [8, 9] } });
+    const d = bookInputs(t);
+    expect(d).toHaveLength(3);
+    expect(d[0]).toHaveProperty('from_sid');
+    expect(d[1]).toMatchObject({ batches: '8', audio: 'true' });
+    expect(d[1]).not.toHaveProperty('from_sid');
+  });
+
+  it('dziura w gotowych (1 ready, 2 pending, 3 ready) -> k=3, zleca tylko 4 (nie 2); audio batcha 3 z from_sid', async () => {
+    const t = setup({ LOOKAHEAD: '1', AUDIO_ENABLED: 'true' });
     t.gh.setManifest(t.book, ['ready', 'pending', 'ready', 'pending', 'pending']);
-    const r = await t.call(progress(t.book, `g${t.book}:c03:s0001`));
-    expect(await r.json()).toMatchObject({ k: 1, k_reported: 3, requested: [2] });
+    const sid = `g${t.book}:c03:s0001`;
+    const r = await t.call(progress(t.book, sid));
+    expect(await r.json()).toMatchObject({ k: 3, jump: { front: 1 }, requested: [4] });
+    const a = t.gh
+      .dispatches()
+      .filter((c) => c.url.includes('/workflows/audio.yml/'))
+      .map((c) => (c.body as { inputs: Record<string, string> }).inputs);
+    expect(a[0]).toEqual({ book: t.book, batches: '3', from_sid: sid });
+  });
+
+  it('limit USD obowiązuje także przy przeskoku', async () => {
+    const t = setup({
+      AUDIO_ENABLED: 'true',
+      LOOKAHEAD: '3',
+      MAX_USD_PER_DAY: '0.9',
+      EST_USD_PER_BATCH: '0.45',
+    });
+    t.gh.setManifest(t.book, ['ready', ...Array<'pending'>(9).fill('pending')]);
+    const r = await t.call(progress(t.book, `g${t.book}:c06:s0001`));
+    expect(await r.json()).toMatchObject({
+      k: 6,
+      requested: [6, 7],
+      deferred: [8, 9],
+      limited: 'daily_usd',
+    });
   });
 });
 
