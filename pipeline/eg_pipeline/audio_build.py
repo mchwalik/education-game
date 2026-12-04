@@ -11,7 +11,7 @@ Timingi wyrazów: fonemy zdania (espeak całego zdania — naturalna prozodia) d
 (`difflib`, bez akcentów) -> każdy fonem ma indeks tokenu `ti` -> czas wyrazu = od pierwszego do ostatniego fonemu.
 Każdy token zdania dostaje [ti, start, end]; gdy dopasowanie jest słabe, `words: null`.
 
-Kodowanie (mp3codec.py: libmp3lame przez ctypes, bajty jak ffmpeg; ffmpeg awaryjnie): każde zdanie osobno, MP3 CBR 24 kbps, mono, 24 kHz (MPEG-2 Layer III: ramka 576 próbek = 72 B, bez paddingu),
+Kodowanie (mp3codec.py: libmp3lame przez ctypes, bajty jak ffmpeg; ffmpeg awaryjnie): każde zdanie osobno, MP3 CBR 32 kbps, mono, 24 kHz (MPEG-2 Layer III: ramka 576 próbek = 96 B, bez paddingu),
 bez ID3/Xing, bez rezerwuaru bitów -> każdy wycinek b0..b1 dekoduje się samodzielnie; plik batcha = konkatenacja bajtów zdań.
 Opóźnienie kodera+dekodera (LAME 576 + 529 = 1105 próbek przy dekodowaniu bez nagłówka LAME) jest mierzone na starcie
 (`measure_encoder_delay`), zapisywane w `encoder_delay` i dodane do czasów wyrazów; `dur` = ramki × 576 / 24000 (dokładnie
@@ -62,9 +62,9 @@ from .batches import batch_filename, parse_batches
 
 # --- stałe kontraktu ----------------------------------------------------------------------------------------------------
 SAMPLE_RATE = 24000
-BITRATE = 24000  # od 04.12.2026 (wcześniej 32000; stare batche 32k zostają odtwarzalne — pole `bitrate` w meta)
+BITRATE = 32000  # 32 kbps (decyzja 04.12.2026 po odsłuchu 32/24/16; batche 24k zostają odtwarzalne — pole `bitrate` w meta)
 FRAME_SAMPLES = 576  # MPEG-2 Layer III
-FRAME_BYTES = 72 * BITRATE // SAMPLE_RATE  # 72 B, bez bitu paddingu (72 × BITRATE / 24000 musi być całkowite)
+FRAME_BYTES = 72 * BITRATE // SAMPLE_RATE  # 96 B, bez bitu paddingu (72 × BITRATE / 24000 musi być całkowite)
 # indeksy w nagłówku ramki MPEG-2 Layer III (ISO 13818-3): bitrate (kbps) i częstotliwość próbkowania (Hz)
 _MPEG2_L3_KBPS = (0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160)
 _MPEG2_RATES = (22050, 24000, 16000)

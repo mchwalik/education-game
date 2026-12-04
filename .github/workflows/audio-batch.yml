@@ -305,7 +305,7 @@ jobs:
           if ! gh release view "$tag" >/dev/null 2>&1; then
             # NIE draft (Worker szuka przez /releases/tags/{tag}); prerelease OK. Równoległe joby: drugi create się nie uda, bo release już jest — wtedy wystarczy, że istnieje
             gh release create "$tag" --target "$SHA" --prerelease --latest=false --title "Audio: książka $NUM" \
-              --notes "Audio TTS ($EG_TTS_ENGINE; MP3 24 kbps mono 24 kHz) dla batchy książki $NUM; metadane: gałąź $TARGET_BRANCH, books/$NUM/audio/NNN.json." \
+              --notes "Audio TTS ($EG_TTS_ENGINE; MP3 32 kbps mono 24 kHz) dla batchy książki $NUM; metadane: gałąź $TARGET_BRANCH, books/$NUM/audio/NNN.json." \
               || gh release view "$tag" >/dev/null
           fi
           for attempt in 1 2 3; do

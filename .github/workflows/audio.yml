@@ -1,12 +1,12 @@
 name: audio
 
 # Audio TTS dla batchy książki (KONTRAKT-AUDIO, 04.12.2026). Silnik produkcyjny od 04.12.2026: Phonon 31m (głos Easton),
-# MP3 CBR 24 kbps mono 24 kHz; Kokoro tylko jawnie (engine=kokoro albo zmienna repo EG_TTS_ENGINE=kokoro).
+# MP3 CBR 32 kbps mono 24 kHz; Kokoro tylko jawnie (engine=kokoro albo zmienna repo EG_TTS_ENGINE=kokoro).
 #  - workflow_dispatch: ręcznie (uzupełnienie istniejących batchy, regeneracja po zmianie głosu: force=true)
 #  - workflow_call: z book.yml (job `audio` po `build`, dla świeżo zbudowanych batchy)
 # Jeden batch = audio-batch.yml: tekst zdań z books/<num>/batches/NNN.json (gałąź docelowa) -> zdania dzielone na N shardów
 # (N z długości tekstu, `audio_build plan`) syntetyzowanych RÓWNOLEGLE na osobnych runnerach (Phonon 31m / Kokoro) ->
-# job scalający składa plik bNNN.mp3 (konkatenacja MP3 CBR 24 kbps mono 24 kHz zdań w kolejności batcha) jako asset release
+# job scalający składa plik bNNN.mp3 (konkatenacja MP3 CBR 32 kbps mono 24 kHz zdań w kolejności batcha) jako asset release
 # `audio-g<num>` + metadane books/<num>/audio/NNN.json + pole `audio` w manifeście (kolejność: asset -> meta -> manifest).
 # Cache: środowisko audio, model+głosy (klucz = wersja modelu), gotowe zdania (ponowienie syntetyzuje tylko brakujące).
 # Kod: pipeline/eg_pipeline/audio_build.py. Głos: pole `voice` > zmienna repo EG_VOICE > af_heart.
@@ -249,7 +249,7 @@ jobs:
           tag="audio-g$NUM"; [ "$TARGET_BRANCH" != "books" ] && tag="$tag-$TARGET_BRANCH"
           if ! gh release view "$tag" >/dev/null 2>&1; then
             gh release create "$tag" --target "$SHA" --prerelease --latest=false --title "Audio: książka $NUM" \
-              --notes "Audio TTS ($EG_TTS_ENGINE; MP3 24 kbps mono 24 kHz) dla batchy książki $NUM; metadane: gałąź $TARGET_BRANCH, books/$NUM/audio/NNN.json." \
+              --notes "Audio TTS ($EG_TTS_ENGINE; MP3 32 kbps mono 24 kHz) dla batchy książki $NUM; metadane: gałąź $TARGET_BRANCH, books/$NUM/audio/NNN.json." \
               || gh release view "$tag" >/dev/null
           fi
           for attempt in 1 2 3; do
@@ -311,7 +311,7 @@ jobs:
           asset="out/audio/b$(printf '%03d' "$BATCH").mp3"
           if ! gh release view "$tag" >/dev/null 2>&1; then
             gh release create "$tag" --target "$SHA" --prerelease --latest=false --title "Audio: książka $NUM" \
-              --notes "Audio TTS ($EG_TTS_ENGINE; MP3 24 kbps mono 24 kHz) dla batchy książki $NUM; metadane: gałąź $TARGET_BRANCH, books/$NUM/audio/NNN.json." \
+              --notes "Audio TTS ($EG_TTS_ENGINE; MP3 32 kbps mono 24 kHz) dla batchy książki $NUM; metadane: gałąź $TARGET_BRANCH, books/$NUM/audio/NNN.json." \
               || gh release view "$tag" >/dev/null
           fi
           for attempt in 1 2 3; do

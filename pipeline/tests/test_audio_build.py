@@ -166,20 +166,20 @@ def test_lame_ctypes_bytes_identical_to_ffmpeg(monkeypatch):
     assert mp3codec.encoder_delay(32) == mp3codec.encoder_delay(ab.BITRATE // 1000)
 
 
-def test_format_constants_24k():
-    assert ab.BITRATE == 24000 and ab.FRAME_BYTES == 72 and ab.FRAME_HDR2 == 0x34
-    assert "24k" in ab.FFMPEG_ENCODE and mp3codec.DEFAULT_KBPS == ab.BITRATE // 1000
+def test_format_constants_32k():
+    assert ab.BITRATE == 32000 and ab.FRAME_BYTES == 96 and ab.FRAME_HDR2 == 0x44
+    assert "32k" in ab.FFMPEG_ENCODE and mp3codec.DEFAULT_KBPS == ab.BITRATE // 1000
 
 
 def test_check_frames_rejects_id3_and_partial():
     with pytest.raises(ValueError):
         ab.check_frames(b"ID3" + b"\0" * 93)
     with pytest.raises(ValueError):
-        ab.check_frames(b"\xff\xf3\x34\xc4" + b"\0" * 50)
-    with pytest.raises(ValueError):  # ramka 32 kbps (stary format) przy kontroli 24 kbps
-        ab.check_frames(b"\xff\xf3\x44\xc4" + b"\0" * 68)
-    ab.check_frames(b"\xff\xf3\x34\xc4" + b"\0" * 68)
-    reservoir = bytearray(b"\xff\xf3\x34\xc4" + b"\0" * 68)
+        ab.check_frames(b"\xff\xf3\x44\xc4" + b"\0" * 50)
+    with pytest.raises(ValueError):  # ramka 24 kbps przy kontroli 32 kbps
+        ab.check_frames(b"\xff\xf3\x34\xc4" + b"\0" * 92)
+    ab.check_frames(b"\xff\xf3\x44\xc4" + b"\0" * 92)
+    reservoir = bytearray(b"\xff\xf3\x44\xc4" + b"\0" * 92)
     reservoir[4] = 7
     with pytest.raises(ValueError):
         ab.check_frames(bytes(reservoir))
@@ -335,9 +335,9 @@ def test_assign_shards_balanced_and_deterministic():
 
 
 def test_validate_meta_catches_errors():
-    meta = {"v": 1, "book": "45", "n": 1, "voice": "af_heart", "format": "mp3", "bitrate": 24000, "sample_rate": 24000,
-            "bytes": 144, "asset": "b001.mp3", "release": "audio-g45", "created": "2026-12-04T10:00:00Z",
-            "sentences": [{"sid": "g45:c01:s0001", "b0": 0, "b1": 144, "dur": 0.048, "words": [[0, 0.0, 0.04]]}]}
+    meta = {"v": 1, "book": "45", "n": 1, "voice": "af_heart", "format": "mp3", "bitrate": 32000, "sample_rate": 24000,
+            "bytes": 192, "asset": "b001.mp3", "release": "audio-g45", "created": "2026-12-04T10:00:00Z",
+            "sentences": [{"sid": "g45:c01:s0001", "b0": 0, "b1": 192, "dur": 0.048, "words": [[0, 0.0, 0.04]]}]}
     assert ab.validate_meta(meta) == []
     bad = json.loads(json.dumps(meta))
     bad["sentences"][0]["b1"] = 150
