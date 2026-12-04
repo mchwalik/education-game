@@ -25,7 +25,9 @@ Polecenia (workflow `.github/workflows/audio.yml`):
     python3 -m eg_pipeline.audio_build quick-target --book 45 --batches 3-6 --from-sid g45:c03:s0120  # szybki start
     python -m eg_pipeline.audio_build build   --book 45 --batch 3 --out out/audio [--batch-file f.json] [--verify]
     python3 -m eg_pipeline.audio_build publish --book 45 --batch 3 --out out/audio  # audio/NNN.json + manifest ready
-Zmienne: EG_VOICE (domyślnie af_heart), EG_AUDIO_MODELS, EG_AUDIO_CACHE, EG_AUDIO_DEADLINE_SECONDS, GH_TOKEN, REPO, TARGET_BRANCH.
+Zmienne: EG_VOICE (domyślnie af_heart), EG_AUDIO_MODELS, EG_AUDIO_CACHE, EG_AUDIO_DEADLINE_SECONDS, GH_TOKEN, REPO, TARGET_BRANCH,
+EG_AUDIO_PROCS (procesy syntezy w jobie; domyślnie liczba rdzeni, 1 = bez puli), EG_AUDIO_ORT_THREADS (wątki onnxruntime na
+proces; domyślnie 1 — wynik bajtowo ten sam przy każdej liczbie procesów).
 """
 
 from __future__ import annotations
@@ -42,7 +44,9 @@ import sys
 import tempfile
 import time
 import urllib.request
-from concurrent.futures import ThreadPoolExecutor
+import multiprocessing
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+from concurrent.futures.process import BrokenProcessPool
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -387,13 +391,42 @@ def ensure_models(d: Path | None = None, verify: bool = True) -> tuple[Path, Pat
 
 
 # --- silnik -------------------------------------------------------------------------------------------------------------
-class Engine:
-    """Proces rezydentny: model ładowany raz na job."""
+def cpu_count() -> int:
+    try:
+        return max(1, len(os.sched_getaffinity(0)))
+    except (AttributeError, OSError):
+        return max(1, os.cpu_count() or 1)
 
-    def __init__(self, model_path: Path, voices_path: Path, voice: str = DEFAULT_VOICE) -> None:
+
+def audio_procs() -> int:
+    """Liczba procesów syntezy w jobie: EG_AUDIO_PROCS albo liczba rdzeni (2 vCPU runnera -> 2)."""
+    raw = (os.environ.get("EG_AUDIO_PROCS") or "").strip()
+    return max(1, int(raw)) if raw else cpu_count()
+
+
+def ort_threads() -> int:
+    """Wątki onnxruntime na proces: EG_AUDIO_ORT_THREADS, domyślnie 1. Stała liczba wątków = deterministyczne sumy
+    w ORT, więc bajty MP3 i czasy wyrazów nie zależą od liczby procesów ani rdzeni runnera."""
+    raw = (os.environ.get("EG_AUDIO_ORT_THREADS") or "").strip()
+    return max(0, int(raw)) if raw else 1
+
+
+class Engine:
+    """Proces rezydentny: model ładowany raz na job (w trybie puli: raz na proces roboczy)."""
+
+    def __init__(self, model_path: Path, voices_path: Path, voice: str = DEFAULT_VOICE, threads: int | None = None) -> None:
+        """`threads` = intra_op_num_threads sesji onnxruntime (None = ort_threads(); 0 = domyślne ORT)."""
+        import onnxruntime as ort
         from kokoro_onnx import Kokoro
 
-        self.k = Kokoro(str(model_path), str(voices_path))
+        threads = ort_threads() if threads is None else threads
+        so = ort.SessionOptions()
+        if threads > 0:
+            so.intra_op_num_threads = threads
+            so.inter_op_num_threads = 1
+        sess = ort.InferenceSession(str(model_path), so, providers=["CPUExecutionProvider"])
+        self.k = Kokoro.from_session(sess, str(voices_path))
+        self.threads = threads
         outs = [o.name for o in self.k.sess.get_outputs()]
         if len(outs) < 2:
             raise RuntimeError(f"model bez wyjścia durations (wyjścia: {outs}) — potrzebny eksport timestamped")
@@ -501,6 +534,118 @@ def synth_sentence(engine: Engine, sentence: dict) -> tuple[object, list[list[fl
     return audio, words, ph2, q
 
 
+# --- pula procesów syntezy ----------------------------------------------------------------------------------------------
+_W: dict = {}  # stan procesu roboczego: silnik i czas ładowania modelu
+
+
+def _engine_factory(model_path: str, voices_path: str, voice: str, threads: int) -> "Engine":
+    return Engine(Path(model_path), Path(voices_path), voice, threads)
+
+
+def _worker_init(factory, args: tuple) -> None:
+    t0 = time.time()
+    _W["engine"] = factory(*args)
+    _W["load_s"] = time.time() - t0
+
+
+def store_sentence(cache_dir: Path, key: str, audio, words, ph, q) -> None:
+    """Zdanie do cache: MP3 + JSON (words, fonemy, jakość); .mp3 przez .part -> atomowo."""
+    mp3 = encode_mp3(audio)
+    (cache_dir / f"{key}.json").write_text(json.dumps({"words": words, "phonemes": ph, "q": q}, ensure_ascii=False))
+    tmp = cache_dir / f"{key}.mp3.part"
+    tmp.write_bytes(mp3)
+    tmp.replace(cache_dir / f"{key}.mp3")
+
+
+def _worker_sentence(cache_dir: str, key: str, sentence: dict) -> dict:
+    """Synteza + kodowanie + zapis do cache w procesie roboczym (zdania są niezależne: wynik nie zależy od procesu)."""
+    import resource
+
+    a = time.time()
+    audio, words, ph, q = synth_sentence(_W["engine"], sentence)
+    synth = time.time() - a
+    store_sentence(Path(cache_dir), key, audio, words, ph, q)
+    return {"key": key, "synth_s": synth, "pid": os.getpid(), "load_s": _W["load_s"],
+            "rss_mb": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024}
+
+
+class SynthPool:
+    """N procesów roboczych (spawn), w każdym własny silnik (model ładowany raz na proces, ORT z `ort_threads()` wątkami).
+    Proces startuje leniwie (przy pierwszym zdaniu do syntezy) — batch w całości z cache nie ładuje modelu ani razu.
+    `factory(*args)` musi dać się zserializować (funkcja modułu); domyślnie Engine z plików modelu."""
+
+    def __init__(self, procs: int, factory=None, args: tuple = ()) -> None:
+        self.procs = max(1, int(procs))
+        self.factory = factory or _engine_factory
+        self.args = args
+        self._ex: ProcessPoolExecutor | None = None
+
+    @classmethod
+    def for_models(cls, procs: int, model_path: Path, voices_path: Path, voice: str, threads: int | None = None):
+        return cls(procs, _engine_factory, (str(model_path), str(voices_path), voice, ort_threads() if threads is None else threads))
+
+    def submit(self, cache_dir: Path, key: str, sentence: dict):
+        if self._ex is None:
+            self._ex = ProcessPoolExecutor(max_workers=self.procs, mp_context=multiprocessing.get_context("spawn"),
+                                           initializer=_worker_init, initargs=(self.factory, self.args))
+        return self._ex.submit(_worker_sentence, str(cache_dir), key, sentence)
+
+    def close(self) -> None:
+        if self._ex is not None:
+            self._ex.shutdown(wait=True, cancel_futures=True)
+            self._ex = None
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+
+
+def _build_pool(pool: SynthPool, sents: list[dict], todo: list[int], keys: list[str], cache_dir: Path,
+                deadline: float | None, stats: dict) -> None:
+    """Zdania `todo` przez pulę: najdłuższe pierwsze (krótszy czas całości), w locie najwyżej 2 × procesy (limit czasu
+    sprawdzany przed wysłaniem kolejnego). Kolejność w pliku nie zależy od kolejności syntezy — składanie idzie z cache
+    w kolejności batcha."""
+    from concurrent.futures import FIRST_COMPLETED, wait
+
+    order = sorted(todo, key=lambda i: (-len(speech_text(sents[i]["text"])), i))
+    inflight: set = set()
+    workers: dict[int, dict] = {}
+    done = 0
+
+    def collect(fs) -> None:
+        nonlocal done
+        for f in fs:
+            r = f.result()  # wyjątek procesu roboczego -> tutaj (zdania gotowe wcześniej zostają w cache)
+            done += 1
+            stats["synth_s"] += r["synth_s"]
+            w = workers.setdefault(r["pid"], {"load_s": round(r["load_s"], 1), "sentences": 0, "rss_mb": 0})
+            w["sentences"] += 1
+            w["rss_mb"] = max(w["rss_mb"], round(r["rss_mb"]))
+
+    try:
+        for i in order:
+            if deadline and time.time() > deadline:
+                wait(inflight)
+                collect(inflight)
+                inflight = set()
+                raise DeadlineReached(f"limit czasu: gotowe {done + stats['cached']}/{len(sents)} zdań (zapisane w cache)")
+            if len(inflight) >= 2 * pool.procs:
+                fin, inflight = wait(inflight, return_when=FIRST_COMPLETED)
+                collect(fin)
+            inflight.add(pool.submit(cache_dir, keys[i], sents[i]))
+        fin, _ = wait(inflight)
+        inflight = set()
+        collect(fin)
+    finally:
+        for f in inflight:
+            f.cancel()
+        stats["procs"] = pool.procs
+        if workers:
+            stats["workers"] = list(workers.values())
+
+
 # --- batch --------------------------------------------------------------------------------------------------------------
 def sentences_of(batch: dict) -> list[dict]:
     return [s for ch in batch.get("chapters") or [] for s in ch.get("sentences") or []]
@@ -558,7 +703,7 @@ def window_indices(sents: list[dict], from_sid: str, k: int) -> list[int]:
     return list(range(i, min(len(sents), i + k)))
 
 
-def build_batch(batch: dict, num: int | str, n: int, engine: Engine | None, voice: str, cache_dir: Path | None = None,
+def build_batch(batch: dict, num: int | str, n: int, engine: "Engine | SynthPool | None", voice: str, cache_dir: Path | None = None,
                 delay_samples: int | None = None, deadline: float | None = None,
                 select: set[int] | None = None, window: list[int] | None = None) -> tuple[bytes, dict, dict]:
     """`window` (kolejne indeksy zdań) = szybki start: synteza i złożenie TYLKO tych zdań, metadane z `partial: true`
@@ -567,7 +712,8 @@ def build_batch(batch: dict, num: int | str, n: int, engine: Engine | None, voic
     pliku. Scalanie = wywołanie bez silnika (engine=None) po zebraniu cache wszystkich shardów (brak zdania ->
     MissingSentences). Złożony plik i metadane są te same co przy syntezie w jednym jobie (zdania są niezależne).
     Zwraca (bajty pliku bNNN.mp3, metadane audio/NNN.json, raport). Zdania z cache nie są syntetyzowane ponownie.
-    `deadline` (time.time()) — po jego przekroczeniu DeadlineReached (gotowe zdania zostają w cache)."""
+    `deadline` (time.time()) — po jego przekroczeniu DeadlineReached (gotowe zdania zostają w cache).
+    `engine` = Engine (synteza w tym procesie), SynthPool (N procesów roboczych; kolejność i bajty jak przy Engine) albo None."""
     cache_dir = (Path(cache_dir).expanduser() if cache_dir else cache_root()) / voice
     cache_dir.mkdir(parents=True, exist_ok=True)
     sents = sentences_of(batch)
@@ -577,27 +723,42 @@ def build_batch(batch: dict, num: int | str, n: int, engine: Engine | None, voic
     t0 = time.time()
     stats = {"sentences": len(sents), "cached": 0, "synth_s": 0.0, "audio_s": 0.0, "words_null": 0, "low_ratio": []}
     pending: dict[str, object] = {}
-    pool = ThreadPoolExecutor(max_workers=1)  # kodowanie ffmpeg równolegle z syntezą następnego zdania
-
-    def store(key: str, audio, words, ph, q):
-        mp3 = encode_mp3(audio)
-        (cache_dir / f"{key}.json").write_text(json.dumps({"words": words, "phonemes": ph, "q": q}, ensure_ascii=False))
-        tmp = cache_dir / f"{key}.mp3.part"
-        tmp.write_bytes(mp3)
-        tmp.replace(cache_dir / f"{key}.mp3")
-
-    try:
-        keys = []
-        for si, s in enumerate(sents):
-            key = sentence_key(s, voice)
-            keys.append(key)
+    keys = [sentence_key(s, voice) for s in sents]
+    if isinstance(engine, SynthPool):
+        todo = []
+        for si, key in enumerate(keys):
             if (select is not None and si not in select) or (window is not None and si not in window):
                 continue
             if (cache_dir / f"{key}.mp3").exists() and (cache_dir / f"{key}.json").exists():
                 stats["cached"] += 1
+            else:
+                todo.append(si)
+        try:
+            _build_pool(engine, sents, todo, keys, cache_dir, deadline, stats)
+            engine = None  # niżej tylko składanie z cache
+        except BrokenProcessPool as e:
+            # proces roboczy zabity (np. OOM przy N modelach w RAM): gotowe zdania są w cache, resztę robi ten proces
+            # (1 model; pamięć procesów roboczych już zwolniona) — wynik ten sam, bo zdania są niezależne
+            log(f"[audio] pula procesów przerwana ({e}) — dokańczam w jednym procesie")
+            engine.close()
+            stats["pool_broken"] = True
+            engine = engine.factory(*engine.args)
+    pool = ThreadPoolExecutor(max_workers=1)  # kodowanie MP3 równolegle z syntezą następnego zdania
+
+    def store(key: str, audio, words, ph, q):
+        store_sentence(cache_dir, key, audio, words, ph, q)
+
+    try:
+        for si, s in enumerate(sents):
+            key = keys[si]
+            if (select is not None and si not in select) or (window is not None and si not in window):
+                continue
+            if (cache_dir / f"{key}.mp3").exists() and (cache_dir / f"{key}.json").exists():
+                if "procs" not in stats:
+                    stats["cached"] += 1
                 continue
             if deadline and time.time() > deadline:
-                raise DeadlineReached(f"limit czasu: gotowe {len(keys) - 1}/{len(sents)} zdań (zapisane w cache)")
+                raise DeadlineReached(f"limit czasu: gotowe {si}/{len(sents)} zdań (zapisane w cache)")
             if engine is None:
                 missing = [x["sentence_id"] for x in sents if not (cache_dir / f"{sentence_key(x, voice)}.mp3").exists()]
                 raise MissingSentences(f"brak {len(missing)}/{len(sents)} zdań w cache (np. {missing[:3]})")
@@ -1005,9 +1166,14 @@ def main(argv: list[str] | None = None) -> int:
             select = {i for i, k in enumerate(assign_shards(sentences_of(batch), a.shards)) if k == a.shard}
         t0 = time.time()
         engine = None
+        procs = audio_procs()
         if not a.merge:
             mp, vp = ensure_models(a.models)
-            engine = Engine(mp, vp, voice)
+            # pula tylko, gdy jest co dzielić: >1 zdanie do syntezy (szybki start: okno, shard: jego zdania)
+            todo = len(window) if window is not None else len(select) if select is not None else len(sentences_of(batch))
+            procs = max(1, min(procs, todo))
+            # pula: model ładuje każdy proces roboczy (równolegle, wliczone w wall_s); 1 proces: model w tym procesie
+            engine = SynthPool.for_models(procs, mp, vp, voice) if procs > 1 else Engine(mp, vp, voice)
         load_s = time.time() - t0
         dl = float(os.environ.get("EG_AUDIO_DEADLINE_SECONDS") or 0)
         try:
@@ -1016,6 +1182,11 @@ def main(argv: list[str] | None = None) -> int:
         except (DeadlineReached, MissingSentences) as e:
             print(f"WZNOWIENIE: {e}", file=sys.stderr)
             return 3
+        finally:
+            if isinstance(engine, SynthPool):
+                engine.close()
+        stats.setdefault("procs", 1 if engine is not None else 0)
+        stats["ort_threads"] = ort_threads()
         if select is not None:
             stats["model_load_s"] = round(load_s, 1)
             stats["shard"] = [a.shard, a.shards]

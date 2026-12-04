@@ -306,6 +306,100 @@ def test_quick_start_window_partial_meta(tmp_path):
     assert ab.validate_meta(bad, batch)
 
 
+def _fake_engine():
+    return FakeEngine()
+
+
+def _batch_long(n=9):
+    """_batch() powielony do `n` zdań o różnej długości (kolejność syntezy w puli ≠ kolejność batcha)."""
+    base = ab.sentences_of(_batch())
+    sents = []
+    for i in range(n):
+        s = json.loads(json.dumps(base[i % len(base)]))
+        extra = ["and", "so", "on"] * (i % 4)
+        s["text"] = " ".join([s["text"]] + extra)
+        s["tokens"] += [{"t": w, "sep": " ", "k": w, "upos": "X"} for w in extra]
+        s["sentence_id"] = f"g45:c01:s{i + 1:04d}"
+        sents.append(s)
+    return {"schema_version": "2.0", "book_id": "gutenberg:45", "batch": 7, "chapters": [{"chapter": 1, "sentences": sents}]}
+
+
+@needs_mp3
+def test_process_pool_identical_to_single_process(tmp_path):
+    """N procesów roboczych (spawn) = te same bajty pliku, metadane i cache zdań co synteza w jednym procesie."""
+    batch = _batch_long()
+    data1, meta1, st1 = ab.build_batch(batch, 45, 7, FakeEngine(), "af_heart", tmp_path / "one", delay_samples=1105)
+    with ab.SynthPool(2, _fake_engine) as pool:
+        data2, meta2, st2 = ab.build_batch(batch, 45, 7, pool, "af_heart", tmp_path / "two", delay_samples=1105)
+    assert data2 == data1 and st2["procs"] == 2 and st2["cached"] == 0
+    assert sum(w["sentences"] for w in st2["workers"]) == len(ab.sentences_of(batch))
+    meta1.pop("created"), meta2.pop("created")
+    assert meta2 == meta1
+    c1, c2 = tmp_path / "one" / "af_heart", tmp_path / "two" / "af_heart"
+    assert sorted(f.name for f in c1.iterdir()) == sorted(f.name for f in c2.iterdir())
+    assert all((c1 / f.name).read_bytes() == f.read_bytes() for f in c2.iterdir())
+    # ponowienie z pulą: wszystko z cache, procesy nie startują
+    pool = ab.SynthPool(2, _fake_engine)
+    data3, _, st3 = ab.build_batch(batch, 45, 7, pool, "af_heart", tmp_path / "two", delay_samples=1105)
+    assert data3 == data1 and st3["cached"] == len(ab.sentences_of(batch)) and pool._ex is None
+
+
+@needs_mp3
+def test_process_pool_window_shard_and_deadline(tmp_path):
+    batch = _batch_long()
+    sents = ab.sentences_of(batch)
+    win = ab.window_indices(sents, sents[2]["sentence_id"], 5)
+    d1, m1, _ = ab.build_batch(batch, 45, 7, FakeEngine(), "af_heart", tmp_path / "one", delay_samples=1105, window=win)
+    with ab.SynthPool(2, _fake_engine) as pool:
+        d2, m2, st = ab.build_batch(batch, 45, 7, pool, "af_heart", tmp_path / "two", delay_samples=1105, window=win)
+        assert d2 == d1 and m2["partial"] is True and st["sentences"] == 5
+        m1.pop("created"), m2.pop("created")
+        assert m2 == m1
+        sel = {0, 1, 7}
+        d, m, st = ab.build_batch(batch, 45, 7, pool, "af_heart", tmp_path / "sh", delay_samples=1105, select=sel)
+        assert d == b"" and m == {} and st["sentences"] == 3 and len(list((tmp_path / "sh" / "af_heart").glob("*.mp3"))) == 3
+        with pytest.raises(ab.DeadlineReached):
+            ab.build_batch(batch, 45, 7, pool, "af_heart", tmp_path / "dl", delay_samples=1105, deadline=1.0)
+
+
+class CrashingEngine(FakeEngine):
+    """W procesie roboczym ginie (jak po OOM) na zdaniu z „anne”; w procesie głównym działa normalnie."""
+
+    def synth(self, ph):
+        import multiprocessing
+        import os
+
+        if "anne" in ph and multiprocessing.parent_process() is not None:
+            os._exit(9)
+        return super().synth(ph)
+
+
+def _crashing_engine():
+    return CrashingEngine()
+
+
+@needs_mp3
+def test_process_pool_broken_falls_back_to_single_process(tmp_path):
+    batch = _batch_long()
+    data1, meta1, _ = ab.build_batch(batch, 45, 7, FakeEngine(), "af_heart", tmp_path / "one", delay_samples=1105)
+    with ab.SynthPool(2, _crashing_engine) as pool:
+        data2, meta2, st = ab.build_batch(batch, 45, 7, pool, "af_heart", tmp_path / "two", delay_samples=1105)
+    assert st["pool_broken"] is True and data2 == data1
+    meta1.pop("created"), meta2.pop("created")
+    assert meta2 == meta1
+
+
+def test_audio_procs_env(monkeypatch):
+    monkeypatch.delenv("EG_AUDIO_PROCS", raising=False)
+    assert ab.audio_procs() == ab.cpu_count() >= 1
+    monkeypatch.setenv("EG_AUDIO_PROCS", "3")
+    assert ab.audio_procs() == 3
+    monkeypatch.setenv("EG_AUDIO_PROCS", "0")
+    assert ab.audio_procs() == 1
+    monkeypatch.delenv("EG_AUDIO_ORT_THREADS", raising=False)
+    assert ab.ort_threads() == 1
+
+
 def test_assign_shards_balanced_and_deterministic():
     sents = [{"text": "x" * n} for n in (300, 20, 250, 40, 180, 90, 60, 120, 10, 200)]
     a = ab.assign_shards(sents, 3)
@@ -526,3 +620,18 @@ def test_real_kokoro_sentence(tmp_path):
     audio, words, ph, q = ab.synth_sentence(eng, s)
     assert "ɹˈɛd" in ph and words is not None and len(words) == 6 and q["ratio"] > 0.7
     assert all(words[i][1] <= words[i + 1][1] for i in range(5))
+
+
+@needs_mp3
+@pytest.mark.skipif(not _models_present(), reason="brak kokoro-onnx albo modeli w EG_AUDIO_MODELS")
+def test_real_kokoro_pool_identical(tmp_path):
+    """Prawdziwy model: 2 procesy × 1 wątek ORT = bajty i metadane jak 1 proces × 1 wątek."""
+    mp, vp = ab.ensure_models(verify=False)
+    batch = {"chapters": [{"chapter": 1, "sentences": [
+        {"sentence_id": f"g45:c01:s{i + 1:04d}", "text": t, "tokens": _toks(t.split())}
+        for i, t in enumerate(["She read the letter twice--then smiled.", "Mrs. Lynde was at home.", "It rained."])]}]}
+    d1, m1, _ = ab.build_batch(batch, 45, 1, ab.Engine(mp, vp, "af_heart", threads=1), "af_heart", tmp_path / "a")
+    with ab.SynthPool.for_models(2, mp, vp, "af_heart", threads=1) as pool:
+        d2, m2, _ = ab.build_batch(batch, 45, 1, pool, "af_heart", tmp_path / "b")
+    m1.pop("created"), m2.pop("created")
+    assert d1 == d2 and m1 == m2
