@@ -25,6 +25,8 @@ from __future__ import annotations
 import os
 import re
 import threading
+import time
+from concurrent.futures import Future
 from dataclasses import dataclass
 from typing import Callable, Sequence
 
@@ -60,7 +62,7 @@ def en_core(tok: str) -> str:
 class HFEmbedder:
     """Osadzenia słów z warstwy `layer` modelu HF (średnia z pod-słów), na CPU, bez gradientów."""
 
-    def __init__(self, model: str, layer: int):
+    def __init__(self, model: str, layer: int, local: bool = False):
         import torch
         from transformers import AutoModel, AutoTokenizer
         from transformers.utils import logging as hf_logging
@@ -72,11 +74,14 @@ class HFEmbedder:
         if threads > 0:
             torch.set_num_threads(threads)
         self.tok = AutoTokenizer.from_pretrained(model)
+        # od 04.12.2026: align liczy się w kilku wątkach tła (prefetch_ctx) — szybki tokenizer HF nie jest bezpieczny przy
+        # równoczesnym użyciu z wielu wątków („Already borrowed”), więc samo cięcie na pod-słowa idzie pod blokadą (to ułamek czasu)
+        self._tok_lock = threading.Lock()
         level = hf_logging.get_verbosity()
         hf_logging.set_verbosity_error()  # raport o głowicach MLM/pooler nieużywanych przy osadzeniach — szum w logu
         try:
-            rev = os.environ.get("EG_ALIGN_REVISION") or ALIGN_SAFETENSORS_REVISION.get(model)
-            kw = {"revision": rev, "use_safetensors": True} if rev else {}
+            rev = None if local else (os.environ.get("EG_ALIGN_REVISION") or ALIGN_SAFETENSORS_REVISION.get(model))
+            kw = {"revision": rev, "use_safetensors": True} if rev else ({"use_safetensors": True} if local else {})
             self.model = AutoModel.from_pretrained(model, output_hidden_states=True, **kw).eval()
         finally:
             hf_logging.set_verbosity(level)
@@ -88,7 +93,8 @@ class HFEmbedder:
     def __call__(self, words: Sequence[str]):
         import numpy as np
 
-        enc = self.tok(list(words), is_split_into_words=True, return_tensors="pt", truncation=True, max_length=512)
+        with self._tok_lock:
+            enc = self.tok(list(words), is_split_into_words=True, return_tensors="pt", truncation=True, max_length=512)
         with self.torch.no_grad():
             hs = self.model(**enc).hidden_states[self.layer][0].float().numpy()
         wid = enc.word_ids(0)
@@ -212,6 +218,23 @@ _lock = threading.Lock()
 _default: Aligner | None = None
 
 
+def local_model_dir(wait: float | None = None) -> str | None:
+    """Katalog modelu align pobrany wcześniej poza Pythonem (od 04.12.2026, workflow book.yml: curl w tle zaraz po checkout,
+    równolegle z przywracaniem środowiska). `EG_ALIGN_LOCAL_DIR` + znacznik `.complete` (pliki i sha256 sprawdzone) -> ten
+    katalog; `.failed`, brak zmiennej albo przekroczony czas oczekiwania (`EG_ALIGN_LOCAL_WAIT`, domyślnie 120 s) -> None
+    (ładowanie z Hugging Face Hub jak dotąd)."""
+    d = os.environ.get("EG_ALIGN_LOCAL_DIR") or ""
+    if not d:
+        return None
+    limit = time.monotonic() + (float(os.environ.get("EG_ALIGN_LOCAL_WAIT") or 120) if wait is None else wait)
+    while True:
+        if os.path.exists(os.path.join(d, ".complete")):
+            return d
+        if os.path.exists(os.path.join(d, ".failed")) or not os.path.isdir(d) or time.monotonic() > limit:
+            return None
+        time.sleep(0.2)
+
+
 def get_aligner() -> Aligner:
     """Domyślny aligner — model ładowany leniwie, raz na proces."""
     global _default
@@ -223,8 +246,24 @@ def get_aligner() -> Aligner:
             method = os.environ.get("EG_ALIGN_METHOD") or ALIGN_METHOD
             thr = float(os.environ.get("EG_ALIGN_THRESHOLD") or ALIGN_THRESHOLD)
             fb = os.environ.get("EG_ALIGN_FALLBACK", "")
-            _default = Aligner(HFEmbedder(model, layer), method=method, threshold=thr, fallback=float(fb) if fb else None)
+            # katalog lokalny tylko dla modelu, którego dotyczy (workflow pobiera domyślny model w przypiętej rewizji)
+            local = local_model_dir() if model == ALIGN_MODEL and not os.environ.get("EG_ALIGN_REVISION") else None
+            emb = HFEmbedder(local, layer, local=True) if local else HFEmbedder(model, layer)
+            _default = Aligner(emb, method=method, threshold=thr, fallback=float(fb) if fb else None)
         return _default
+
+
+# Pamięć wyników align (od 04.12.2026, text-speedup): klucz = (tokeny, pl, maska) -> wynik albo Future liczonego w tle.
+# `prefetch_ctx` liczy ctx w wątkach tła, gdy tylko przyjdzie odpowiedź modelu językowego dla porcji zdań (hak on_response),
+# a `align_ctx` przy scalaniu bierze gotowy wynik — wyrównanie nie stoi już na ścieżce krytycznej po ostatniej odpowiedzi.
+# Wynik jest ten sam (ta sama funkcja, te same dane); zmiana alignera (set_aligner) czyści pamięć.
+_memo: dict = {}
+_memo_lock = threading.Lock()
+MEMO_MAX = 20000
+
+
+def _memo_key(en_tokens, pl: str, content_mask) -> tuple:
+    return (tuple(en_tokens), pl, tuple(bool(x) for x in content_mask))
 
 
 def set_aligner(aligner: Aligner | None) -> None:
@@ -232,10 +271,63 @@ def set_aligner(aligner: Aligner | None) -> None:
     global _default
     with _lock:
         _default = aligner
+    with _memo_lock:
+        _memo.clear()
+
+
+def _compute(en_tokens, pl: str, content_mask) -> list[str | None]:
+    if not any(content_mask) or not pl.strip():
+        return [None] * len(en_tokens)
+    return get_aligner().align(en_tokens, pl, content_mask)
+
+
+def prefetch_ctx(executor, en_tokens: list[str], pl: str, content_mask: list[bool]) -> None:
+    """Zleca w `executor` (pula wątków) policzenie ctx; wynik trafia do pamięci. Duplikaty i puste zdania są pomijane."""
+    if not any(content_mask) or not pl.strip():
+        return
+    k = _memo_key(en_tokens, pl, content_mask)
+    with _memo_lock:
+        if k in _memo:
+            return
+        if len(_memo) >= MEMO_MAX:
+            _memo.clear()
+        fut: Future = Future()
+        _memo[k] = fut
+
+    def work() -> None:
+        try:
+            res = _compute(list(en_tokens), pl, list(content_mask))
+        except BaseException as e:  # noqa: BLE001 — align_ctx policzy wtedy sam (i sam zgłosi błąd)
+            with _memo_lock:
+                if _memo.get(k) is fut:
+                    del _memo[k]
+            fut.set_exception(e)
+            return
+        with _memo_lock:
+            if _memo.get(k) is fut:
+                _memo[k] = res
+        fut.set_result(res)
+
+    executor.submit(work)
 
 
 def align_ctx(en_tokens: list[str], pl: str, content_mask: list[bool]) -> list[str | None]:
     """ctx dla każdego tokenu angielskiego: dosłowny fragment `pl` albo None (nie-treściowe zawsze None)."""
     if not any(content_mask) or not pl.strip():
         return [None] * len(en_tokens)
-    return get_aligner().align(en_tokens, pl, content_mask)
+    k = _memo_key(en_tokens, pl, content_mask)
+    with _memo_lock:
+        v = _memo.get(k)
+    if isinstance(v, Future):
+        try:
+            return list(v.result())
+        except BaseException:  # noqa: BLE001 — błąd w tle: liczymy jeszcze raz tutaj (błąd poleci do wywołującego)
+            pass
+    elif v is not None:
+        return list(v)
+    out = _compute(en_tokens, pl, content_mask)
+    with _memo_lock:
+        if len(_memo) >= MEMO_MAX:
+            _memo.clear()
+        _memo[k] = out
+    return list(out)

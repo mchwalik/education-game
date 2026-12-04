@@ -82,6 +82,8 @@ nagłówki, ponowienia, zgłoszenie błędu; CLI).
 | `EG_BATCH_POLL_SECONDS`, `EG_BATCH_TIMEOUT_SECONDS` | odpytywanie partii | 30 s, 7200 s |
 | `EG_ENRICH_MODE` | `lite` („wariant A”, prompt `enrich-lite-v4`: model zwraca tylko pl + pary + frazy; `ctx` liczy `align.py`, `gl` etap „lexicon” raz na lemat+UPOS) albo `full` (prompt `enrich-v3.4`: pl + `gl`/`ctx` każdego słowa + frazy); reguły tłumaczenia i fraz wspólne dla obu (stałe w `prompts.py`); w workflow także pole formularza `enrich_mode`. Produkcja (decyzja Marcina 03.12.2026): lite + Sonnet 5.5, myślenie `off`, `EG_LLM_MAX_TOKENS=16000` | `lite` |
 | `EG_ALIGN_MODEL`, `EG_ALIGN_LAYER`, `EG_ALIGN_METHOD`, `EG_ALIGN_THRESHOLD`, `EG_ALIGN_FALLBACK`, `EG_ALIGN_THREADS` | tryb lite: model i ustawienia dopasowania EN-PL (`align.py`); `EG_ALIGN_THREADS` = `torch.set_num_threads` (0 = bez zmian); model w cache `~/.cache/huggingface` workflow | `aneuraz/awesome-align-with-co`, 8, `softmax`, `1e-6`, wyłączony, 1 |
+| `EG_TEXT_WINDOW` | tryb batchy z `--from-sid` (przeskok czytelnika): zdań szybkiego okna tekstu od miejsca czytelnika → `batches/NNN.partial.json` zaraz po odpowiedzi modelu dla okna (patrz „Szybkie okno tekstu”) | 12 |
+| `EG_ALIGN_WORKERS` | tryb lite: wątki align liczące `ctx` w tle zaraz po każdej odpowiedzi porcji zdań (w czasie oczekiwania na resztę); 0 = align po wszystkich odpowiedziach (jak przed 04.12.2026) | 2 |
 | `EG_LEXICON_PER_REQUEST` | tryb lite: lematów na jedno zapytanie etapu „lexicon” | 120 |
 | `EG_LEXICON_PATH` | tryb lite: plik słownika glos (`lemat\|UPOS` → `gl`), wspólny dla rozdziałów; workflow pobiera go z gałęzi docelowej (`books/<num>/meta/lexicon.json`) i po rozdziale dopisuje nowe wpisy | `<out>/lexicon.json` |
 | `ANTHROPIC_API_KEY` | klucz API — czyta go pakiet `anthropic`; nigdy w kodzie ani logach | — |
@@ -93,6 +95,30 @@ Ceny nie są wpisane w kod (zasada: żadnych liczb z pamięci) — raport kosztu
 Anthropic w zmiennych `EG_PRICE_*`. Każda kategoria tokenów, która w przebiegu wystąpiła, musi mieć swoją cenę; gdy którejś brakuje,
 `estimated_cost` = `null`, a `cost_note` wymienia brakujące zmienne (wcześniej tokeny cache liczono po cenie wejścia — to było założenie o
 stawkach, więc zostało usunięte).
+
+## Szybkie okno tekstu (from_sid, od 04.12.2026, gałąź text-speedup)
+
+Przeskok czytelnika do batcha bez tekstu: `run --batches N --from-sid g45:c06:s0103` (workflow: wejście `from_sid` /
+`client_payload.from_sid`, to samo co dla szybkiego startu audio). Porcja `EG_TEXT_WINDOW` (12) zdań od `from_sid` (w obrębie
+batcha) i glosy ich nowych lematów idą **osobnym, małym wywołaniem w wątku obok** reszty batcha (wysłanym jako pierwsze). Zaraz
+po odpowiedzi: `ctx` (align) dla zdań okna, paczki fragmentów i zapis `books/<num>/batches/NNN.partial.json`:
+
+```
+{schema_version, book_id, text_hash, batch, partial: {from_sid, last_sid, sentences}, chapters: [paczki fragmentów jak w NNN.json]}
+```
+
+Bez pola `partial` to zwykły plik batcha z podzbiorem zdań (walidacja `validate_batch_partial` w `eg_contracts.py`: koperta,
+paczki, zgodność z manifestem: rozdziały i zakres zdań batcha). Gry w pliku częściowym są puste, `n` tokenów i
+`sentence_count` liczone w obrębie okna, a glosy odrzucone przez `clean_gloss` (zwykle 0–4 lematy na batch) są puste —
+naprawa glos idzie dopiero po zapisie okna. **Pełny `NNN.json`, manifest i ich kontrakt — bez zmian**; po zapisaniu pełnego
+batcha (status `ready`) plik częściowy jest usuwany. Pełny batch składa się z odpowiedzi obu wywołań (okno nie jest wysyłane
+drugi raz; zmienia się tylko podział zdań na porcje przy krawędziach okna) — te same prompty i model. Błąd okna nie psuje
+batcha (raport: `window`). Czytelnicy (Worker, aplikacja, szybki start audio) mogą czytać `NNN.partial.json`, gdy `NNN.json`
+jeszcze nie ma (404) — do zrobienia po ich stronie.
+
+Pozostałe przyspieszenia z tej samej gałęzi: `ctx` (align) liczony w tle po każdej odpowiedzi (`EG_ALIGN_WORKERS`), czas
+każdego zapytania w logu (`[llm] <custom_id> <etap>: X s`) i raporcie (`llm.timings`, `llm.request_seconds`), model align
+pobierany w workflow curl-em w tle od startu joba (`EG_ALIGN_LOCAL_DIR`, znacznik `.complete`), status `processing` w tle.
 
 ## Claude API: sposób wywołania (źródła pobrane 02.12.2026)
 

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -28,6 +29,9 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--upload", action="store_true", help="wyślij do API (API_BASE_URL, PIPELINE_TOKEN)")
     r.add_argument("--llm-mode", choices=["sync", "batch"], help="nadpisuje EG_LLM_MODE")
     r.add_argument("--source-file", type=Path, help="lokalny plik tekstu zamiast pobierania (testy offline)")
+    r.add_argument("--from-sid", help="tryb batchy: zdanie czytelnika (np. g45:c06:s0103) — szybkie okno tekstu od niego "
+                   "(batches/NNN.partial.json zaraz po odpowiedzi modelu dla okna); puste = bez")
+    r.add_argument("--window", type=int, help="liczba zdań szybkiego okna (domyślnie EG_TEXT_WINDOW albo 12)")
     r.add_argument("--batches", help="tryb batchy (kontrakt batchy): zakres numerów batchy, np. 3-4 albo 1,5-6 -> batches/NNN.json")
     r.add_argument("--branch-sink", action="store_true",
                    help="tryb batchy: manifest/batche/słownik na gałąź repo przez Contents API (GH_TOKEN, REPO, TARGET_BRANCH, BASE_SHA)")
@@ -70,7 +74,9 @@ def main(argv: list[str] | None = None) -> int:
         try:
             res = run_batches(args.book, out_dir=args.out, batches_spec=args.batches, mock=args.mock, source_file=args.source_file,
                               llm_cfg=cfg, ignore_canonical=args.ignore_canonical, cache_dir=args.cache_dir,
-                              sink=GitHubBranch.from_env() if args.branch_sink else None)
+                              sink=GitHubBranch.from_env() if args.branch_sink else None,
+                              from_sid=(args.from_sid or "").strip() or None,
+                              window=args.window or int(os.environ.get("EG_TEXT_WINDOW") or 0) or None)
         except RunIncomplete as e:
             print(f"WZNOWIENIE: {e}", file=sys.stderr)
             return EXIT_INCOMPLETE

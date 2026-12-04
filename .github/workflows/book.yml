@@ -285,6 +285,10 @@ jobs:
       EG_RUN_DEADLINE_SECONDS: ${{ vars.EG_RUN_DEADLINE_SECONDS }}
       # validators.py czyta tę zmienną bez traktowania pustego tekstu jako braku, stąd wartość domyślna jak w kodzie
       EG_FIT_MODEL: ${{ vars.EG_FIT_MODEL || 'distilbert/distilgpt2' }}
+      # szybkie okno tekstu (od 04.12.2026, text-speedup): liczba zdań od from_sid w pliku częściowym (puste = 12) i wątki align
+      # liczone w tle w czasie zapytań (puste = 2; 0 = align po wszystkich odpowiedziach jak przed 04.12.2026)
+      EG_TEXT_WINDOW: ${{ vars.EG_TEXT_WINDOW }}
+      EG_ALIGN_WORKERS: ${{ vars.EG_ALIGN_WORKERS }}
       # Sekretów celowo NIE ma w env zadania: dostają je wyłącznie kroki „Pipeline” i „Zgłoś błąd” (nie pip install, nie pytest).
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -311,7 +315,33 @@ jobs:
           NUM: ${{ needs.params.outputs.num }}
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-        run: python3 -m eg_pipeline.ghbranch status --book "$NUM" --batches "$CHAPTER" --to processing --only-from pending
+        # od 04.12.2026 (text-speedup): w tle — zapis statusu (1–3 s) nie blokuje przywracania środowiska; pipeline i tak ustawia
+        # processing sam (update_json z kontrolą sha: równoległe zapisy manifestu są ponawiane)
+        run: |
+          nohup python3 -m eg_pipeline.ghbranch status --book "$NUM" --batches "$CHAPTER" --to processing --only-from pending \
+            > "$RUNNER_TEMP/status-processing.log" 2>&1 &
+          echo "status processing: w tle (log: $RUNNER_TEMP/status-processing.log)"
+
+      # Tryb batchy (od 04.12.2026, text-speedup): model align (awesome-align, safetensors 1,09 GB, przypięte rewizje) pobierany
+      # curl-em W TLE od razu po starcie joba — równolegle z przywracaniem środowiska Pythona (8–15 s) i startem pipeline'u.
+      # align.py czeka na znacznik .complete (EG_ALIGN_LOCAL_DIR, najwyżej EG_ALIGN_LOCAL_WAIT s); .failed / brak = Hugging Face
+      # Hub jak dotąd. sha256 wag sprawdzany (x-linked-etag pliku LFS z Hub = sha256 treści).
+      - name: Model align w tle (tryb batchy)
+        if: needs.params.outputs.mode == 'batches' && steps.guard.outputs.skip != 'true' && (env.EG_ALIGN_MODEL == 'aneuraz/awesome-align-with-co')
+        working-directory: .
+        run: |
+          d="$HOME/eg-align"; mkdir -p "$d"
+          echo "EG_ALIGN_LOCAL_DIR=$d" >> "$GITHUB_ENV"
+          nohup bash -c '
+            set -u; d="$1"; base="https://huggingface.co/aneuraz/awesome-align-with-co/resolve"
+            w=421117c14db8e34573986e6450361bbdf4abcbb4; t=777756717e1fa9556e304d4d5db173ee386b9c16
+            get() { curl -sSfL --retry 3 --retry-delay 1 -o "$d/$2" "$base/$1/$2"; }
+            if get "$w" model.safetensors && get "$w" config.json && get "$t" vocab.txt && get "$t" tokenizer_config.json \
+               && get "$t" special_tokens_map.json \
+               && echo "3ef0a2adb488f3c2650390922bffc0a483a728f77559d89b84210c1d1270b3cb  $d/model.safetensors" | sha256sum -c --quiet -
+            then touch "$d/.complete"; else touch "$d/.failed"; fi
+          ' _ "$d" > "$RUNNER_TEMP/align-dl.log" 2>&1 &
+          echo "model align: pobieranie w tle do $d"
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         if: steps.guard.outputs.skip != 'true'
@@ -422,6 +452,8 @@ jobs:
           REPO: ${{ github.repository }}
           BASE_SHA: ${{ github.sha }}
           EG_JOB_ID: ${{ needs.params.outputs.job_id }}
+          # przeskok czytelnika (Worker): szybkie okno tekstu od tego zdania -> batches/NNN.partial.json (text-speedup)
+          FROM_SID: ${{ github.event.client_payload.from_sid || inputs.from_sid || '' }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           PIPELINE_TOKEN: ${{ secrets.PIPELINE_TOKEN }}
           API_BASE_URL: ${{ secrets.API_BASE_URL }}
@@ -434,6 +466,10 @@ jobs:
           [ "$UPLOAD" = "true" ] && args+=(--upload)
           if [ "$MODE" = "batches" ]; then
             args+=(--batches "$CHAPTER")
+            if [ -n "${FROM_SID:-}" ]; then
+              if [[ "$FROM_SID" =~ ^g[0-9]+:c[0-9]+:s[0-9]+$ ]]; then args+=(--from-sid "$FROM_SID");
+              else echo "::warning::from_sid '$FROM_SID' w złym formacie — bez szybkiego okna"; fi
+            fi
             # atrapa nie pisze na gałąź `books` (dane aplikacji); prawdziwy przebieg i atrapa na gałęzi testowej — tak
             if [ "$MOCK" != "true" ] || [ "$TARGET_BRANCH" != "books" ]; then args+=(--branch-sink); fi
           elif [ "$CHAPTER" != "all" ]; then
