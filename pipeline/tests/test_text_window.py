@@ -79,9 +79,9 @@ def test_window_writes_partial_then_full_and_deletes_partial(tmp_path, synth_fil
     sink = Sink()
     res = _run(tmp_path / "b", synth_file, segmenter, nlp, sink=sink, from_sid=sids[2], window=3)
     part_path, full_path = "books/999/batches/001.partial.json", "books/999/batches/001.json"
-    # kolejność: plik częściowy -> pełny batch -> usunięcie częściowego
+    # kolejność: plik częściowy EN (audio-from-en) -> okno z tłumaczeniem -> pełny batch -> usunięcie częściowego
     order = [op for op in sink.ops if op[1] in (part_path, full_path)]
-    assert order == [("put", part_path), ("put", full_path), ("delete", part_path)]
+    assert order == [("put", part_path), ("put", part_path), ("put", full_path), ("delete", part_path)]
     assert part_path not in sink.files
     part = json.loads(sink.snap[part_path])
     assert validate_batch_partial(part, res.manifest)[0] == "ok"
@@ -221,3 +221,70 @@ def test_usage_timings_reported():
     m.usage.note_timing(rq, r, t, t + 1.5)
     rep = m.usage.report(LLMConfig(), "sync", True)
     assert rep["request_seconds"]["count"] == 1 and rep["timings"][0]["s"] == 1.5 and rep["timings"][0]["out"] == 7
+
+
+class RecSink(Sink):
+    """Sink zapamiętujący KAŻDĄ wersję pliku (EN, potem okno z tłumaczeniem)."""
+
+    def __init__(self):
+        super().__init__()
+        self.versions: dict[str, list[bytes]] = {}
+
+    def put_file(self, path, data, message, attempts=8):
+        super().put_file(path, data, message, attempts)
+        self.versions.setdefault(path, []).append(data)
+
+
+def test_en_partial_written_before_translation_with_identical_tokens(tmp_path, synth_file, segmenter, nlp):
+    """audio-from-en: pierwszy zapis pliku częściowego = sam angielski (en_only, pl ""), te same sid/text/tokeny (t, upos)
+    co w pełnym batchu — czasy wyrazów audio words[[ti,…]] z pliku EN pasują do tokenów pełnego batcha."""
+    base = _run(tmp_path / "a", synth_file, segmenter, nlp)
+    full0 = json.loads((tmp_path / "a" / "out" / "batches" / "001.json").read_text())
+    sids = [s["sentence_id"] for s in _sents(full0)]
+    sink = RecSink()
+    res = _run(tmp_path / "b", synth_file, segmenter, nlp, sink=sink, from_sid=sids[1], window=3)
+    vers = sink.versions["books/999/batches/001.partial.json"]
+    assert len(vers) == 2
+    en, tr = json.loads(vers[0]), json.loads(vers[1])
+    assert en["partial"]["en_only"] is True and "en_only" not in tr["partial"]
+    assert validate_batch_partial(en, res.manifest)[0] == "ok"
+    # okno EN: co najmniej 8 zdań (szybki start audio), obcięte do końca batcha
+    want = sids[1 : 1 + max(3, 8)]
+    assert [s["sentence_id"] for s in _sents(en)] == want
+    assert all(s["pl"] == "" for s in _sents(en))
+    by = {s["sentence_id"]: s for s in _sents(full0)}
+    for s in _sents(en):
+        f = by[s["sentence_id"]]
+        assert s["text"] == f["text"] and s["chapter"] == f["chapter"] and s["para"] == f["para"]
+        assert [(t["t"], t["upos"], t["lem"], t["sep"]) for t in s["tokens"]] == [(t["t"], t["upos"], t["lem"], t["sep"]) for t in f["tokens"]]
+    assert res.report["window_en"]["written"] and res.report["window_en"]["validation"] == "ok"
+    assert base.report.get("window_en") is None
+
+
+def test_en_partial_also_in_full_mode(tmp_path, synth_file, segmenter, nlp):
+    """Plik EN nie zależy od trybu wzbogacenia (okno z tłumaczeniem tylko w lite) i jest kasowany po pełnym batchu."""
+    sink = RecSink()
+    full0 = _run(tmp_path / "a", synth_file, segmenter, nlp)
+    sids = [s["sentence_id"] for s in _sents(json.loads((tmp_path / "a" / "out" / "batches" / "001.json").read_text()))]
+    cfg = _cfg(tmp_path / "b", enrich_mode="full")
+    res = run_batches(999, out_dir=tmp_path / "b" / "out", batches_spec="1", mock=True, source_file=synth_file, segmenter=segmenter,
+                      nlp=nlp, log=lambda *a: None, llm_cfg=cfg, sink=sink, target=6, first=6, from_sid=sids[0], window=3)
+    assert full0 is not None
+    vers = sink.versions["books/999/batches/001.partial.json"]
+    assert len(vers) == 1 and json.loads(vers[0])["partial"]["en_only"] is True
+    assert "books/999/batches/001.partial.json" not in sink.files
+    assert "window" not in res.report and res.report["window_en"]["written"]
+
+
+def test_en_only_validator_rejects_translation(tmp_path, synth_file, segmenter, nlp):
+    sink = RecSink()
+    full0 = _run(tmp_path / "a", synth_file, segmenter, nlp)
+    sids = [s["sentence_id"] for s in _sents(json.loads((tmp_path / "a" / "out" / "batches" / "001.json").read_text()))]
+    res = _run(tmp_path / "b", synth_file, segmenter, nlp, sink=sink, from_sid=sids[0], window=3)
+    assert full0 is not None
+    en = json.loads(sink.versions["books/999/batches/001.partial.json"][0])
+    en["chapters"][0]["sentences"][0]["pl"] = "x"
+    assert validate_batch_partial(en, res.manifest)[0] == "błędy"
+    en["chapters"][0]["sentences"][0]["pl"] = ""
+    en["partial"]["en_only"] = False
+    assert validate_batch_partial(en, res.manifest)[0] == "błędy"

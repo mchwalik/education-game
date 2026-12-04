@@ -37,6 +37,8 @@ from .timing import StageTimer
 from .validate import validate_batch_file, validate_batch_manifest, validate_batch_partial
 from .verify import CANON
 
+EN_WINDOW_MIN = 8  # plik EN obejmuje co najmniej tyle zdań, ile szybki start audio (EG_AUDIO_QUICK_SENTENCES = 8)
+
 
 class BatchPlanMismatch(RuntimeError):
     """Granice batchy z manifestu (ten sam text_hash) nie pasują do bieżącej segmentacji — inna wersja segmentera."""
@@ -151,11 +153,13 @@ def _plan_only(b: dict) -> dict:
 
 
 def _window_writer(n: int, book_num: int, book_id: str, clean, client, prompt_version: str, manifest_ref, out_dir: Path, sink,
-                   report: dict, t_all: float, log):
+                   report: dict, t_all: float, log, before=None):
     """Callback `on_window` dla enrich_wave: paczki fragmentów okna -> batches/NNN.partial.json (lokalnie i na gałęzi).
     Wywoływany w wątku okna; każdy błąd tylko w logu i raporcie (pełny batch idzie dalej normalnie)."""
 
     def write(parts) -> None:
+        if before is not None:
+            before()  # plik z samym angielskim (audio-from-en) musi być zapisany PRZED wersją z tłumaczeniem
         t0 = time.perf_counter()
         report.update({"batch": n, "written": False})
         try:
@@ -191,6 +195,61 @@ def _window_writer(n: int, book_num: int, book_id: str, clean, client, prompt_ve
             log(f"[window] błąd zapisu pliku częściowego: {report['error']}")
 
     return write
+
+
+def _en_window_doc(n: int, book_id: str, clean, jobs, win_ids: set[str], client, prompt_version: str) -> dict:
+    """Plik częściowy z SAMYM angielskim (od 04.12.2026, audio-from-en): zdania okna zaraz po segmentacji i anotacji —
+    te same sentence_id, text i tokeny (t, upos, ...) co później w pełnym batchu, bez tłumaczeń (`pl` = "", bez fraz, glos
+    i gier); `partial.en_only = true`. Budowany SYNCHRONICZNIE przed enrich_wave (enrich zmienia tokeny w miejscu)."""
+    pkgs = []
+    for job in jobs:
+        sents = [s for s in job.sents if s.sentence_id in win_ids]
+        if not sents:
+            continue
+        pkgs.append(build_chapter_package(
+            gutenberg_id=int(book_id.split(":")[1]), chapter_no=job.chapter, chapter_title=clean.chapters[job.chapter - 1].title,
+            text_hash=clean.text_hash, sentences=sents, state=BookState(), model_name=client.model_name,
+            model_version=client.model_version, prompt_version=prompt_version))
+    for p in pkgs:
+        p["games"] = {}
+        for s in p["sentences"]:
+            s["pl"] = ""
+    sids = [s["sentence_id"] for p in pkgs for s in p["sentences"]]
+    return {"schema_version": SCHEMA_VERSION, "book_id": book_id, "text_hash": clean.text_hash, "batch": n,
+            "partial": {"from_sid": sids[0], "last_sid": sids[-1], "sentences": len(sids), "en_only": True}, "chapters": pkgs}
+
+
+def _en_window_write(doc: dict, n: int, book_num: int, manifest, out_dir: Path, sink, report: dict, t_all: float, log):
+    """Walidacja + zapis pliku częściowego z samym angielskim (lokalnie i na gałęzi) W TLE — zapytania do modelu językowego
+    startują od razu. Zwraca wątek (okno z tłumaczeniem czeka na niego przed nadpisaniem pliku)."""
+    import threading
+
+    def work() -> None:
+        try:
+            st_, errs = validate_batch_partial(doc, manifest)
+            report.update({"from_sid": doc["partial"]["from_sid"], "sentences": doc["partial"]["sentences"], "validation": st_,
+                           "written": False})
+            if st_ == "błędy":
+                report["errors"] = errs[:5]
+                log(f"[window-en] plik częściowy (EN) niezgodny z kontraktem — pominięto: {'; '.join(errs[:3])}"[:400])
+                return
+            data = dumps(doc)
+            (out_dir / "batches" / batch_partial_filename(n)).write_bytes(data)
+            report["bytes"] = len(data)
+            if sink is not None:
+                sink.put_file(book_path(book_num, "batches", batch_partial_filename(n)), data,
+                              f"książka {book_num}: batch {n} — okno {doc['partial']['sentences']} zdań od "
+                              f"{doc['partial']['from_sid']} (tylko angielski, dla szybkiego startu audio)")
+            report["written"] = True
+            report["ready_s"] = round(time.perf_counter() - t_all, 3)
+            log(f"[window-en] batch {n}: plik częściowy (EN, {doc['partial']['sentences']} zdań) gotowy po {report['ready_s']} s")
+        except Exception as e:  # noqa: BLE001 — błąd tylko w raporcie; batch idzie dalej
+            report["error"] = f"{type(e).__name__}: {e}"[:300]
+            log(f"[window-en] błąd zapisu pliku częściowego (EN): {report['error']}")
+
+    th = threading.Thread(target=work, name="eg-window-en", daemon=True)
+    th.start()
+    return th
 
 
 def run_batches(
@@ -233,6 +292,7 @@ def run_batches(
     sizes: dict[int, int] = {}
     batch_timing: dict[str, float] = {}
     window_report: dict = {}  # szybkie okno tekstu (from_sid): kiedy plik częściowy był gotowy
+    en_report: dict = {}  # plik częściowy z samym angielskim (audio-from-en): kiedy był gotowy
     client = cache = lexicon = None
     cache_path = Path(cache_dir) if cache_dir else out_dir / "llm-cache"
     lexicon_path = Path(cfg.lexicon_path) if cfg.lexicon_path else out_dir / "lexicon.json"
@@ -439,17 +499,31 @@ def run_batches(
             win_ids: set[str] | None = None
             on_win = None
             all_sids = [s.sentence_id for job in jobs for s in job.sents]
-            if from_sid and from_sid in all_sids and cfg.enrich_mode == "lite":
+            en_thread = None
+            if from_sid and from_sid in all_sids:
                 k0 = all_sids.index(from_sid)
                 size = max(1, int(window or TEXT_WINDOW))
+                # audio-from-en (04.12.2026): od razu plik częściowy z samym angielskim (tokeny gotowe) — szybki start audio
+                # nie czeka na tłumaczenie; zapis w tle, równolegle z zapytaniami do modelu językowego
+                en_ids = set(all_sids[k0 : k0 + max(size, EN_WINDOW_MIN)])
+                try:
+                    en_doc = _en_window_doc(n, book_id, clean, jobs, en_ids, client, PROMPT_VERSION)
+                    en_report["batch"] = n
+                    en_thread = _en_window_write(en_doc, n, book_num, local_manifest, out_dir, sink, en_report, t_all, log)
+                except Exception as e:  # noqa: BLE001
+                    en_report["error"] = f"{type(e).__name__}: {e}"[:300]
+                    log(f"[window-en] {en_report['error']}")
+            if from_sid and from_sid in all_sids and cfg.enrich_mode == "lite":
                 win_ids = set(all_sids[k0 : k0 + size])
                 on_win = _window_writer(n, book_num, book_id, clean, client, PROMPT_VERSION, lambda: local_manifest, out_dir, sink,
-                                        window_report, t_all, log)
+                                        window_report, t_all, log, before=en_thread.join if en_thread else None)
                 log(f"[window] batch {n}: szybkie okno {len(win_ids)} zdań od {from_sid}")
             elif from_sid and n == wanted[0] and from_sid not in all_sids:
                 log(f"[window] {from_sid} nie należy do batcha {n} — bez szybkiego okna")
             with timer.stage("enrich"):
                 enrich_wave(jobs, client, cfg, cache, nlp, lexicon, window=win_ids, on_window=on_win)
+            if en_thread is not None:
+                en_thread.join()  # zapis EN przed pełnym batchem (kolejność na gałęzi: EN -> okno z pl -> pełny -> usunięcie)
             if lexicon is not None:
                 lexicon.save(lexicon_path)
             parts = []
@@ -491,7 +565,9 @@ def run_batches(
                         sink.update_json(book_path(book_num, "meta", "lexicon.json"), lambda cur: merge_lexicon(cur, lexicon.to_dict()),
                                          f"książka {book_num}, batch {n}: słownik glos")
             sync([n], "ready", None, f"książka {book_num}: batch {n} ready")
-            if window_report.get("batch") == n and window_report.get("written") and sink is not None:
+            partial_written = (window_report.get("batch") == n and window_report.get("written")) or \
+                (en_report.get("batch") == n and en_report.get("written"))
+            if partial_written and sink is not None:
                 try:  # plik częściowy nie jest już potrzebny (pełny batch ready); błąd tylko w logu
                     with timer.stage("upload", n):
                         sink.delete_file(book_path(book_num, "batches", batch_partial_filename(n)),
@@ -517,6 +593,7 @@ def run_batches(
             "llm": client.usage.report(cfg, client.mode, mock),
             "budget": {"limit_tokens": cfg.token_budget, "used_tokens": client.usage.total},
             **({"window": window_report} if window_report else {}),
+            **({"window_en": en_report} if en_report else {}),
             "model": {"name": client.model_name, "version": client.model_version},
             "prompt_version": PROMPT_VERSION, "enrich_mode": cfg.enrich_mode, "warnings": warnings,
             "schema_validation": {"status": "ok", "errors": []},

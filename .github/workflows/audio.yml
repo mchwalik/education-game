@@ -13,6 +13,9 @@ name: audio
 # wejścia i znajduje batch czytelnika w manifeście (first_sid..last_sid), nagrywa EG_AUDIO_QUICK_SENTENCES (8) zdań od
 # miejsca czytelnika -> tymczasowy bNNN.mp3 + audio/NNN.json z `partial: true`. Pełny batch (shardy + scalanie) od niego
 # nie zależy; po wysłaniu tymczasowego pliku kontrola: gdy pełne metadane już są, asset wraca do pełnego pliku.
+# audio-from-en (04.12.2026): book.yml woła ten workflow z quick_only + wait_text RÓWNOLEGLE z jobem tekstu — przeskok do
+# batcha bez tekstu: quick czeka na books/<num>/batches/NNN.partial.json z samym angielskim (zapis zaraz po segmentacji),
+# nie na tłumaczenie ani pełny batch.
 
 on:
   workflow_dispatch:
@@ -65,6 +68,17 @@ on:
         type: string
         required: false
         default: ''
+      # audio-from-en (04.12.2026): wywołanie z book.yml RÓWNOLEGLE z tekstem — batch czytelnika bez gotowego tekstu nie jest
+      # pomijany; synteza czeka na books/<num>/batches/NNN.partial.json z samym angielskim (bez tłumaczenia)
+      wait_text:
+        type: boolean
+        required: false
+        default: false
+      # tylko job `quick` (bez `params` i matrycy pełnych batchy — te book.yml woła osobno po tekście)
+      quick_only:
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -89,6 +103,9 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
       FORCE: ${{ inputs.force == true || inputs.force == 'true' }}
+      WAIT_TEXT: ${{ inputs.wait_text == true }}
+      # najdłuższe czekanie na tekst okna (audio-from-en); pomiar 04.12: EN gotowy ok. 42 s po starcie runu book.yml
+      TEXT_WAIT_S: ${{ vars.EG_AUDIO_TEXT_WAIT || '300' }}
       EG_AUDIO_MODELS: ~/.cache/eg-kokoro
       EG_AUDIO_CACHE: ~/.cache/eg-audio/sent
     steps:
@@ -107,6 +124,7 @@ jobs:
         run: |
           args=(quick-target --book "$RAW_BOOK" --batches "$RAW_BATCHES" --from-sid "$FROM_SID" --voice "$RAW_VOICE" --target "$RAW_TARGET")
           [ "$FORCE" = "true" ] && args+=(--force)
+          [ "$WAIT_TEXT" = "true" ] && args+=(--wait-text)
           python3 -m eg_pipeline.audio_build "${args[@]}"
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -161,7 +179,12 @@ jobs:
           BATCH: ${{ steps.t.outputs.batch }}
           EG_VOICE: ${{ steps.t.outputs.voice }}
           TARGET_BRANCH: ${{ steps.t.outputs.target }}
-        run: python -m eg_pipeline.audio_build build --book "$NUM" --batch "$BATCH" --window-from "$FROM_SID" --window "$QUICK" --out out/audio
+          TEXT: ${{ steps.t.outputs.text }}
+        # text=wait (audio-from-en): model ładuje się od razu, potem czekanie na tekst okna (plik częściowy EN albo pełny batch)
+        run: |
+          args=(build --book "$NUM" --batch "$BATCH" --window-from "$FROM_SID" --window "$QUICK" --out out/audio)
+          [ "$TEXT" = "wait" ] && args+=(--text-wait "$TEXT_WAIT_S")
+          python -m eg_pipeline.audio_build "${args[@]}"
 
       - name: Pełne audio jeszcze nie opublikowane?
         if: steps.build.outputs.window == 'true'
@@ -245,6 +268,7 @@ jobs:
         run: python3 -m eg_pipeline.audio_build publish --book "$NUM" --batch "$BATCH" --out out/audio --partial
 
   params:
+    if: inputs.quick_only != true
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:

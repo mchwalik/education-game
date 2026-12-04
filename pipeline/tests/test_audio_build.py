@@ -485,7 +485,7 @@ def test_partial_ok_and_quick_target_cli(monkeypatch, tmp_path):
     assert r["partial"] == "false" and r["full_bytes"] == "960"
     assert run("partial-ok", "--book", "45", "--batch", "3")["partial"] == "true"  # brak metadanych
     r = run("quick-target", "--book", "gutenberg:45", "--batches", "1-3", "--from-sid", "g45:c03:s0005")
-    assert r == {"num": "45", "voice": "af_heart", "target": "books", "skip": "false", "reason": "todo", "batch": "2"}
+    assert r == {"num": "45", "voice": "af_heart", "target": "books", "skip": "false", "reason": "todo", "batch": "2", "text": "ready"}
     assert run("quick-target", "--book", "45", "--batches", "2", "--from-sid", "g45:c02:s0041")["batch"] == "2"
     assert run("quick-target", "--book", "45", "--batches", "1-3", "--from-sid", "g45:c01:s0003")["reason"] == "audio-ready"
     assert run("quick-target", "--book", "45", "--batches", "1-3", "--from-sid", "g45:c04:s0011")["reason"] == "text-not-ready"
@@ -503,7 +503,10 @@ def test_book_workflow_calls_audio():
     assert job["uses"] == "./.github/workflows/audio.yml" and job["needs"] == ["params", "build"]
     assert "always()" in job["if"] and "outputs.audio == 'true'" in job["if"] and job["permissions"]["contents"] == "write"
     assert wf["jobs"]["params"]["outputs"]["audio"]
-    assert inp["from_sid"]["default"] == "" and "inputs.from_sid" in job["with"]["from_sid"]  # przeskok -> szybki start
+    # przeskok -> szybki start w osobnym jobie audio_quick (równolegle z tekstem, audio-from-en); pełne batche bez from_sid
+    assert inp["from_sid"]["default"] == "" and job["with"]["from_sid"] == ""
+    q = wf["jobs"]["audio_quick"]
+    assert q["needs"] == "params" and "inputs.from_sid" in q["with"]["from_sid"] and "inputs.from_sid" in q["if"]
 
 
 # --- prawdziwy model (opcjonalnie) --------------------------------------------------------------------------------------

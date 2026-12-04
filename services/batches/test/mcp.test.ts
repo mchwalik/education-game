@@ -221,6 +221,33 @@ describe('MCP: narzędzia', () => {
     expect(bad.isError).toBe(true);
   });
 
+  it('book_batch partial=true: plik częściowy (EN, potem z tłumaczeniem), bez pliku = batch_partial_not_found', async () => {
+    const t = setup();
+    const path = `books/${t.book}/batches/006.partial.json`;
+    const miss = await callTool(t, 'book_batch', { book: t.book, n: 6, partial: true });
+    expect(miss.isError).toBe(true);
+    expect(JSON.stringify(miss)).toContain('batch_partial_not_found');
+    const en = JSON.stringify({
+      batch: 6,
+      partial: { from_sid: 'g45:c06:s0100', en_only: true },
+      chapters: [],
+    });
+    t.gh.files.set(path, en);
+    const r = await callTool(t, 'book_batch', { book: t.book, n: 6, partial: true });
+    expect(r.structuredContent).toMatchObject({
+      batch: 6,
+      partial: true,
+      chunk: en,
+      next_offset: null,
+    });
+    // zwykły book_batch nie widzi pliku częściowego
+    const full = await callTool(t, 'book_batch', { book: t.book, n: 6 });
+    expect(full.isError).toBe(true);
+    expect(JSON.stringify(full)).toContain('batch_not_found');
+    const bad = await callTool(t, 'book_batch', { book: t.book, n: 6, partial: 'tak' });
+    expect(bad.isError).toBe(true);
+  });
+
   it('book_status pokazuje uruchomienia i zużycie limitu', async () => {
     const t = setup();
     t.gh.setManifest(t.book, ['ready', 'pending']);

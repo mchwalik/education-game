@@ -37,6 +37,8 @@ import { checkBook, searchBooks, type BookCheck } from './books';
 /** Batche zlecane, gdy książka nie ma jeszcze manifestu (pierwsze czytanie). */
 export const BOOTSTRAP_BATCHES = [1, 2, 3];
 
+/** Pamięć pliku częściowego batcha (NNN.partial.json): krótko — wersja EN podmieniana na wersję z tłumaczeniem. */
+const PARTIAL_CACHE_MS = 3000;
 export class ServiceError extends Error {
   constructor(
     public code: string,
@@ -187,15 +189,30 @@ export class Service {
     return f;
   }
 
-  async batchText(num: string, n: unknown): Promise<{ body: string; etag: string | null }> {
+  async batchText(
+    num: string,
+    n: unknown,
+    partial = false,
+  ): Promise<{ body: string; etag: string | null }> {
     const nn = typeof n === 'string' ? Number(n) : n;
     if (typeof nn !== 'number' || !Number.isInteger(nn) || nn < 1 || nn > 999) {
       throw new ServiceError('bad_batch', 400, 'Niepoprawny numer batcha (1–999).');
     }
-    const f = await this.fetchFile(
-      `books/${num}/batches/${String(nn).padStart(3, '0')}.json`,
-      this.cfg.batchCacheMs,
-    );
+    const base = `books/${num}/batches/${String(nn).padStart(3, '0')}`;
+    if (partial) {
+      // Plik częściowy (przeskok czytelnika, 04.12.2026): okno zdań od jego miejsca — najpierw sam angielski
+      // (partial.en_only), po chwili z tłumaczeniem, a po pełnym batchu znika. Krótka pamięć (zapytania warunkowe
+      // 304 nie zużywają limitu GitHuba), żeby kolejne wersje były widoczne od razu.
+      const f = await this.fetchFile(`${base}.partial.json`, PARTIAL_CACHE_MS);
+      if (!f)
+        throw new ServiceError(
+          'batch_partial_not_found',
+          404,
+          'Brak pliku częściowego tego batcha (jeszcze nie powstał albo pełny batch jest już gotowy).',
+        );
+      return f;
+    }
+    const f = await this.fetchFile(`${base}.json`, this.cfg.batchCacheMs);
     if (!f) throw new ServiceError('batch_not_found', 404, 'Ten batch nie jest jeszcze gotowy.');
     return f;
   }
