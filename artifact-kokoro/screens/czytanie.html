@@ -1,0 +1,1585 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Czytanie</title>
+<link rel="icon" href="data:,">
+<style>
+:root{
+  --bg:#f6f4ef; --card:#fffdf8; --ink:#1d1b16; --ink2:#5d574a; --ink3:#8a8275;
+  --line:#e2ddd1; --accent:#2f5d50; --accent-s:#e8f0ec;
+  --ok:#2f7a4f; --ok-s:#e6f3ea; --bad:#a23b2a; --bad-s:#f8ebe7; --warn:#8a6a1f; --warn-s:#f6efdc;
+  --r:14px;
+  --ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
+  --read: "Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 var(--ui);-webkit-text-size-adjust:100%}
+button{touch-action:manipulation}
+.wrap{max-width:720px;margin:0 auto;padding:0 14px 40px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px}
+.btn{min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:600 15px/1 var(--ui);cursor:pointer}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+h1{font:600 20px/1.25 var(--ui);margin:18px 0 10px}
+
+/* ---------- nawigacja aplikacji ---------- */
+.appnav{position:sticky;top:0;z-index:30;display:flex;gap:4px;max-width:720px;margin:0 auto;padding:8px 14px;background:var(--bg);border-bottom:1px solid var(--line)}
+.appnav a{flex:1 1 0;text-align:center;font:600 14px/1 var(--ui);padding:15px 4px;border-radius:999px;color:var(--ink2);text-decoration:none}
+.appnav a[aria-current="page"]{background:var(--accent);color:#fff}
+
+/* ---------- nagłówek lektury (jedna linijka, legenda pod „?”) ---------- */
+.wrap.reader{padding-bottom:8px}
+/* szeroki ekran: szersza kolumna tekstu (ok. 80–90 znaków w wierszu), nie cała szerokość okna */
+@media (min-width:900px){.wrap.reader{max-width:800px}}
+@media (max-width:520px){.wrap.reader{padding-left:10px;padding-right:10px}}
+.head{display:flex;align-items:center;gap:8px;margin:6px 0 6px;min-height:44px}
+.head .ttl{flex:1 1 auto;min-width:0;display:flex;align-items:baseline;gap:10px;overflow:hidden}
+.head h1{margin:0;font:600 18px/1.25 var(--ui);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.author{font-size:14px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:560px){.author{display:none}.head h1{font-size:16px}.prep{padding:0 7px;gap:4px;font-size:12px;min-height:26px}}
+.prep{flex:0 0 auto;display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:0 10px;border-radius:999px;
+  font:600 13px/1 var(--ui);color:var(--ink2);background:rgba(0,0,0,.05);white-space:nowrap}
+.prep[hidden]{display:none}
+.prep i{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--accent);opacity:.35}
+.prep.busy i{opacity:1;animation:prepPulse 1.4s ease-in-out infinite}
+@keyframes prepPulse{50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.prep.busy i{animation:none}}
+.endnote .bar{height:6px;background:#ebe7dc;border-radius:999px;overflow:hidden;margin:4px 0 12px}
+.endnote .bar i{display:block;height:100%;background:var(--accent);border-radius:999px;transition:width .4s}
+.tally{flex:0 0 auto;display:inline-flex;align-items:center;gap:6px;min-height:36px;background:var(--accent-s);
+  border:1px solid #cfe0d8;border-radius:999px;padding:6px 12px;font-size:14px;font-weight:600;color:var(--accent);white-space:nowrap}
+.tally b{font-variant-numeric:tabular-nums}
+.tally.bump{animation:bump .45s ease}
+@keyframes bump{0%{transform:scale(1)}35%{transform:scale(1.1)}100%{transform:scale(1)}}
+.help{flex:0 0 auto;width:44px;height:44px;border-radius:999px;border:1px solid var(--line);background:var(--card);
+  color:var(--accent);font:700 17px/1 var(--ui);cursor:pointer;padding:0}
+.help[aria-expanded="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
+#legend{position:fixed;z-index:55;width:min(420px,calc(100vw - 20px));display:none;
+  background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:0 8px 24px rgba(29,27,22,.12);padding:12px 44px 12px 14px}
+#legend.on{display:block}
+#legend p{margin:0 0 8px;font-size:14px;line-height:1.5;color:var(--ink2)}
+#legend p:last-child{margin-bottom:0}
+#legend .x{position:absolute;top:2px;right:2px;width:44px;height:44px;border:0;background:none;color:var(--ink3);font-size:22px;cursor:pointer;border-radius:12px}
+.lg{font:600 15px/1.4 var(--read);color:var(--ink);padding:0 2px;border-radius:4px}
+.lg.can{text-decoration:underline dotted var(--accent);text-decoration-thickness:2px;text-underline-offset:4px}
+.lg.svd{text-decoration:underline solid var(--accent);text-decoration-thickness:2px;text-underline-offset:4px;background:var(--accent-s)}
+.lg.fn{color:var(--ink3);font-weight:400}
+
+/* ---------- tekst lektury ---------- */
+.page{padding:8px 6px 8px 10px;overflow-y:auto;overscroll-behavior:contain}
+.page.more{-webkit-mask-image:linear-gradient(#000 calc(100% - 36px),transparent);mask-image:linear-gradient(#000 calc(100% - 36px),transparent)}
+#measure{position:absolute;left:-10000px;top:0;visibility:hidden;height:auto!important;overflow:visible;display:flow-root}
+.page{display:flex;align-items:flex-start;gap:44px}
+.col{flex:1 1 0;min-width:0}
+/* rozkładówka: dwie kolumny o wygodnej długości wiersza (szeroki ekran), cienka linia pośrodku */
+.col + .col{position:relative;align-self:stretch}
+.col + .col::before{content:"";position:absolute;left:-22px;top:0;bottom:0;border-left:1px solid var(--line)}
+/* U016: zdanie narracji od nowego wiersza, z własnym 🔊 po prawej (kolumna 40 px, na wysokości pierwszej linii wiersza).
+   Akapit (= jedna kwestia albo jeden akapit narracji) to blok wierszy; między akapitami większy odstęp, żeby było widać,
+   gdzie zaczyna się nowa wypowiedź. Zdanie rozbite w źródle w środku (np. „…, alas!” + „either the locks…”, ciąg dalszy
+   zaczyna się małą literą) zostaje w tym samym wierszu i ma wspólny 🔊. Tłumaczenie stukniętego zdania pokazuje się pod wierszem.
+   U031: rozmowy jak w polskiej książce — kwestia dialogowa (od zdania z półpauzą „—” do końca wypowiedzi, razem z tagiem,
+   krótkim wtrąceniem narracji i kwestią wznowioną po wtrąceniu; dłuższa narracja po kwestii — osobny wiersz) to JEDEN
+   wiersz (.srow.dlg): zdania płyną jedno po drugim w linii, półpauza
+   tylko na początku kwestii (i przy wznowieniu po wtrąceniu, jak w druku); jeden 🔊 odczytuje całą kwestię. */
+.para{padding:0 4px;position:relative}
+.para + .para{margin-top:18px}
+.srow{display:flex;align-items:flex-start;gap:4px}
+.srow + .srow{margin-top:5px}
+/* U029: bez wcięć — każdy wiersz od lewego marginesu; kwestie rozpoznaje się po półpauzie „—”, akapity/wypowiedzi po
+   większym odstępie. U031: ciąg dalszy kwestii nie ma już osobnego wiersza (płynie w wierszu kwestii), więc wcięcie nie dotyczy */
+.srow.dlg .stxt{padding-left:0}
+.stxt{flex:1 1 auto;min-width:0;margin:0;font:18px/1.75 var(--read);color:var(--ink)}
+.sent{display:inline;cursor:pointer;border-radius:4px;-webkit-box-decoration-break:clone;box-decoration-break:clone;transition:background .12s}
+.sent.tr{background:#f1ede2}
+.sent.reading{background:var(--accent-s)}
+.nw{white-space:nowrap}
+/* słowo treściowe — można dodać do kolekcji (DESIGN: „Słowa do zapisania”) */
+.tok{color:var(--ink);cursor:pointer;border-radius:4px;padding:1px 0;
+  text-decoration:underline dotted var(--accent);text-decoration-thickness:2px;text-underline-offset:4px;
+  transition:background .12s}
+.tok:active,.tok.open{background:var(--accent-s)}
+@media (hover:hover){.tok:not(.func):not(.pn):not(.inph):hover,.phr:hover{background:var(--accent-s)}}
+/* słowo już zapisane */
+.tok.sv{text-decoration-style:solid;text-decoration-color:var(--accent);background:var(--accent-s)}
+/* słowo funkcyjne — nie trafia do kolekcji */
+.tok.func{color:var(--ink3);text-decoration:none;cursor:default;background:none;transition:none}
+.tok.func.open{background:#efece4}
+.tok em{font-style:italic}
+/* nazwa własna (imię, nazwisko, miejsce, tytuł Mrs.) — zwykły tekst, nie trafia do kolekcji */
+.tok.pn{color:var(--ink);text-decoration:none;cursor:default;background:none;transition:none}
+.tok.pn.open{background:#efece4}
+/* fraza wielowyrazowa — jedna ciągła linia kropkowana pod całością */
+.phr{cursor:pointer;padding:1px 0 1px;transition:background .12s;text-decoration:none;
+  border-bottom:2px dotted var(--accent);-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.phr .tok.inph{color:var(--ink);text-decoration:none;background:none;padding:0}
+.phr:active,.phr.open{background:var(--accent-s)}
+.phr.sv{border-bottom-style:solid;background:var(--accent-s)}
+
+/* ---------- stronicowanie ---------- */
+.pager{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:6px 0 0}
+.pager .btn{flex:0 0 auto;min-width:44px}
+.pager .btn:disabled{opacity:.4;cursor:default}
+.pager .pgn{flex:1 1 auto;text-align:center;font-size:14px;color:var(--ink2);font-variant-numeric:tabular-nums;white-space:nowrap}
+.pager .short-l{display:none}
+@media (max-width:520px){.pager .btn{padding:0 14px}.pager .long{display:none}.pager .short-l{display:inline}}
+.ptrans{display:none;margin:4px 0 4px;padding:0 0 0 12px;border-left:2px solid #d9d2c1;
+  font:15px/1.5 var(--ui);color:var(--ink2)}
+.ptrans.on{display:block}
+/* nagłówek rozdziału — na początku pierwszej strony rozdziału (styl nagłówków makiety) */
+.chhead{margin:2px 0 18px;padding:0 4px 12px;border-bottom:1px solid var(--line)}
+.chhead .chn{font:600 13px/1.3 var(--ui);letter-spacing:.06em;text-transform:uppercase;color:var(--ink3)}
+.chhead .cht{font:600 21px/1.3 var(--read);color:var(--ink);margin-top:4px}
+/* stan wczytywania / brak danych */
+.endnote{margin:22px 0 4px;padding:16px 4px 4px;border-top:1px solid var(--line);font-family:var(--ui)}
+.endnote p{margin:0;font:600 17px/1.35 var(--ui);color:var(--ink)}
+.endnote p.sub{font:400 14.5px/1.5 var(--ui);color:var(--ink2);margin:4px 0 12px}
+.pmsg{font:15px/1.5 var(--ui);color:var(--ink2);padding:8px 4px}
+.vh{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+
+/* ---------- przycisk odsłuchu ---------- */
+.spk{appearance:none;flex:0 0 auto;width:44px;height:44px;border-radius:12px;border:1px solid transparent;
+  background:transparent;color:var(--ink2);font-size:18px;line-height:1;cursor:pointer;
+  display:inline-flex;align-items:center;justify-content:center;padding:0;margin-top:2px;font-family:var(--ui)}
+/* U016: 🔊 każdego zdania w kolumnie po prawej, na wysokości pierwszej linii zdania — pole dotyku 40×32 px, nie zasłania tekstu */
+.spk.row{flex:0 0 40px;width:40px;height:32px;margin:0;border:0;border-radius:10px;font-size:14px}
+.spk.row .ic{width:30px;height:28px;border-radius:9px}
+.spk.row .stopsq{width:9px;height:9px}
+.stxt .ptrans{margin:4px 0 2px}
+.spk .ic{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:10px;
+  border:1px solid var(--line);background:var(--card)}
+.spk:active .ic{background:#f0ede5}
+.spk.playing .ic{background:var(--accent);border-color:var(--accent);color:#fff}
+.spk .stopsq{display:none;width:11px;height:11px;border-radius:2px;background:#fff}
+.spk.playing .glyph{display:none}
+.spk.playing .stopsq{display:block}
+.spk.playing .ic{animation:pulse 1.4s ease-in-out infinite}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(47,93,80,.35)}50%{box-shadow:0 0 0 6px rgba(47,93,80,0)}}
+@media (prefers-reduced-motion:reduce){.spk.playing .ic{animation:none}}
+/* nagranie jeszcze niegotowe / ładuje się / brak nagrania: klepsydra zamiast 🔊 (na chwilę) */
+.spk .hg{display:none;font-size:.9em}
+.spk.wait .glyph{display:none}
+.spk.wait .hg{display:inline}
+.spk.wait .ic{opacity:.75}
+
+/* ---------- dymek wyrazu ---------- */
+#bub{position:fixed;z-index:60;width:300px;max-width:calc(100vw - 20px);
+  background:var(--card);border:1px solid var(--line);border-radius:var(--r);
+  box-shadow:0 8px 24px rgba(29,27,22,.12);padding:14px 14px 12px;display:none}
+#bub.on{display:block}
+#bub.savable{cursor:pointer}
+#bub .top{display:flex;align-items:flex-start;gap:8px;padding-right:36px}
+#bub .w{font:600 21px/1.25 var(--read);letter-spacing:.005em}
+#bub .tag{font-size:13px;color:var(--ink3);margin-top:2px}
+#bub .gl{font-size:16px;margin:8px 0 0;line-height:1.45}
+#bub .ctx{font-size:14px;margin:4px 0 0;line-height:1.45;color:var(--ink2)}
+#bub .ctx:empty{display:none}
+#bub .pair{margin-top:8px;background:var(--accent-s);border-radius:10px;padding:8px 10px;font-size:14px;line-height:1.45;color:var(--ink)}
+#bub .acts{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+#bub .acts .spk{margin-top:0}
+#bub .save{min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--accent);background:var(--accent);color:#fff;
+  font:600 15px/1 var(--ui);cursor:pointer}
+#bub .save.undo{background:var(--card);color:var(--accent)}
+#bub .okbadge{display:inline-flex;align-items:center;gap:5px;font-size:14px;font-weight:600;color:var(--ok)}
+#bub .refuse{flex:1 1 160px;font-size:14px;line-height:1.4;color:var(--warn);background:var(--warn-s);border-radius:10px;padding:8px 10px}
+#bub .x{position:absolute;top:4px;right:4px;width:44px;height:44px;border:0;background:none;color:var(--ink3);
+  font-size:22px;cursor:pointer;line-height:1;border-radius:12px}
+
+/* ---------- toast ---------- */
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:72px;z-index:80;display:none;align-items:center;gap:12px;
+  background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:var(--r);padding:8px 8px 8px 16px;
+  font-size:15px;box-shadow:0 6px 20px rgba(29,27,22,.14);max-width:calc(100vw - 24px);overflow:hidden}
+#toast.on{display:flex}
+#toast button{min-height:40px;padding:0 14px;border-radius:10px;border:1px solid var(--accent);background:var(--card);
+  color:var(--accent);font:600 14px/1 var(--ui);cursor:pointer;white-space:nowrap}
+#toast .bar{position:absolute;left:0;bottom:0;height:2px;background:var(--accent);opacity:.5;width:100%}
+#toastMsg{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+#toastAct:empty{display:none}
+#toast:not(:has(#toastAct button)){padding:12px 16px}
+</style>
+</head>
+<body>
+<nav class="appnav" aria-label="Nawigacja">
+  <a href="biblioteka.html">Biblioteka</a>
+  <a href="czytanie.html" aria-current="page">Czytanie</a>
+  <a href="utrwalanie.html">Utrwalanie</a>
+  <a href="kolekcja.html">Kolekcja</a>
+</nav>
+
+<main class="wrap reader">
+  <header class="head" id="head">
+    <div class="ttl"><h1 id="bookTitle" lang="en"></h1><span class="author" id="bookAuthor"></span></div>
+    <span class="prep" id="prep" hidden role="status" aria-live="polite"><i aria-hidden="true"></i><span id="prepTxt"></span></span>
+    <span class="tally" id="tally" aria-live="polite" title="Słowa w twojej kolekcji"><span id="tallyTxt">0 słów</span></span>
+    <button class="help" id="helpBtn" type="button" aria-expanded="false" aria-controls="legend" aria-label="Jak czytać — objaśnienie oznaczeń">?</button>
+  </header>
+  <article class="card page" id="page" lang="en"></article>
+  <nav class="pager" id="pager" aria-label="Strony lektury">
+    <button class="btn" id="pgPrev" type="button" aria-label="Poprzednia strona">←<span class="long">&nbsp;Poprzednia</span></button>
+    <span class="pgn" id="pgNum" aria-live="polite"></span>
+    <button class="btn primary" id="pgNext" type="button" aria-label="Następna strona"><span class="long">Następna strona&nbsp;</span><span class="short-l">Dalej&nbsp;</span>→</button>
+  </nav>
+</main>
+
+<div id="legend" role="dialog" aria-label="Jak czytać">
+  <button class="x" id="legendX" type="button" aria-label="Zamknij">×</button>
+  <p>Zdania narracji zaczynają się od nowego wiersza, a kwestie dialogów płyną jak w książce: zaczynają się od półpauzy „—”, a kolejne zdania tej samej wypowiedzi idą dalej w tym samym wierszu. Stuknij słowo, żeby zobaczyć jego znaczenie. Stuknij zdanie między słowami, żeby zobaczyć pod wierszem jego tłumaczenie. 🔊 po prawej odczytuje cały wiersz — zdanie albo całą kwestię. Odstęp oddziela kolejne akapity i wypowiedzi.</p><!-- U031 -->
+  <p>Licznik u dołu pokazuje stronę całej książki; „~” przy liczbie stron oznacza szacunek (dalsze części są jeszcze przygotowywane albo nie zostały jeszcze rozłożone na strony).</p>
+  <p><span class="lg can">Podkreślone</span> słowa możesz dodać do kolekcji, <span class="lg svd">z tłem</span> już w niej są, a <span class="lg fn">szare</span> to słowa funkcyjne, których się nie zapisuje.</p>
+  <p>Linia pod kilkoma słowami oznacza frazę — zapisuje się w całości. Imion i nazw miejsc nie zapisujemy.</p>
+</div>
+
+<div id="bub" role="dialog" aria-label="Słowo">
+  <button class="x" id="bubX" type="button" aria-label="Zamknij" data-nosave>×</button>
+  <div class="top"><div><div class="w" id="bubW" lang="en"></div><div class="tag" id="bubT"></div></div></div>
+  <div class="gl" id="bubG"></div>
+  <div class="ctx" id="bubC"></div>
+  <div class="pair" id="bubP" style="display:none"></div>
+  <div class="acts" id="bubA"></div>
+</div>
+
+<div id="toast" role="status"><span id="toastMsg"></span><span id="toastAct"></span><span class="bar" id="toastBar"></span></div>
+
+<script>
+/* ======================= API APLIKACJI (window.EG z ramki; fallback, gdy ekran otwarty samodzielnie) ======================= */
+const EG = (function(){
+  try{ if (window.parent && window.parent !== window && window.parent.EG) return window.parent.EG; }catch(e){}
+  /* fallback: localStorage (z zapasem w pamięci) + pliki danych obok ekranu (../data/...) */
+  const mem = Object.create(null);
+  const storage = {
+    getItem(k){ try{ const v = localStorage.getItem(k); if (v != null) return v; }catch(e){} return k in mem ? mem[k] : null; },
+    setItem(k, v){ mem[k] = String(v); try{ localStorage.setItem(k, String(v)); }catch(e){} },
+    removeItem(k){ delete mem[k]; try{ localStorage.removeItem(k); }catch(e){} },
+    keys(){ const out = new Set(Object.keys(mem)); try{ for (let i = 0; i < localStorage.length; i++) out.add(localStorage.key(i)); }catch(e){} return [...out]; }
+  };
+  const cache = Object.create(null);
+  const getJSON = path => {
+    if (!cache[path]){
+      cache[path] = fetch(path, { cache: 'no-cache' }).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status + ' ' + path); return r.json(); });
+      cache[path].catch(() => { delete cache[path]; });
+    }
+    return cache[path];
+  };
+  const pad2 = n => String(parseInt(n, 10)).padStart(2, '0');
+  return {
+    ready: Promise.resolve(),
+    storage,
+    onStorage(){ return function(){}; },
+    books: {
+      list(){ return getJSON('../data/books/index.json').then(j => (j && j.books) ? j.books : (Array.isArray(j) ? j : [])); },
+      manifest(num){ return getJSON('../data/books/' + parseInt(num, 10) + '/manifest.json'); },
+      chapter(num, n){ return getJSON('../data/books/' + parseInt(num, 10) + '/chapters/' + pad2(n) + '.json'); }
+    },
+    currentBook(){ const v = parseInt(storage.getItem('eg_current_book_v1'), 10); return v > 0 ? v : 45; },
+    setCurrentBook(num){ const v = parseInt(num, 10); if (v > 0) storage.setItem('eg_current_book_v1', String(v)); }
+  };
+})();
+const STORE = EG.storage;
+
+/* ======================= DANE LEKTURY ======================= */
+/* paczka rozdziału (schemat 2.0) -> wewnętrzny układ ekranu:
+   { book, sents:[{ id, ch, p, pl, toks:[{ t, sep, k, lem, pl, gl, ctx, upos, f, blk, cls, pos, n, prt:[a,b,klucz,znaczenie]|null, pn, po, ph }] }],
+     phrases:[{ si, a, b, key, label, gl, ctx }] }  — phrases: jedno wystąpienie frazy w zdaniu, tok.ph = indeks w tej liście */
+let DATA = { book: '', sents: [], phrases: [] };
+let BOOK = null;            // { num, title, author, chapters:[...] } z EG.books.list()
+let READY = [];             // gotowe rozdziały (po kolei)
+let chIdx = -1;             // indeks bieżącego rozdziału w READY
+function adaptChapter(pkg, bookTitle){
+  const phrases = [], sents = [];
+  const PH = Array.isArray(pkg.phrases) ? pkg.phrases : [];
+  (pkg.sentences || []).forEach((s, si) => {
+    const src = s.tokens || [];
+    const occIdx = new Map();     // "ph:a" -> indeks w phrases
+    const toks = src.map((t, ti) => {
+      const o = { t: t.t, sep: t.sep, k: t.k, lem: t.lem, pl: t.pl, upos: t.upos, f: !!t.func, blk: t.blk || null, cls: null,
+                  pos: t.pos || null, n: t.n, prt: null, pn: !!t.pn };
+      if (t.gl != null) o.gl = t.gl;
+      if (t.ctx != null) o.ctx = t.ctx;
+      if (t.po) o.po = true;
+      if (t.prt && typeof t.prt === 'object'){
+        o.prt = [t.prt.a, t.prt.b, t.prt.key, t.prt.gl];
+        /* cząstka czasownika frazowego bez własnego znaczenia w zdaniu — bierze je od czasownika (pierwszy wyraz pary) */
+        if (o.ctx == null){ const head = src[t.prt.a]; if (head && head !== t && head.ctx) o.ctx = head.ctx; }
+      }
+      if (t.ph != null && PH[t.ph]){
+        const P = PH[t.ph];
+        const occ = (P.occurrences || []).find(x => x.sentence_id === s.sentence_id && x.a <= ti && ti <= x.b);
+        if (occ){
+          const key = t.ph + ':' + occ.a;
+          if (!occIdx.has(key)){
+            occIdx.set(key, phrases.length);
+            phrases.push({ si, a: occ.a, b: occ.b, key: String(P.key || occ.label || P.label).toLowerCase(),
+                           label: occ.label || P.label || P.key, gl: P.gl || '', ctx: P.ctx || '' });
+          }
+          o.ph = occIdx.get(key);
+        }
+      }
+      return o;
+    });
+    sents.push({ id: s.sentence_id, ch: s.chapter, p: s.para, pl: s.pl || '', toks });
+  });
+  dialogize(sents, BOOK ? BOOK.num : '');   // styl cudzysłowu per książka (pamięć między rozdziałami)
+  markRows(sents);
+  return { book: bookTitle, sents, phrases };
+}
+
+/* ---------- U002: wygląd tekstu jak w książce, dialogi po polsku ----------
+   Każdy token dostaje postać do wyświetlenia: L (interpunkcja przed), C (wyraz), R (interpunkcja po).
+   Tekst angielski zostaje bez zmian, zmienia się tylko oznaczenie wypowiedzi (wyłącznie na ekranie —
+   odczyt, kolekcja i gry biorą oryginalne zdanie):
+   - kwestia na początku akapitu albo po końcu zdania → półpauza „— ” zamiast cudzysłowu otwierającego,
+   - koniec kwestii, po którym idzie narracja → „ —” (przecinek przed cudzysłowem znika: „— I'm sorry I was late — he said shyly.”),
+   - wznowienie kwestii po wtrąceniu narracji w tym samym zdaniu („…, she said, "…”) → „ — ” bez przecinka,
+   - cytat wpleciony w zdanie narracji (napis, myśl w środku zdania) → polskie „…”,
+   - podwójny myślnik „--” → pauza „—”.
+   Znak cudzysłowu dialogów wybierany per KSIĄŻKA z pamięcią między rozdziałami (" albo ', histereza 1,5×; przy małej liczbie
+   cudzysłowów — per rozdział), drugi zostaje jako cudzysłów wewnętrzny i zawsze wyświetla się jako „…”. */
+const NBSP = ' ';
+const CONTR = /^(tis|twas|twere|twill|twould|em|cause|bout|neath|ere|un|ow)$/i;
+/* elizja na początku wyrazu spoza CONTR („to 'im now”, „'ome”, „'ad”) — apostrof tylko po wyrazie bez interpunkcji w tym samym zdaniu */
+const ELIDE_HEAD = /^(im|is|er|ave|ad|as|ome|alf|appen|oo|ard|ope|specially|cept|fraid|gainst|nough|prentice|possum|coon)$/;
+/* elizja na końcu wyrazu („goin' home”, „an'”, „o'”, „th'”) — apostrof, chyba że to naprawdę zamknięcie kwestii */
+const ELIDE_TAIL = /(in|an|o|th|ol|wi|ev)$/i;
+/* czasowniki nazywania — wyraz w cudzysłowie po nich to nazwa/termin, nie kwestia („called football, "footer"”) */
+const NAMING = /^(call|calls|called|calling|named|termed|labelled|labeled|marked|entitled|dubbed|known)$/i;
+/* styl cudzysłowu per książka: liczniki otwarć z każdego wczytanego rozdziału (nadpisywane przy ponownym wczytaniu) */
+const QSTYLE = {};
+function quoteStyle(book, ch, dq, sq){
+  const local = sq > dq;                                  // rezerwa: rozdział (jak dotąd)
+  if (book == null || book === '') return local;
+  const key = 'eg_qstyle_' + book;
+  let st = QSTYLE[book];
+  if (!st){ try{ st = JSON.parse(sessionStorage.getItem(key) || 'null'); }catch(e){} st = st && st.ch ? st : { ch: {}, single: null }; QSTYLE[book] = st; }
+  st.ch[ch] = [dq, sq];
+  let D = 0, S = 0; Object.keys(st.ch).forEach(c => { D += st.ch[c][0]; S += st.ch[c][1]; });
+  if (D + S < 20) return local;                           // za mało cudzysłowów w książce — decyduje rozdział
+  /* histereza: zmiana stylu tylko przy przewadze 1,5×; przy remisie podwójny (częstszy w Gutenbergu) */
+  const single = st.single === true ? !(D > 1.5 * S) : S > 1.5 * D;
+  st.single = single;
+  try{ sessionStorage.setItem(key, JSON.stringify(st)); }catch(e){}
+  return single;
+}
+function splitTok(t){
+  const m = /^([^A-Za-z0-9_]*)(.*?)([^A-Za-z0-9_]*)$/.exec(t) || ['', '', t, ''];
+  let L = m[1], C = m[2], R = m[3];
+  if (!C){ return { L: L + R, C: '', R: '' }; }
+  /* apostrof na końcu (ladies', o') domyślnie należy do wyrazu — chyba że to zamknięcie cytatu (rozstrzyga dialogize) */
+  return { L, C, R };
+}
+/* U027/U028: czasowniki mówienia/myślenia — cudzysłów obok nich to wypowiedź postaci, nie cytat */
+const SPEECH = /^(said|say|says|saying|cried|cries|cry|crying|thought|thinks|think|thinking|asked|asks|ask|asking|replied|replies|reply|answered|answers|answer|exclaimed|exclaims|whispered|whispers|whisper|shouted|shouts|shout|added|adds|continued|remarked|muttered|murmured|began|repeated|sighed|screamed|observed|interrupted|pleaded|demanded|responded|inquired|enquired|explained|declared|retorted|snapped|growled|sobbed|told|sang|roared|panted|gasped|persisted|urged|suggested|agreed|protested|insisted|faltered|stammered|wailed|moaned|yelled|spoke|speak|speaks|speaking|grumbled|grunted|squeaked|shrieked|bawled|piped|chorused|whimpered|mused|reflected|concluded|commented|returned|cautioned|warned|announced|admitted|confessed|asserted|groaned|hissed|laughed|giggled|chuckled|stormed|wept|went|called|calls|calling|chorus|muttering|whispering|shouting|adding|exclaiming|murmuring|sobbing|sighing|screaming|repeating|replying|answering|remarking|crying|talking|talked|talks|mutter|mutters|murmur|murmurs|sobs|sighs|screams|cries)$/i;
+function isSpeechTok(toks, i){
+  const t = toks[i]; if (!t || !t.C) return false;
+  if (!SPEECH.test(t.C)) return false;
+  if (/^(went|returned)$/i.test(t.C)){ const n = toks[i + 1]; return !!(n && n.sx === t.sx && /^(on|back)$/i.test(n.C)); }   // „went on”, „returned” tylko z „on/back”
+  return true;
+}
+/* wypowiedź jest wprowadzona (przecinek/średnik przed cudzysłowem albo tuż po „said”, „to herself” itp.); cytat wpleciony w składnię
+   zdania bez przecinka („he thought that he 'kind of liked her chatter'”, „marked 'poison'”) zostaje cytatem */
+function introOk(toks, k){
+  const p = toks[k - 1]; if (!p || p.sx !== toks[k].sx) return true;
+  if (/[,;:]$/.test(p.R.replace(/\s*—$/, ''))) return true;
+  if (isSpeechTok(toks, k - 1) && !NAMING.test(p.C)) return true;            // „whom people called 'Rachel Lynde's husband'” = nazwa
+  if (/^(itself|herself|himself|themselves|myself|yourself|aloud)$/i.test(p.C)) return true;
+  if (/^out$/i.test(p.C) && isSpeechTok(toks, k - 2)) return true;            // „called out 'The race is over!'”
+  for (let i = k - 2; i >= k - 4 && i > 0 && toks[i].sx === toks[k].sx; i--)  // „saying to her daughter 'Ah, my dear!'”
+    if (/^to$/i.test(toks[i].C) && isSpeechTok(toks, i - 1)) return true;
+  return false;
+}
+function speechNear(toks, k, CLOSE){
+  const t = toks[k];
+  /* przed cudzysłowem: do 10 wyrazów w tym samym zdaniu */
+  for (let i = k - 1; i >= 0 && i >= k - 10 && toks[i].sx === t.sx; i--){
+    if (NAMING.test(toks[i].C)){                            // „was called football, "footer"” — nazwa, nie kwestia
+      /* „called out / softly after it, 'Mouse dear!'” — wołanie; „was called …”, „called 'X'”, named, marked… — nazwa */
+      if (/^call/i.test(toks[i].C) && i < k - 1 && !(toks[i - 1] && /^(is|was|were|are|be|been|being|am)$/i.test(toks[i - 1].C))) return true;
+      break;
+    }
+    if (isSpeechTok(toks, i)) return true;
+  }
+  /* po zamknięciu: do 3 wyrazów za cudzysłowem zamykającym, w tym samym zdaniu */
+  for (let j = k; j < toks.length && j < k + 160; j++){
+    if (CLOSE.test(toks[j].R)){
+      for (let i = j + 1; i <= j + 3 && i < toks.length && toks[i].sx === toks[j].sx; i++) if (isSpeechTok(toks, i)) return true;
+      return false;
+    }
+  }
+  return false;
+}
+function dialogize(sents, book){
+  const all = [];
+  sents.forEach((s, si) => s.toks.forEach(t => { Object.assign(t, splitTok(t.t)); t.sx = si; t.gi = all.length; all.push(t); }));
+  /* apostrof czy cudzysłów na początku wyrazu: elizja („'tis”, „to 'im now”) nie otwiera kwestii;
+     typograficzne ‘ zawsze otwiera; „‘’tis” / „''tis” = otwarcie + elizja */
+  const elided = t => {
+    if (!t.C || !/['’]$/.test(t.L) || (t.L.match(/['‘’]/g) || []).length > 1) return false;
+    if (CONTR.test(t.C)) return true;
+    if (!ELIDE_HEAD.test(t.C)) return false;
+    const p = t.gi ? all[t.gi - 1] : null;
+    if (!p || p.sx !== t.sx || !p.C || p.R) return false;            // po interpunkcji / na początku zdania — otwarcie
+    if (/^(is|as|er|ad)$/.test(t.C) && (/^[A-Z]/.test(p.C) || SPEECH.test(p.C))) return false;   // „thought Alice 'is it…”
+    return true;
+  };
+  const sqOpen = t => /‘/.test(t.L) || (/'/.test(t.L) && !elided(t));
+  /* który cudzysłów oznacza wypowiedzi — per książka (pamięć między rozdziałami), elizje się nie liczą */
+  let dq = 0, sq = 0;
+  all.forEach(t => { if (/["“]/.test(t.L)) dq++; if (sqOpen(t)) sq++; });
+  const single = quoteStyle(book, sents.length ? sents[0].ch : '', dq, sq);
+  const OPEN = single ? /['‘]/ : /["“]/, CLOSE = single ? /['’]/ : /["”]/;
+  const isOpen = t => single ? sqOpen(t) : OPEN.test(t.L);
+  /* apostrof końcowy: przy cudzysłowie pojedynczym rozstrzyga realClose (zamknięcie kwestii albo elizja/dzierżawczy), inaczej należy do wyrazu */
+  const keepApos = t => { const k = /^['’]/.exec(t.R); if (k && t.C){ t.C += k[0]; t.R = t.R.slice(1); } };
+  const dashes = s => s.replace(/--/g, '—');
+  const ABBR = /^(Mr|Mrs|Ms|Dr|St|Mme|Mlle|Messrs)$/;
+  /* tag mowy na początku zdania („Mr. Darling would cry, …”, „she said.”): czasownik mówienia w pierwszych 4 wyrazach */
+  const NOTAG = /^(and|but|so|then|here|there|when|while|as|for|or|now|if|yet|after|before|at|in|on|this|that|what|how|why)$/i;
+  const tagAt = (toks, k) => {
+    const s0 = toks[k].sx;
+    if (toks[k].L) return false;                              // „(Alice thought …)” — wtrącenie w nawiasie, nie tag
+    for (let i = k; i < k + 4 && i < toks.length && toks[i].sx === s0; i++){
+      if (NOTAG.test(toks[i].C)) return false;               // „And here Alice began …” — nowa narracja
+      if (isSpeechTok(toks, i) && !NAMING.test(toks[i].C)) return !(toks[i + 1] && /^to$/i.test(toks[i + 1].C) && toks[i + 1].sx === s0);   // „began to …”
+      if (toks[i].R && !(ABBR.test(toks[i].C) && toks[i].R === '.')) return false;
+    }
+    return false;
+  };
+  /* czasownik mówienia tuż za cudzysłowem („'Drink me' said Alice”, „'Yes' Alice said”) */
+  const speechAfter = (toks, k) => {
+    for (let i = k + 1; i <= k + 3 && i < toks.length && toks[i].sx === toks[k].sx; i++){
+      if (isSpeechTok(toks, i) && !NAMING.test(toks[i].C)) return true;
+      if (toks[i].R) return false;
+    }
+    return false;
+  };
+  /* mocne zamknięcie: interpunkcja przed cudzysłowem, koniec akapitu albo tag mowy zaraz za nim */
+  const strongClose = (toks, k) => {
+    const t = toks[k], pos = t.R.search(CLOSE);
+    if (pos < 0) return false;
+    if (pos > 0 && /[,.!?;:…—-]$/.test(t.R.slice(0, pos))) return true;
+    return k === toks.length - 1 || speechAfter(toks, k);
+  };
+  /* ' / ’ na końcu wyrazu przy otwartej kwestii: zamknięcie czy apostrof („goin' home”, „girls' school”) */
+  const realClose = (toks, k) => {
+    const t = toks[k], n = toks[k + 1], pos = t.R.search(CLOSE);
+    if (pos < 0) return false;
+    if (strongClose(toks, k) || !n || !t.C || isOpen(n)) return true;
+    const after = t.R.slice(pos + 1);
+    const tail = ELIDE_TAIL.test(t.C) || (/s$/i.test(t.C) && !after && /^[a-z]/.test(n.C || ''));
+    if (!tail && /^[,.!?;:…)]/.test(after)) return true;                // „or not'; for she had read”
+    for (let j = k + 1; j < toks.length; j++){                         // dalej w akapicie jest właściwe zamknięcie → to apostrof
+      if (isOpen(toks[j])) break;
+      if (strongClose(toks, j)) return false;
+    }
+    return true;
+  };
+  /* krótki termin małą literą w cudzysłowie („footer”, „poison”) — cytat, nie kwestia */
+  const shortTerm = (toks, k) => {
+    const t = toks[k], p = toks[k - 1];
+    if (!t.C || !/^[a-z]/.test(t.C)) return false;
+    if (p && p.sx === t.sx && isSpeechTok(toks, k - 1) && !NAMING.test(p.C)) return false;
+    for (let j = k; j < k + 3 && j < toks.length && toks[j].sx === t.sx; j++){
+      const pos = toks[j].R.search(CLOSE);
+      if (pos >= 0) return !/[.!?…]$/.test(toks[j].R.slice(0, pos));
+    }
+    return false;
+  };
+  /* czy akapit zawiera zamknięcie kwestii otwartej w poprzednim akapicie (akapit rozcięty w środku kwestii) */
+  const closesIn = toks => {
+    for (let j = 0; j < toks.length; j++){
+      if (isOpen(toks[j])) return false;
+      if (single ? strongClose(toks, j) : CLOSE.test(toks[j].R)) return true;
+    }
+    return false;
+  };
+  /* akapity */
+  let i = 0, carry = false;     // carry: kwestia z półpauzą otwarta na końcu poprzedniego akapitu
+  while (i < sents.length){
+    let j = i; const p = sents[i].p;
+    const toks = [];
+    while (j < sents.length && sents[j].p === p){ sents[j].toks.forEach(t => toks.push(t)); j++; }
+    let inQ = null, afterSpeech = false, lastCd = -99;   // afterSpeech: narracja wtrącona po kwestii, w tym samym zdaniu
+    let innerSq = false;                   // U010: cytat w apostrofach wewnątrz rozdziału z cudzysłowem podwójnym
+    let parenQ = false;                    // kwestia otwarta w nawiasie „(— which … — said Alice)”
+    /* dialog wieloakapitowy: nowy akapit od cudzysłowu = ciąg dalszy tej samej wypowiedzi (etykieta 🔊);
+       akapit bez otwarcia, ale z zamknięciem = kwestia rozcięta przez podział akapitów — trwa dalej */
+    if (carry && toks.length){
+      if (isOpen(toks[0])) sents[i].cont = true;
+      else if (closesIn(toks)){ inQ = 'dash'; sents[i].cont = true; }
+    }
+    carry = false;
+    for (let k = 0; k < toks.length; k++){
+      const t = toks[k], prev = k ? toks[k - 1] : null, next = toks[k + 1] || null;
+      if (prev && prev.sx !== t.sx && !prev.cd) afterSpeech = false;
+      /* samotny token cudzysłowu („think--" she began”): przy otwartej kwestii to zamknięcie, nie otwarcie */
+      if (!t.C && inQ && CLOSE.test(t.L) && !/[A-Za-z]/.test(t.L)){ t.R = t.L; t.L = ''; if (t.sep === '--') t.ns = true; }
+      /* U016: zdanie zaczynające się w środku trwającej kwestii (bez własnej półpauzy). U031: dołącza do wiersza kwestii (markRows) */
+      if (!prev || prev.sx !== t.sx) sents[t.sx].qin = inQ === 'dash' && !isOpen(t);
+      /* otwarcie */
+      if (isOpen(t)){
+        const q = OPEN.exec(t.L)[0];
+        const qi = t.L.indexOf(q), pre = t.L.slice(0, qi), post = t.L.slice(qi + 1);   // „("which” → pre „(”
+        let mode;
+        const pr = prev ? prev.R.replace(/["”'’]/g, '') : '';
+        if (!prev) mode = 'dash';
+        else if (prev.cd || /[.!?…)]$/.test(pr)) mode = 'dash';
+        else if (/(--|—)$/.test(pr)){ mode = 'dash'; prev.R = prev.R.replace(/(--|—)$/, ''); }   // „this:--'Fury” → „this: — Fury”
+        else if (afterSpeech && /[,;:]$/.test(prev.R)){ mode = 'dash'; prev.R = prev.R.replace(/,$/, ''); }
+        else if (afterSpeech && t.sep === '--'){ mode = 'dash'; t.ns = true; }      // „breast--"it” → „breast — it”
+        /* U027/U028: kwestia po wtrąceniu narracji („…,' thought Alice 'without…”) — dalej dialog */
+        else if (afterSpeech && k - lastCd <= 6){ mode = 'dash'; prev.R = prev.R.replace(/,$/, ''); }
+        /* U027/U028: wypowiedź postaci w środku zdania narracji — wprowadzona dwukropkiem albo z czasownikiem mówienia
+           tuż przed cudzysłowem („hear the Rabbit say to itself, 'Oh dear!”) lub tuż po nim („'…,' thought Alice”):
+           dialog z półpauzą, przecinek wprowadzający → dwukropek („say to itself: — Oh dear!”); czasowniki nazywania
+           (called, named, labelled, marked) i krótki termin małą literą („"footer" for short”) — cytat */
+        else if (/:$/.test(prev.R) || (introOk(toks, k) && speechNear(toks, k, CLOSE) && !shortTerm(toks, k))){
+          mode = 'dash'; if (!pre) prev.R = prev.R.replace(/,$/, ':');
+        }
+        /* cytat wpleciony w narrację bez mówienia (napis, tytuł, słowo) — polskie „…” */
+        else mode = 'pl';
+        /* „'--yes” (kwestia wznowiona po wtrąceniu) → jedna półpauza, bez doklejonego podwójnego myślnika;
+           znak przed cudzysłowem (nawias) zostaje przed półpauzą: „(— which” */
+        t.L = mode === 'dash' ? (t.ns ? NBSP : '') + pre + '—' + NBSP + post.replace(/^(--|—)/, '') : pre + '„' + post;
+        if (mode === 'dash' && /\($/.test(pre)) parenQ = true;
+        /* samotny cudzysłów jako osobny token („'”): półpauza z twardą spacją, a następny wyraz bez separatora */
+        if (!t.C && mode === 'dash' && next && next.sx === t.sx) next.ns = true;   // następny wyraz bez własnego separatora („' --yes” → „— yes”)
+        inQ = mode;
+        if (mode === 'dash') sents[t.sx].dq = true;   // U031: zdanie otwiera kwestię z półpauzą (na początku albo w środku)
+      }
+      /* zamknięcie */
+      const hasClose = single ? !!(inQ && realClose(toks, k)) : CLOSE.test(t.R);
+      if (!hasClose && single) keepApos(t);
+      /* U010: „ladies' tresses” — apostrof dzierżawczy przyklejony do wyrazu (w podkreśleniu), chyba że zamyka cytat w apostrofach;
+         cytat wewnętrzny w apostrofach („She said 'poison' on…”) → „poison” (U028), o ile w akapicie jest jego zamknięcie */
+      if (!single){
+        if (!innerSq && t.C && sqOpen(t)){
+          for (let m = k; m < toks.length; m++) if (/['’]/.test(toks[m].R)){ innerSq = true; break; }
+          if (innerSq) t.L = t.L.replace(/['‘]/, '„');
+        }
+        if (innerSq && /['’]/.test(t.R)){ innerSq = false; t.R = t.R.replace(/['’]/, '\u0001'); }   // znacznik: ” wstawiany po obsłudze zamknięcia kwestii
+        else keepApos(t);
+      }
+      if (hasClose){
+        const mode = inQ || 'dash';
+        const pos = t.R.search(CLOSE);
+        if (mode === 'pl') t.R = t.R.slice(0, pos) + '”' + t.R.slice(pos + 1);
+        else {
+          const bang = /[!?]$/.test(t.R.slice(0, pos));
+          t.R = t.R.slice(0, pos) + t.R.slice(pos + 1);
+          /* narracja dalej w tym samym zdaniu — albo w następnym, gdy źródło rozcięło zdanie po „!”/„?”
+             („"That fiend!"” | „Mr. Darling would cry, …”, „'Oh!'” | „cried Alice.”) */
+          const cross = next && next.sx !== t.sx && bang && !isOpen(next) && (/^[a-z]/.test(next.C) || tagAt(toks, k + 1));
+          if (next && (next.sx === t.sx || cross) && !isOpen(next)){
+            /* narracja po kwestii: „ —” (przecinek, średnik, dwukropek przed cudzysłowem znika); po myślniku urwanej kwestii bez drugiej kreski */
+            t.R = t.R.replace(/[,;:]$/, '');
+            if (next.sep === '--' && !cross){ t.R += NBSP + '— '; next.ns = true; }   // „here"--she” → „here — she”
+            else if (!/(--|—)$/.test(t.R)) t.R += NBSP + '—';
+            t.cd = true; afterSpeech = true; lastCd = k;
+            if (cross) sents[next.sx].tag = true;          // markRows: tag mowy zostaje w wierszu kwestii
+          }
+        }
+        inQ = null;
+      }
+      if (parenQ && /\)/.test(t.R)){ t.R = t.R.replace(/[,;]\)/, ')'); parenQ = false; }   // „said Alice,)” → „said Alice)”
+      if (single){ t.L = t.L.replace(/["“]/g, '„'); t.R = t.R.replace(/["”]/g, '”'); }   // cytat wewnątrz kwestii w apostrofach (Alicja: "poison") → „poison”
+      t.R = t.R.replace('\u0001', '”');
+      t.L = dashes(t.L); t.R = dashes(t.R);
+    }
+    if (inQ === 'dash') carry = true;
+    i = j;
+  }
+}
+/* U016: wiersz = zdanie. Wyjątek: ciąg dalszy zdania rozbitego w źródle w środku (ten sam akapit, zaczyna się małą literą,
+   np. „…but, alas!” | „either the locks…”) zostaje w wierszu poprzedniego zdania — wspólny 🔊, nie dzielony między strony.
+   U031 (doprecyzowane): rozmowa jak w polskiej książce — wiersz-kwestia trwa od zdania, które otwiera kwestię z półpauzą „—”
+   (na początku albo w środku, np. „Marilla said: — Picnic…”), do KOŃCA WYPOWIEDZI tej postaci w akapicie, nie do końca akapitu:
+   zdania w środku otwartej kwestii, tag mowy po kwestii rozciętej po „!”/„?”, kolejne odcinki tej samej wypowiedzi po tagu
+   („— I'm sorry — he said shyly. — Come along.”) i krótkie wtrącenia narracji (≤ WTR_MAX_WORDS słów) między odcinkami
+   („(Dinah was the cat.)”). Inna narracja po kwestii (dłuższa albo bez ponownego otwarcia) — nowy wiersz, zdanie = wiersz.
+   Długi monolog (np. Anne rozdz. 2) zostaje jednym wierszem; podział na granicy zdania przy przekroczeniu wysokości ekranu —
+   flaga SPLIT_LONG_ROWS w paginate() (domyślnie wyłączona).
+   s.r = indeks pierwszego zdania wiersza; s.dlg = wiersz jest kwestią dialogową. */
+function markRows(sents){
+  const WTR_MAX_WORDS = 25;
+  const startsDash = s => s.toks.length && /^[\s ]?—/.test(s.toks[0].L) && s.dq;   // zdanie zaczyna się od otwarcia kwestii
+  const isNarr = s => !s.dq && !s.qin;
+  const words = s => s.toks.filter(t => t.C).length;
+  sents.forEach((s, i) => {
+    s.r = i; s.dlg = false;
+    const pv = i ? sents[i - 1] : null;
+    let join = false;
+    if (pv && pv.p === s.p){
+      const first = s.toks[0] ? s.toks[0].t : '';
+      const row = sents[pv.r];
+      if (/^[^A-Za-z0-9]*[a-z]/.test(first)) join = true;             // ciąg dalszy zdania rozbitego w źródle
+      else if (s.qin) join = true;                                     // zdanie w środku otwartej kwestii
+      else if (s.tag && row.dlg) join = true;                          // tag mowy po kwestii rozciętej po „!”/„?”
+      else if (row.dlg && startsDash(s)) join = true;                  // kolejny odcinek tej samej wypowiedzi
+      else if (row.dlg && isNarr(s)){
+        /* krótkie wtrącenie narracji między dwoma odcinkami kwestii — zostaje w wierszu; inaczej nowy wiersz narracji */
+        let w = 0, k = i, reopen = false;
+        while (k < sents.length && sents[k].p === s.p){
+          if (!isNarr(sents[k])){ reopen = startsDash(sents[k]); break; }
+          w += words(sents[k]); k++;
+        }
+        join = reopen && w <= WTR_MAX_WORDS;
+      }
+    }
+    if (join){ s.r = pv.r; s.dlg = pv.dlg; }
+    if (s.dq || s.qin) s.dlg = true;
+    if (s.dlg && s.r !== i) sents[s.r].dlg = true;      // pierwsze zdanie wiersza zna typ wiersza (klasa, etykieta 🔊)
+  });
+}
+function roman(n){
+  const R = [[1000,'M'],[900,'CM'],[500,'D'],[400,'CD'],[100,'C'],[90,'XC'],[50,'L'],[40,'XL'],[10,'X'],[9,'IX'],[5,'V'],[4,'IV'],[1,'I']];
+  let out = ''; R.forEach(([v, r]) => { while (n >= v){ out += r; n -= v; } }); return out;
+}
+
+let toastTimer = null;
+
+/* ======================= WSPÓLNY MAGAZYN ZAPISANYCH SŁÓW (eg_saved_v1) ======================= */
+const SAVED_KEY = 'eg_saved_v1';
+let memSaved = [];                 // zapas, gdy magazyn jest niedostępny
+function loadSaved(){
+  try{
+    const raw = STORE.getItem(SAVED_KEY);
+    if (raw == null) return memSaved.slice();
+    const arr = JSON.parse(raw);
+    return Array.isArray(arr) ? arr.filter(e => e && typeof e.key === 'string') : [];
+  }catch(e){ return memSaved.slice(); }
+}
+function storeSaved(arr){
+  memSaved = arr.slice();
+  try{ STORE.setItem(SAVED_KEY, JSON.stringify(arr)); }catch(e){}
+}
+let savedList = loadSaved();
+let savedKeys = new Set(savedList.map(e => e.key));
+function refreshSaved(){ savedList = loadSaved(); savedKeys = new Set(savedList.map(e => e.key)); }
+function addSaved(entry){
+  refreshSaved();
+  if (savedKeys.has(entry.key)) return false;          // bez duplikatów
+  savedList.push(entry); storeSaved(savedList); savedKeys.add(entry.key);
+  return true;
+}
+function removeSaved(key){
+  refreshSaved();
+  if (!savedKeys.has(key)) return false;
+  savedList = savedList.filter(e => e.key !== key); storeSaved(savedList); savedKeys.delete(key);
+  return true;
+}
+
+/* tekst zdania dokładnie tak, jak stoi w lekturze (z podwójnym myślnikiem) */
+function sentText(s){
+  return s.toks.map((t, i) => (i === 0 ? '' : (t.sep === '--' ? '--' : ' ')) + t.t).join('');
+}
+/* zdanie do pokazania poza tekstem (kolekcja): bez znaczników kursywy */
+function plainSentence(s){ return sentText(s).replace(/_/g, ''); }
+/* pojedynczy wyraz do odczytu: forma z tekstu bez interpunkcji (zachowuje wielką literę imion i „I”) */
+function wordSpeech(t){
+  if (t.prt) return t.prt[2];
+  return t.t.replace(/^[^A-Za-z']+|[^A-Za-z']+$/g, '');
+}
+
+/* ======================= ODSŁUCH (nagrania Kokoro: EG.audio w ramce aplikacji) =======================
+   04.12.2026 (decyzja Marcina): tylko Kokoro — bez głosu Claude i bez syntezy przeglądarki.
+   play() rusza synchronicznie w handlerze kliknięcia (wymóg iOS), więc nagrania rozdziału pobierają się w tle po wejściu
+   w rozdział (najpierw zdania bieżącej strony — renderPage). Gdy nagrania nie ma w pamięci: przycisk na chwilę w stanie
+   „wait” (klepsydra) i krótki komunikat („Audio w przygotowaniu”, „Ładuję nagranie…”). */
+const AU = (EG && EG.audio) || null;
+let current = null;                // { id } — przycisk, którego nagranie gra
+const waitT = Object.create(null); // id -> timer stanu „wait”
+
+function spkButtons(id){ return document.querySelectorAll('.spk[data-spk="' + CSS.escape(id) + '"]'); }
+function setPlayingUI(id, on){
+  sentIds(id).forEach(si => { const r = page.querySelector('.stxt .sent[data-si="' + si + '"]'); if (r) r.classList.toggle('reading', on); });
+  spkButtons(id).forEach(b => {
+    b.classList.toggle('playing', on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    const base = b.dataset.label;
+    b.setAttribute('aria-label', on ? 'Zatrzymaj odtwarzanie' : base);
+    b.title = on ? 'Zatrzymaj' : base;
+  });
+}
+function setWaitUI(id, on){
+  clearTimeout(waitT[id]); delete waitT[id];
+  spkButtons(id).forEach(b => b.classList.toggle('wait', on));
+  if (on) waitT[id] = setTimeout(() => setWaitUI(id, false), 2600);
+}
+if (AU) AU.onState(ev => {
+  if (ev.state === 'playing'){
+    if (current && current.id === ev.id) return;          // kolejne zdanie tej samej kwestii
+    if (current) setPlayingUI(current.id, false);
+    current = { id: ev.id };
+    setWaitUI(ev.id, false); setPlayingUI(ev.id, true);
+    return;
+  }
+  if (ev.state === 'idle' || ev.state === 'error'){
+    if (current && current.id === ev.id){ current = null; setPlayingUI(ev.id, false); }
+    if (ev.reason === 'loaded') setWaitUI(ev.id, false);  // nagranie dotarło — następny tap zagra od razu
+    if (ev.state === 'error') toast(AU.message('error'), null, null);
+    return;
+  }
+  setWaitUI(ev.id, true);                                  // loading | pending | missing | noword | off
+});
+function stopPlayback(){
+  if (AU) AU.stop();
+  if (current){ setPlayingUI(current.id, false); current = null; }
+}
+/* 🔊 wiersza: zdanie narracji albo cała kwestia (U031: kilka zdań = jeden ciągły Blob MP3) */
+function rowReq(id){
+  return { book: BOOK ? BOOK.num : 0, sids: sentIds(id).map(si => DATA.sents[si] && DATA.sents[si].id).filter(Boolean) };
+}
+/* tap w 🔊: odtwarza; drugi tap w ten sam przycisk zatrzymuje; tap w inny przerywa poprzedni */
+function toggleSpeak(id, req){
+  if (!AU){ toast('Audio działa tylko w aplikacji', null, null); return; }
+  const r = AU.toggle(id, req);                            // synchronicznie w geście (iOS)
+  if (r.state !== 'playing' && r.state !== 'stopped') toast(r.message || AU.message(r.state), null, null);
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) stopPlayback(); });
+window.addEventListener('pagehide', stopPlayback);
+
+function makeSpk(id, label){
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'spk';
+  b.dataset.spk = id; b.dataset.label = label;
+  b.setAttribute('aria-label', label); b.title = label;
+  b.setAttribute('aria-pressed', 'false');
+  b.setAttribute('data-nosave', '');
+  b.innerHTML = '<span class="ic"><span class="glyph" aria-hidden="true">🔊</span><span class="hg" aria-hidden="true">⏳</span><span class="stopsq" aria-hidden="true"></span></span>';
+  if (current && current.id === id){ b.classList.add('playing'); b.setAttribute('aria-pressed','true'); }
+  return b;
+}
+
+/* ======================= RENDER ======================= */
+const page = document.getElementById('page');
+let NS = 0;
+/* U013/U014: MIEJSCE CZYTANIA = pierwsze zdanie faktycznie widoczne na ekranie (nie numer strony — podział zależy od
+   rozmiaru okna; nie najdalej przeczytane ani nie koniec gotowych części). Zapis: eg_read_pos_<num> = sentence_id tego
+   zdania (np. „g45:c04:s0123”, numer rozdziału = c04) — z tego klucza Biblioteka bierze „Skończyłeś na rozdziale N”,
+   a „Czytaj dalej” otwiera stronę zaczynającą się dokładnie od tego zdania.
+   Zapis przy każdej zmianie strony, przewinięciu pola tekstu (zdanie dłuższe niż ekran / odsłonięte tłumaczenia),
+   pagehide i visibilitychange (wyjście z ekranu, zmiana karty, zamknięcie). Gdy zapamiętanego miejsca nie dało się
+   odtworzyć (np. jego część chwilowo niedostępna), nic nie jest nadpisywane, dopóki czytelnik sam nie zmieni strony.
+   Osobno: eg_read_max_<num> (najdalej wyświetlone zdanie, tylko rośnie) — do zleceń kolejnych części (J8) i Utrwalania. */
+let POS_KEY = 'eg_read_pos_45';
+let curFirst = 0;
+let posHold = false;      // zapamiętane miejsce nieodtworzone — nie nadpisywać, dopóki czytelnik nie zmieni strony
+let posLast = null;
+function visibleFirstSi(){
+  const pr = page.getBoundingClientRect();
+  const top = pr.top + 12;      // zdanie, z którego widać choćby pół wiersza
+  for (const el of page.querySelectorAll('.stxt .sent')){
+    const rs = [...el.getClientRects()].filter(r => r.width > 0.5);
+    if (rs.length && rs[rs.length - 1].bottom > top) return +el.dataset.si;
+  }
+  return curFirst;
+}
+function savePos(){
+  if (!NS || chLoading || posHold || !DATA.sents.length) return;
+  try{
+    const si = page.querySelector('.stxt .sent') ? visibleFirstSi() : curFirst;
+    const s = DATA.sents[si] || DATA.sents[curFirst]; if (!s) return;
+    if (posLast === s.id && STORE.getItem(POS_KEY) === s.id) return;
+    posLast = s.id; STORE.setItem(POS_KEY, s.id);
+  }catch(e){}
+}
+function flushPos(){ savePos(); try{ if (typeof EG.flush === 'function') EG.flush(); }catch(e){} }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushPos(); });
+window.addEventListener('pagehide', flushPos);
+window.addEventListener('beforeunload', flushPos);
+let posScrollT = null;
+/* najdalej przeczytane zdanie (ostatnie zdanie najdalszej pokazanej strony, „g45:c02:s0042”) — tylko rośnie;
+   Utrwalanie (Podstawienie) bierze z niego, które słowa użytkownik już spotkał w tekście */
+let MAX_KEY = 'eg_read_max_45';
+function sidOrd(id){ const m = /:c(\d+):s(\d+)$/.exec(id || ''); return m ? (+m[1]) * 100000 + (+m[2]) : -1; }
+function saveMax(lastSi){
+  const s = DATA.sents[lastSi]; if (!s) return;
+  try{ const prev = STORE.getItem(MAX_KEY); if (sidOrd(s.id) > sidOrd(prev)) STORE.setItem(MAX_KEY, s.id); }catch(e){}
+  /* zgłoszenie faktycznie wyświetlonego zdania (wyzwala kolejne batche wg reguły Marcina) — niezależnie od zapamiętanego maksimum */
+  try{ if (BOOK && EG.books && typeof EG.books.seen === 'function') EG.books.seen(BOOK.num, s.id); }catch(e){}
+}
+
+function renderSentence(si){
+  const s = DATA.sents[si];
+  /* U016: zdanie w swoim wierszu (.srow > .stxt); span inline, żeby podświetlenie szło za liniami tekstu */
+  const row = document.createElement('span');
+  row.className = 'sent'; row.dataset.si = si;
+  const txt = row;
+  let target = txt;                        // wewnątrz frazy węzły trafiają do jej opakowania
+  const n = s.toks.length;
+  s.toks.forEach((t, ti) => {
+    const ph = (t.ph != null) ? DATA.phrases[t.ph] : null;
+    /* separator PRZED tokenem: spacja albo podwójny myślnik (pauza, nieklikalna) */
+    /* półpauza w środku zdania (wznowienie kwestii po wtrąceniu) nie zaczyna wiersza — twarda spacja przed nią */
+    if (ti > 0 && !t.ns) target.appendChild(document.createTextNode(t.sep === '--' ? '—' : (/^—/.test(t.L) ? NBSP : ' ')));
+    /* interpunkcja przed i po słowie stoi poza podkreśleniem (postać po dialogize: L, C, R) */
+    const lead = t.L, core = t.C, trail = t.R;
+    if (lead) target.appendChild(document.createTextNode(lead));
+    if (ph && ti === ph.a){
+      const w = document.createElement('span');
+      w.className = 'phr'; w.dataset.ph = t.ph;
+      txt.appendChild(w); target = w;
+    }
+    if (core){
+      const sp = document.createElement('span');
+      sp.className = 'tok' + (ph ? ' inph' : (t.pn ? ' pn' : (t.f ? ' func' : '')));
+      if (core.indexOf('_') >= 0){
+        /* _słowo_ w lekturze = kursywa */
+        const em = document.createElement('em'); em.textContent = core.replace(/_/g, ''); sp.appendChild(em);
+      } else sp.textContent = core;
+      sp.dataset.si = si; sp.dataset.ti = ti;
+      sp.addEventListener('click', e => { e.stopPropagation(); openBubble(si, ti, sp); });
+      target.appendChild(sp);
+    }
+    if (ph && ti === ph.b) target = txt;   // interpunkcja po frazie już poza podkreśleniem
+    if (trail && ti < n - 1) target.appendChild(document.createTextNode(trail));
+    else if (ti === n - 1 && trail) target.appendChild(document.createTextNode(trail));   // U016: 🔊 w kolumnie po prawej wiersza
+  });
+  if (target !== txt) target = txt;
+
+  const pt = document.createElement('div'); pt.className = 'ptrans'; pt.lang = 'pl'; pt.dataset.si = si;
+  pt.textContent = s.pl;
+  row._tr = pt;
+  /* tap w zdanie (poza słowem i 🔊) odsłania tłumaczenie — pod zdaniem */
+  row.addEventListener('click', () => { const on = pt.classList.toggle('on'); row.classList.toggle('tr', on); updateMore(); });
+  return row;
+}
+
+function sentIds(id){ return /^L:/.test(id) ? id.slice(2).split(',').map(Number) : []; }
+
+/* ======================= STRONICOWANIE DYNAMICZNE =======================
+   Strona = tyle kolejnych zdań, ile mieści się w wysokości okna (bez przewijania).
+   Wysokość pola tekstu = okno − pasek nawigacji − nagłówek − pasek stron.
+   Na szerokim ekranie (≥ TWO_COL_MIN px) strona ma dwie kolumny jak rozkładówka czytnika:
+   wiersz zostaje wygodnej długości, a na ekranie mieści się dwa razy więcej zdań.
+   Zdania nie są dzielone między kolumny ani strony; zdanie wyższe niż ekran zajmuje stronę samo
+   i przewija się w polu tekstu. */
+const TWO_COL_MIN = Infinity;   /* #41: zawsze jedna kolumna */
+let pages = [];          // [[pierwsze, ostatnie+1, początek 2. kolumny], ...]
+let forced = null;       // wymuszony początek strony (żeby po zmianie rozmiaru zostać przy tym samym zdaniu)
+let availH = 0;          // wysokość karty (border-box)
+let colH = 0;            // wysokość treści kolumny (karta bez paddingu i ramki)
+let nCols = 1;
+
+function chapterHead(){
+  const c = READY[chIdx] || {};
+  const h = document.createElement('header'); h.className = 'chhead';
+  const n = document.createElement('div'); n.className = 'chn'; n.lang = 'pl'; n.textContent = 'Rozdział ' + roman(c.n || 0);
+  const t = document.createElement('div'); t.className = 'cht'; t.textContent = c.title || '';
+  h.appendChild(n); if (c.title) h.appendChild(t);
+  return h;
+}
+function endNote(){
+  const all = BOOK.batched ? !!BOOK.complete
+    : (Number.isInteger(+BOOK.chapters_total) && +BOOK.chapters_total > 0 && READY.length >= +BOOK.chapters_total);
+  const d = document.createElement('div'); d.className = 'endnote'; d.id = 'endNote'; d.lang = 'pl';
+  const p = document.createElement('p');
+  const q = document.createElement('p'); q.className = 'sub';
+  if (BOOK.batched && !all){
+    /* lektura w batchach: dalsza część przygotowywana na żądanie — doczyta się sama, gdy batch będzie gotowy */
+    d.classList.add('wait');
+    p.textContent = 'Przygotowuję dalszą część… (' + pctTxt(BOOK.progress_pct) + ')';
+    const live = typeof EG.books.workerUrl === 'function' && !!EG.books.workerUrl();
+    q.textContent = (live ? 'Tekst pojawi się tu sam, gdy będzie gotowy — zwykle po kilku minutach.' : 'Pojawi się tu, gdy zostanie przygotowana.')
+      + ' W tym czasie możesz utrwalić słowa z przeczytanych rozdziałów.';
+    const ht = healthText();
+    if (isLimited()){ p.textContent = 'Dzienny limit przygotowania wyczerpany — kolejna część jutro.'; q.textContent = 'W tym czasie możesz utrwalić słowa z przeczytanych rozdziałów.'; }
+    else if (ht) q.textContent = ht + ' ' + q.textContent;
+    const bar = document.createElement('div'); bar.className = 'bar';
+    const bi = document.createElement('i'); bi.style.width = Math.max(0, Math.min(100, +BOOK.progress_pct || 0)) + '%'; bar.appendChild(bi);
+    d.appendChild(p); d.appendChild(bar); d.appendChild(q);
+  } else {
+    p.textContent = all ? 'To koniec lektury.' : 'Kolejne rozdziały w przygotowaniu';
+    q.textContent = all ? 'Utrwal słowa, które zapisałeś podczas czytania.' : 'Pojawią się tu, gdy zostaną przygotowane. W tym czasie możesz utrwalić słowa z przeczytanych rozdziałów.';
+  }
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'btn primary'; b.id = 'endGo';
+  b.textContent = 'Przejdź do Utrwalania';
+  b.addEventListener('click', e => { e.stopPropagation(); try{ if (typeof EG.nav === 'function'){ EG.nav('utrwalanie'); return; } }catch(err){} location.href = 'utrwalanie.html'; });
+  if (!d.classList.contains('wait')){ d.appendChild(p); d.appendChild(q); }
+  d.appendChild(b);
+  return d;
+}
+function appendSentence(container, si){
+  if (si === 0) container.appendChild(chapterHead());
+  const S = DATA.sents[si];
+  const last = container.lastElementChild;
+  let para = last;
+  if (!last || !last.classList.contains('para') || +last.dataset.p !== S.p){
+    para = document.createElement('div'); para.className = 'para'; para.dataset.p = S.p;
+    container.appendChild(para);
+  }
+  /* U016: wiersz zdania: tekst (zdanie + jego tłumaczenie pod nim) i 🔊 po prawej.
+     U031: wiersz kwestii dialogowej (.srow.dlg) zbiera wszystkie zdania kwestii w jednym akapicie tekstu; 🔊 czyta całość,
+     tłumaczenie stukniętego zdania pokazuje się pod wierszem */
+  let rowEl = para.lastElementChild;
+  if (!rowEl || +rowEl.dataset.r !== S.r){
+    const R0 = DATA.sents[S.r] || S;
+    rowEl = document.createElement('div'); rowEl.className = 'srow' + (R0.dlg ? ' dlg' : ''); rowEl.dataset.r = S.r;
+    const stxt = document.createElement('div'); stxt.className = 'stxt';
+    const ss = document.createElement('span'); ss.className = 'ss';
+    const strs = document.createElement('div'); strs.className = 'strs';
+    stxt.appendChild(ss); stxt.appendChild(strs);
+    const b = makeSpk('L:' + si, R0.dlg ? (R0.cont ? 'Odsłuchaj ciąg dalszy kwestii' : 'Odsłuchaj kwestię') : 'Odsłuchaj zdanie');
+    b.classList.add('row');
+    b.addEventListener('click', e => { e.stopPropagation();
+      toggleSpeak(b.dataset.spk, rowReq(b.dataset.spk)); });
+    rowEl.appendChild(stxt); rowEl.appendChild(b);
+    para.appendChild(rowEl);
+  }
+  const ss = rowEl.querySelector('.ss'), strs = rowEl.querySelector('.strs'), b = rowEl.querySelector('.spk');
+  const sp = renderSentence(si);
+  if (ss.firstChild) ss.appendChild(document.createTextNode(' '));
+  ss.appendChild(sp);
+  strs.appendChild(sp._tr);
+  if (si !== S.r){
+    const ids = sentIds(b.dataset.spk); if (ids.indexOf(si) < 0) ids.push(si);
+    b.dataset.spk = 'L:' + ids.join(',');
+    if (ids.length > 1){ b.dataset.label = DATA.sents[S.r].dlg ? (DATA.sents[S.r].cont ? 'Odsłuchaj ciąg dalszy kwestii (' : 'Odsłuchaj całą kwestię (') + ids.length + ' ' + (ids.length % 10 >= 2 && ids.length % 10 <= 4 && (ids.length % 100 < 12 || ids.length % 100 > 14) ? 'zdania' : 'zdań') + ')' : 'Odsłuchaj zdanie (' + ids.length + ' części)'; b.setAttribute('aria-label', b.dataset.label); b.title = b.dataset.label; }   // U031: etykieta kwestii
+  }
+  if (current && current.id === b.dataset.spk){ b.classList.add('playing'); b.setAttribute('aria-pressed', 'true'); }
+}
+function makeCols(){
+  page.innerHTML = '';
+  const cols = [];
+  for (let c = 0; c < nCols; c++){ const d = document.createElement('div'); d.className = 'col'; page.appendChild(d); cols.push(d); }
+  return cols;
+}
+function sizePage(){
+  nCols = window.innerWidth >= TWO_COL_MIN ? 2 : 1;
+  document.body.classList.toggle('two-col', nCols === 2);
+  page.style.height = '';
+  const wrap = page.parentElement;
+  const top = page.getBoundingClientRect().top + window.scrollY;
+  const pager = document.getElementById('pager');
+  const pagerH = pager.offsetHeight + parseFloat(getComputedStyle(pager).marginTop || 0);
+  const padB = parseFloat(getComputedStyle(wrap).paddingBottom || 0);
+  availH = Math.max(160, Math.floor(window.innerHeight - top - pagerH - padB));
+  page.style.height = availH + 'px';
+  const cs = getComputedStyle(page);
+  colH = availH - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - parseFloat(cs.borderTopWidth) - parseFloat(cs.borderBottomWidth);
+}
+/* U016: strona = kolejne wiersze (zdania) dokładane po jednym do kolumny pomiarowej, dopóki mieszczą się w wysokości
+   ekranu (pomiar przyrostowy: jeden układ na wiersz, bez ponownego składania strony). Wiersz nie jest dzielony między
+   strony; wiersz wyższy niż ekran zajmuje stronę sam i przewija się w polu tekstu. force = indeks zdania, od którego
+   musi zaczynać się strona (zapamiętane miejsce czytania).
+   SPLIT_LONG_ROWS (domyślnie wyłączone — decyzja Marcina: długi monolog zostaje jednym wierszem): wiersz wyższy niż ekran
+   dzielony na granicy zdania; ciąg dalszy zaczyna następną stronę z własnym 🔊 (czyta od tego zdania). */
+const SPLIT_LONG_ROWS = false;
+function paginate(force){
+  const probe = makeCols()[0];
+  const m = document.createElement('div');
+  m.id = 'measure'; m.className = 'col';
+  m.style.width = probe.getBoundingClientRect().width + 'px';
+  document.body.appendChild(m);
+  const rows = [];
+  for (let si = 0; si < NS; si++){ const r = DATA.sents[si].r; if (!rows.length || rows[rows.length - 1][0] !== r) rows.push([r, si + 1]); else rows[rows.length - 1][1] = si + 1; }
+  const fits = () => m.offsetHeight <= colH + 0.5;
+  const out = [];
+  let i = 0;
+  while (i < rows.length){
+    m.innerHTML = '';
+    const a = rows[i][0];
+    for (let x = rows[i][0]; x < rows[i][1]; x++) appendSentence(m, x);
+    let j = i + 1;
+    if (SPLIT_LONG_ROWS && !fits() && rows[i][1] - rows[i][0] > 1){
+      /* najdłuższy początek wiersza, który mieści się na ekranie (co najmniej jedno zdanie) */
+      m.innerHTML = '';
+      let x = rows[i][0];
+      appendSentence(m, x++);
+      while (x < rows[i][1]){ appendSentence(m, x); if (!fits()) break; x++; }
+      if (x < rows[i][1]){ out.push([a, x, x]); rows[i] = [x, rows[i][1]]; continue; }
+    }
+    if (fits()){
+      while (j < rows.length && !(force != null && rows[j][0] === force)){
+        for (let x = rows[j][0]; x < rows[j][1]; x++) appendSentence(m, x);
+        if (!fits()) break;
+        j++;
+      }
+    }
+    const end = rows[j - 1][1];
+    out.push([a, end, end]);
+    i = j;
+  }
+  m.remove();
+  return out;
+}
+function pageOf(si){ return pages.findIndex(p => si >= p[0] && si < p[1]); }
+/* pełny przelicz (start, zmiana rozmiaru okna, doładowanie czcionki): zostajemy przy zdaniu curFirst */
+function relayout(){
+  if (!NS || chLoading) return;
+  sizePage();
+  pages = paginate(null); forced = null;
+  if (!pages.some(p => p[0] === curFirst)){ forced = curFirst; pages = paginate(forced); }
+  pageBase(null);
+  renderPage();
+}
+
+/* ======================= U017: LICZNIK STRON CAŁEJ KSIĄŻKI =======================
+   „str. 57 / ~420”: numer strony w całej książce przy obecnym rozmiarze ekranu i czcionki.
+   - początek rozdziału w książce (numer zdania od początku książki) z manifestu: lektura w częściach — batches[].sentences
+     oraz first_sid/last_sid (dokładnie, gdy rozdział zaczyna albo kończy część; rozdział w środku części — szacunek);
+     lektura z pełnymi rozdziałami — chapters[].sentence_count;
+   - średnia liczba zdań na stronę mierzona na rozdziałach rozłożonych w tej sesji (pełne strony); strona początkowa rozdziału
+     = zdania przed nim / średnia, a przy przejściu do sąsiedniego rozdziału — dokładnie: koniec poprzedniego + 1
+     (numery idą po kolei, bez skoków);
+   - liczba wszystkich stron = strony do końca tego rozdziału + reszta zdań książki (także niegotowych części) / średnia;
+     „~” = szacunek (gdy w książce jest coś poza tym rozdziałem do końca). */
+let MAN = null;                 // manifest lektury (EG.books.manifest)
+let PB = null;                  // {sig, c, start, len} — bieżący rozdział: numer strony książki przed nim, liczba stron
+const SPP = { sig: '', seen: Object.create(null), s: 0, p: 0 };
+function layoutSig(){ return page.clientWidth + 'x' + Math.round(colH); }
+function sidParts(id){ const m = /:c(\d+):s(\d+)$/.exec(id || ''); return m ? { c: +m[1], s: +m[2] } : null; }
+function bookSents(){
+  if (MAN && Array.isArray(MAN.batches) && MAN.batches.length) return MAN.batches.reduce((a, b) => a + (+b.sentences || 0), 0);
+  const ch = (MAN && MAN.chapters) || (BOOK && BOOK.chapters) || [];
+  const known = ch.filter(c => +c.sentence_count > 0);
+  if (!known.length) return 0;
+  const avg = known.reduce((a, c) => a + +c.sentence_count, 0) / known.length;
+  return Math.round(ch.reduce((a, c) => a + (+c.sentence_count > 0 ? +c.sentence_count : avg), 0));
+}
+/* numer (od 0) pierwszego zdania rozdziału c w całej książce; null = nie wiadomo */
+function chStartG(c){
+  if (MAN && Array.isArray(MAN.batches) && MAN.batches.length){
+    const bs = MAN.batches.filter(b => b && +b.n > 0).slice().sort((a, b) => a.n - b.n);
+    let G = 0;
+    for (const b of bs){
+      const chs = (b.chapters || []).map(Number);
+      if (chs.indexOf(c) >= 0){
+        const f = sidParts(b.first_sid), l = sidParts(b.last_sid);
+        if (f && f.c === c) return G - (f.s - 1);
+        if (l && l.c === c) return G + (+b.sentences || 0) - l.s;
+        /* rozdział w środku części: przed ostatnim rozdziałem części jest (sentences − l.s) zdań — dzielone po równo,
+           a gdy to ostatni z rozdziałów środkowych i jest cały wczytany — dokładnie */
+        const before = (+b.sentences || 0) - (l ? l.s : 0), ix = chs.indexOf(c), parts = Math.max(1, chs.length - 1);
+        const cur = READY[chIdx];
+        if (cur && cur.n === c && cur.complete !== false && ix === chs.length - 2) return G + before - NS;
+        return G + Math.round(before * ix / parts);
+      }
+      G += +b.sentences || 0;
+    }
+    return null;
+  }
+  const ch = ((MAN && MAN.chapters) || (BOOK && BOOK.chapters) || []).slice().sort((a, b) => a.n - b.n);
+  const known = ch.filter(x => +x.sentence_count > 0);
+  if (!known.length) return null;
+  const avg = known.reduce((a, x) => a + +x.sentence_count, 0) / known.length;
+  return Math.round(ch.filter(x => +x.n < c).reduce((a, x) => a + (+x.sentence_count > 0 ? +x.sentence_count : avg), 0));
+}
+/* średnia zdań na stronę (pełne strony rozdziałów rozłożonych przy tym rozmiarze ekranu) */
+function sppNow(){
+  const sig = layoutSig();
+  if (SPP.sig !== sig){ SPP.sig = sig; SPP.seen = Object.create(null); SPP.s = 0; SPP.p = 0; }
+  const c = (READY[chIdx] || {}).n;
+  if (c != null && !SPP.seen[c] && pages.length > 1){
+    SPP.seen[c] = 1; SPP.s += pages[pages.length - 2][1]; SPP.p += pages.length - 1;
+  }
+  if (SPP.p) return SPP.s / SPP.p;
+  return pages.length ? Math.max(1, NS / pages.length) : 1;
+}
+function pageBase(via){
+  const c = (READY[chIdx] || {}).n; if (c == null || !pages.length){ PB = null; return; }
+  const sig = layoutSig(), spp = sppNow();
+  const prevN = (READY[chIdx - 1] || {}).n, nextN = (READY[chIdx + 1] || {}).n;
+  let start = null;
+  if (PB && PB.sig === sig){
+    if (PB.c === c) start = PB.start;                                        // ten sam rozdział (doczytana część, powrót)
+    else if (via === 'next' && PB.c === prevN) start = PB.start + PB.len;    // dalej z poprzedniego rozdziału
+    else if (via === 'prev' && PB.c === nextN) start = Math.max(0, PB.start - pages.length);
+  }
+  if (start == null){ const g = chStartG(c); start = g == null ? null : Math.max(0, Math.round(g / spp)); }
+  PB = start == null ? null : { sig, c, start, len: pages.length };
+}
+function pagerLabel(n){
+  const num = document.getElementById('pgNum');
+  const rn = roman((READY[chIdx] || {}).n || 0);
+  const T = bookSents(), c = (READY[chIdx] || {}).n;
+  if (PB && PB.c === c && T > 0){
+    PB.len = pages.length;
+    const g = chStartG(c);
+    const rest = g == null ? 0 : Math.max(0, T - (g + NS));
+    const spp = sppNow();
+    const cur = PB.start + n + 1;
+    const total = Math.max(cur, PB.start + pages.length + (rest > 0 ? Math.max(1, Math.round(rest / spp)) : 0));
+    const est = rest > 0;
+    const tt = (est ? '~' : '') + total;
+    num.innerHTML = '<span class="long">Rozdział ' + rn + ' · str. ' + cur + ' / ' + tt + '</span><span class="short-l">' + rn + ' · str. ' + cur + ' / ' + tt + '</span>';
+    num.setAttribute('aria-label', 'Rozdział ' + rn + ', strona ' + cur + ' z ' + (est ? 'około ' : '') + total + ' w całej książce');
+    num.dataset.page = cur; num.dataset.total = total; num.dataset.est = est ? '1' : '0';
+    return;
+  }
+  /* bez danych o całej książce: numeracja w rozdziale (jak dotąd) */
+  const pg2 = (n + 1) + ' z ' + pages.length;
+  num.innerHTML = '<span class="long">Rozdział ' + rn + ' · Strona ' + pg2 + '</span><span class="short-l">Rozdz. ' + rn + ' · ' + pg2 + '</span>';
+  num.setAttribute('aria-label', 'Rozdział ' + rn + ', strona ' + pg2);
+  delete num.dataset.page;
+}
+function renderPage(){
+  const n = pageOf(curFirst);
+  const pg = pages[n];
+  const cols = makeCols();
+  for (let si = pg[0]; si < pg[1]; si++) appendSentence(si < pg[2] || !cols[1] ? cols[0] : cols[1], si);
+  saveMax(pg[1] - 1);
+  /* koniec ostatniego gotowego rozdziału: komunikat + przejście do Utrwalania */
+  if (n === pages.length - 1 && chIdx >= READY.length - 1) (cols[1] || cols[0]).appendChild(endNote());
+  page.scrollTop = 0;
+  updateMore();
+  pagerLabel(n);
+  document.getElementById('pgPrev').disabled = n === 0 && chIdx <= 0;
+  document.getElementById('pgNext').disabled = n === pages.length - 1 && chIdx >= READY.length - 1;
+  paint();
+  savePos();
+  /* następny rozdział pobierany zawczasu (pamięć podręczna EG.books) */
+  if (READY[chIdx + 1]) EG.books.chapter(BOOK.num, READY[chIdx + 1].n).catch(() => {});
+  /* nagrania: najpierw zdania tej strony, potem w tle całe części (batche) bieżącego rozdziału */
+  if (AU) AU.prepare(BOOK.num, DATA.sents.map(x => x.id), DATA.sents.slice(pg[0], pg[1]).map(x => x.id));
+}
+/* przejście do innego rozdziału: where = 'first' | 'last' | indeks zdania */
+let chLoading = false;
+async function openChapter(idx, where, via){
+  if (chLoading || !READY[idx]) return;
+  chLoading = true;
+  closeBubble(); closeLegend(); stopPlayback();
+  try{
+    const pkg = await EG.books.chapter(BOOK.num, READY[idx].n);
+    DATA = adaptChapter(pkg, BOOK.title);
+    NS = DATA.sents.length;
+    chIdx = idx;
+    if (!NS){ showMsg('Ten rozdział nie ma jeszcze treści.'); return; }
+    curFirst = Number.isInteger(where) ? Math.max(0, Math.min(where, NS - 1)) : 0;
+    curFirst = DATA.sents[curFirst].r;          // początek wiersza (zdanie rozbite w źródle nie jest dzielone)
+    sizePage();
+    pages = paginate(null); forced = null;
+    if (where === 'last') curFirst = pages[pages.length - 1][0];
+    else if (!pages.some(p => p[0] === curFirst)){ forced = curFirst; pages = paginate(forced); }
+    pageBase(via);
+    refreshSaved();
+    chLoading = false;
+    renderPage();
+    window.scrollTo(0, 0);
+  }catch(e){
+    try{ console.warn('[czytanie] openChapter:', e && e.message || e); }catch(_){}
+    showMsg('Nie udało się wczytać rozdziału. Spróbuj ponownie później.');
+  }finally{ chLoading = false; }
+}
+function showMsg(msg){
+  page.innerHTML = '';
+  const d = document.createElement('p'); d.className = 'pmsg'; d.lang = 'pl'; d.textContent = msg;
+  page.appendChild(d);
+  page.classList.remove('more');
+  document.getElementById('pgNum').textContent = '';
+  document.getElementById('pgPrev').disabled = true;
+  document.getElementById('pgNext').disabled = true;
+}
+function goPage(n){
+  if (chLoading || !NS) return;
+  posHold = false;                       // czytelnik sam zmienia stronę — od teraz zapisujemy jego miejsce
+  if (n >= pages.length){ if (chIdx < READY.length - 1) openChapter(chIdx + 1, 'first', 'next'); return; }
+  if (n < 0){ if (chIdx > 0) openChapter(chIdx - 1, 'last', 'prev'); return; }
+  closeBubble(); closeLegend(); stopPlayback();
+  curFirst = pages[n][0];
+  /* cofnięcie przed wymuszony początek — wracamy do zwykłego podziału od pierwszego zdania
+     (strony przed nim są w obu podziałach identyczne) */
+  if (forced != null && curFirst < forced){ forced = null; pages = paginate(null); pageBase(null); }
+  refreshSaved();
+  renderPage();
+  window.scrollTo(0, 0);
+}
+function curPageIndex(){ return pageOf(curFirst); }
+document.getElementById('pgPrev').addEventListener('click', () => goPage(curPageIndex() - 1));
+document.getElementById('pgNext').addEventListener('click', () => goPage(curPageIndex() + 1));
+/* klawiatura na komputerze: strzałki w lewo/prawo */
+document.addEventListener('keydown', e => {
+  if (e.altKey || e.ctrlKey || e.metaKey || /^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || '')) return;
+  if (e.key === 'ArrowRight' || e.key === 'PageDown'){ e.preventDefault(); goPage(curPageIndex() + 1); }
+  else if (e.key === 'ArrowLeft' || e.key === 'PageUp'){ e.preventDefault(); goPage(curPageIndex() - 1); }
+  else if (e.key === 'Escape'){ closeBubble(); closeLegend(); }
+});
+/* zdanie dłuższe niż ekran (albo odsłonięte tłumaczenia): wygaszenie u dołu, dopóki jest coś niżej */
+function updateMore(){ page.classList.toggle('more', page.scrollHeight - page.scrollTop - page.clientHeight > 4); }
+page.addEventListener('scroll', () => { closeBubble(); updateMore(); clearTimeout(posScrollT); posScrollT = setTimeout(savePos, 350); }, { passive: true });
+page.addEventListener('click', () => requestAnimationFrame(updateMore));
+
+/* ======================= LEGENDA („?”) ======================= */
+const legend = document.getElementById('legend'), helpBtn = document.getElementById('helpBtn');
+function closeLegend(){ legend.classList.remove('on'); helpBtn.setAttribute('aria-expanded', 'false'); }
+function openLegend(){
+  closeBubble();
+  legend.classList.add('on'); helpBtn.setAttribute('aria-expanded', 'true');
+  const r = helpBtn.getBoundingClientRect();
+  const w = legend.offsetWidth;
+  legend.style.top = (r.bottom + 8) + 'px';
+  legend.style.left = Math.max(10, Math.min(r.right - w, document.documentElement.clientWidth - w - 10)) + 'px';
+}
+helpBtn.addEventListener('click', e => { e.stopPropagation(); legend.classList.contains('on') ? closeLegend() : openLegend(); });
+document.getElementById('legendX').addEventListener('click', closeLegend);
+document.addEventListener('click', e => { if (legend.classList.contains('on') && !legend.contains(e.target) && e.target !== helpBtn) closeLegend(); });
+
+/* ======================= DYMEK ======================= */
+const bub = document.getElementById('bub');
+let openTok = null;
+let bubState = { si:null, ti:null, el:null, k:null, label:null, can:false, saved:false };
+
+function phrEl(el){ return el && el.closest ? el.closest('.phr') : null; }
+function markOpen(el, on){ if (!el) return; const w = phrEl(el); (w || el).classList.toggle('open', on); }
+function closeBubble(){
+  bub.classList.remove('on','savable');
+  if (openTok) markOpen(openTok, false);
+  openTok = null;
+  bubState = { si:null, ti:null, el:null, k:null, label:null, can:false, saved:false };
+}
+/* zapis = stuknięcie w dymek albo „Zapisz”; nie zapisują: odsłuch, zamknij, cofnij, odmowa */
+bub.addEventListener('click', e => {
+  if (e.target.closest('[data-nosave]')) return;
+  if (!bubState.can || bubState.saved) return;
+  const b = bubState;
+  /* U001: po dodaniu chmurka znika sama; potwierdzenie = licznik słów + komunikat z „Cofnij” */
+  saveWord(b.si, b.ti);
+  closeBubble();
+});
+document.getElementById('bubX').addEventListener('click', closeBubble);
+document.addEventListener('click', e => {
+  if (!bub.contains(e.target) && !(e.target.closest && e.target.closest('.tok'))) closeBubble();
+}, { capture: true });
+
+/* klucz w magazynie: lemat małymi literami, dla pary — całe wyrażenie („grow up”), dla frazy — cała fraza */
+function wkey(si, ti){
+  const t = DATA.sents[si].toks[ti];
+  if (t.ph != null) return DATA.phrases[t.ph].key;
+  if (t.pn) return null;
+  return (t.prt ? t.prt[2] : (t.lem || t.k)).toLowerCase();
+}
+/* czy token jest kandydatem do kolekcji */
+/* phraseOnly (po): słowo występuje tu tylko we frazie — samodzielnie się go nie zapisuje */
+function canSave(t){ return t.ph != null || (!t.f && !t.pn && !t.po); }
+/* wpis do magazynu eg_saved_v1 (DESIGN: book, gloss = znaczenie słownikowe, glossCtx = znaczenie w zdaniu) */
+function entryFor(si, ti){
+  const s = DATA.sents[si], t = s.toks[ti];
+  const e = { key: wkey(si, ti), book: DATA.book, bookNum: BOOK ? +BOOK.num : undefined, sentence: plainSentence(s), source: 'czytanie', ts: Date.now(), chapter: s.ch, sentence_id: s.id };
+  if (t.ph != null){
+    const ph = DATA.phrases[t.ph];
+    Object.assign(e, { word: ph.label, lemma: ph.key, kind: 'phrase', gloss: ph.gl || '', glossCtx: ph.ctx || '' });
+  } else if (t.prt){
+    Object.assign(e, { word: t.prt[2], lemma: t.prt[2], kind: 'pair', gloss: t.gl || t.prt[3] || '', glossCtx: t.ctx || '' });
+  } else {
+    Object.assign(e, { word: wordSpeech(t), lemma: t.lem || t.k, kind: 'word', gloss: t.gl || '', glossCtx: t.ctx || '' });
+  }
+  return e;
+}
+function tagFor(t){
+  if (t.ph != null) return 'fraza';
+  if (t.pn) return t.pos === 'tytuł' ? 'tytuł · nazwa własna' : 'nazwa własna';
+  if (t.prt) return 'czasownik frazowy';
+  if (t.f) return t.blk || t.cls || 'słowo funkcyjne';
+  const form = wordSpeech(t).toLowerCase();
+  let tag = t.pos || '';
+  /* forma odmieniona — bez angielskiego lematu w dymku (hasłem jest tylko samo słowo) */
+  if (t.lem && t.lem.replace(/\.$/, '') !== form && t.pos !== 'nazwa własna' && t.pos !== 'tytuł') tag += (tag ? ' · ' : '') + 'forma odmieniona';
+  return tag;
+}
+
+function openBubble(si, ti, el){
+  const s = DATA.sents[si], t = s.toks[ti];
+  if (openTok) markOpen(openTok, false);
+  openTok = el; markOpen(el, true);
+
+  const ph = (t.ph != null) ? DATA.phrases[t.ph] : null;
+  const label = ph ? ph.label : (t.prt ? t.prt[2] : wordSpeech(t));
+  document.getElementById('bubW').textContent = label;
+  const tag = tagFor(t);
+  const T = document.getElementById('bubT'); T.textContent = tag; T.style.display = tag ? '' : 'none';
+  /* znaczenie słownikowe + (jeśli inne) znaczenie w tym zdaniu */
+  let g, c = '';
+  if (ph){ g = ph.gl; c = ph.ctx; }
+  else if (t.pn || t.f){ g = t.pl || ''; }
+  else { g = t.gl || (t.prt ? t.prt[3] : t.pl) || ''; c = t.ctx || ''; }
+  document.getElementById('bubG').textContent = g;
+  document.getElementById('bubC').textContent = (c && c.toLowerCase() !== (g || '').toLowerCase()) ? 'W tym zdaniu: ' + c : '';
+
+  const P = document.getElementById('bubP');
+  if (t.prt && !ph){
+    P.style.display = 'block';
+    const split = t.prt[1] - t.prt[0] > 1 && (t.prt[1] - t.prt[0] + 1) !== t.prt[2].split(' ').length;
+    P.textContent = 'Do kolekcji trafi całe wyrażenie z nagłówka' +
+      (split ? ' — w tym zdaniu jego części stoją osobno.' : '.');
+  } else P.style.display = 'none';
+
+  const A = document.getElementById('bubA'); A.innerHTML = '';
+  /* wyraz = fragment nagrania zdania wg timingów słów (fraza: tokeny a..b; czasownik frazowy: od czasownika do partykuły) */
+  const wa = ph ? ph.a : (t.prt ? Math.min(t.prt[0], t.prt[1]) : ti), wb = ph ? ph.b : (t.prt ? Math.max(t.prt[0], t.prt[1]) : ti);
+  const wid = 'w:' + s.id + ':' + wa + '-' + wb;
+  const sp = makeSpk(wid, 'Odsłuchaj słowo');
+  sp.addEventListener('click', e => { e.stopPropagation(); toggleSpeak(wid, { book: BOOK ? BOOK.num : 0, word: { sid: s.id, a: wa, b: wb } }); });
+  A.appendChild(sp);
+
+  const k = wkey(si, ti);
+  /* nazwy własne — tylko informacja, bez zapisu */
+  if (!ph && t.pn){
+    bubState = { si:si, ti:ti, el:el, k:null, label:label, can:false, saved:false };
+    bub.classList.remove('savable');
+    place(bub, el);
+    return;
+  }
+  /* słowa funkcyjne (rodzajniki, zaimki, przyimki, spójniki, posiłkowe, partykuły) nie wchodzą do kolekcji */
+  const refusal = (!ph && t.f) ? ('To słowo funkcyjne (' + (t.blk || t.cls || 'słowo pomocnicze') + ') — nie trafia do kolekcji.') : null;
+  const isSaved = savedKeys.has(k);
+  bubState = { si:si, ti:ti, el:el, k:k, label:label, can:!refusal, saved:isSaved };
+  bub.classList.toggle('savable', !refusal && !isSaved);
+
+  if (refusal){
+    const r = document.createElement('div'); r.className = 'refuse';
+    r.textContent = refusal;
+    A.appendChild(r);
+  } else if (isSaved){
+    const ok = document.createElement('span');
+    ok.className = 'okbadge'; ok.textContent = '✓ W kolekcji';
+    A.appendChild(ok);
+    const b = document.createElement('button');
+    b.className = 'save undo'; b.type = 'button'; b.textContent = 'Cofnij';
+    b.setAttribute('data-nosave', '');
+    b.setAttribute('aria-label', 'Cofnij zapis: ' + label);
+    b.addEventListener('click', e => { e.stopPropagation(); unsaveWord(k); openBubble(si, ti, el); });
+    A.appendChild(b);
+  } else {
+    const b = document.createElement('button');
+    b.className = 'save'; b.type = 'button'; b.textContent = 'Dodaj do kolekcji';
+    b.setAttribute('data-nosave', '');
+    b.setAttribute('aria-label', 'Dodaj do kolekcji: ' + label);
+    b.addEventListener('click', e => { e.stopPropagation();
+      if (savedKeys.has(k)) return;
+      saveWord(si, ti); closeBubble(); });   /* U001: chmurka zamyka się po dodaniu */
+    A.appendChild(b);
+  }
+  place(bub, el);
+}
+
+function place(b, el){
+  b.classList.add('on');
+  const r = el.getBoundingClientRect();
+  const bw = b.offsetWidth, bh = b.offsetHeight, vw = document.documentElement.clientWidth, vh = window.innerHeight;
+  let left = r.left + r.width/2 - bw/2;
+  left = Math.max(8, Math.min(left, vw - bw - 8));
+  let top = r.bottom + 8;
+  if (top + bh > vh - 8){
+    if (r.top - 8 - bh >= 8) top = r.top - bh - 8;
+    else top = Math.max(8, vh - bh - 8);
+  }
+  b.style.left = left + 'px'; b.style.top = top + 'px';
+}
+
+/* ======================= ZAPIS / COFNIĘCIE ======================= */
+function wordsLabel(n){
+  const m10 = n % 10, m100 = n % 100;
+  if (n === 1) return '1 słowo';
+  if (m10 >= 2 && m10 <= 4 && !(m100 >= 12 && m100 <= 14)) return n + ' słowa';
+  return n + ' słów';
+}
+function paint(){
+  document.getElementById('tallyTxt').textContent = wordsLabel(savedList.length);
+  document.getElementById('tally').title = 'Słowa w twojej kolekcji: ' + savedList.length;
+  document.querySelectorAll('.tok').forEach(sp => {
+    const t = DATA.sents[+sp.dataset.si].toks[+sp.dataset.ti];
+    sp.classList.toggle('sv', t.ph == null && canSave(t) && savedKeys.has(wkey(+sp.dataset.si, +sp.dataset.ti)));
+  });
+  document.querySelectorAll('.phr').forEach(w => {
+    w.classList.toggle('sv', savedKeys.has(DATA.phrases[+w.dataset.ph].key));
+  });
+}
+function bump(){ const t = document.getElementById('tally');
+  t.classList.remove('bump'); void t.offsetWidth; t.classList.add('bump'); }
+function reopenIfOpen(si, ti){
+  const el = document.querySelector('.tok[data-si="'+si+'"][data-ti="'+ti+'"]');
+  if (el && openTok === el) openBubble(si, ti, el);
+}
+
+function saveWord(si, ti){
+  if (!canSave(DATA.sents[si].toks[ti])) return;
+  const entry = entryFor(si, ti), k = entry.key;
+  if (!addSaved(entry)){ paint(); return; }
+  paint(); bump();
+  toast('Dodano do kolekcji: ' + entry.word, 'Cofnij', () => { unsaveWord(k); reopenIfOpen(si, ti); });
+}
+function unsaveWord(k){
+  if (removeSaved(k)){ paint(); toast('Cofnięto zapis', null, null); }
+  else paint();
+}
+function toast(msg, actLabel, fn){
+  const T = document.getElementById('toast');
+  document.getElementById('toastMsg').textContent = msg;
+  const A = document.getElementById('toastAct'); A.innerHTML = '';
+  clearTimeout(toastTimer);
+  if (actLabel){
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = actLabel;
+    b.addEventListener('click', () => { T.classList.remove('on'); clearTimeout(toastTimer); fn(); });
+    A.appendChild(b);
+  }
+  T.classList.add('on');
+  const bar = document.getElementById('toastBar');
+  const ms = actLabel ? 8000 : 2600;
+  bar.style.transition = 'none'; bar.style.width = '100%';
+  void bar.offsetWidth;
+  bar.style.transition = 'width ' + ms + 'ms linear'; bar.style.width = '0%';
+  toastTimer = setTimeout(() => T.classList.remove('on'), ms);
+}
+
+/* zmiana rozmiaru okna / obrót: przelicz strony, zostań przy tym samym pierwszym zdaniu */
+let lastW = window.innerWidth, lastH = window.innerHeight, rzTimer = null;
+window.addEventListener('resize', () => {
+  if (window.innerWidth !== lastW){ closeBubble(); closeLegend(); }
+  clearTimeout(rzTimer);
+  rzTimer = setTimeout(() => {
+    if (window.innerWidth === lastW && Math.abs(window.innerHeight - lastH) < 2) return;
+    lastW = window.innerWidth; lastH = window.innerHeight;
+    relayout();
+  }, 120);
+});
+/* zmiany z innych ekranów (np. usunięcie w Kolekcji) i powrót przyciskiem „wstecz” */
+window.addEventListener('storage', e => { if (e.key === SAVED_KEY || e.key === null){ refreshSaved(); paint();
+  if (bubState.el) openBubble(bubState.si, bubState.ti, bubState.el); } });
+window.addEventListener('pageshow', () => { refreshSaved(); paint(); });
+/* zmiana kolekcji z innego urządzenia (baza aplikacji) */
+try{ EG.onStorage(key => { if (key === SAVED_KEY || key == null){ refreshSaved(); paint();
+  if (bubState.el) openBubble(bubState.si, bubState.ti, bubState.el); } }); }catch(e){}
+
+/* ======================= PRZYGOTOWANIE LEKTURY (batche) ======================= */
+let unwatch = null;
+function pctTxt(v){ const x = Math.round((+v || 0) * 10) / 10; return String(x).replace('.', ',') + '%'; }
+/* znacznik w nagłówku: ile książki jest przygotowane (tylko lektura w batchach, do 100%) */
+/* stan przygotowania z EG.books.health: limit dzienny, brak połączenia, błąd zlecenia (pusty = wszystko w porządku) */
+function isLimited(){ try{ const h = BOOK && EG.books.health ? EG.books.health(BOOK.num) : null; return !!(h && h.limited && /^daily/.test(h.limited)); }catch(e){ return false; } }
+function healthText(){
+  let h = null; try{ h = BOOK && typeof EG.books.health === 'function' ? EG.books.health(BOOK.num) : null; }catch(e){}
+  if (!h) return '';
+  if (h.limited && /^daily/.test(h.limited)) return 'Dzienny limit przygotowania wyczerpany — kolejna część jutro.';
+  if (h.error === 'rate_limited') return 'Serwer jest chwilowo zajęty — spróbuję ponownie.';
+  if (h.error === 'dispatch_failed' || (h.failed && h.failed.length)) return 'Nie udało się uruchomić przygotowania dalszej części — spróbuję ponownie.';
+  if (h.error && h.error !== 'no_mcp') return 'Chwilowy problem z serwerem lektur — spróbuję ponownie.';
+  if (h.conn === 'off' || h.connErr) return 'Brak połączenia z serwerem lektur.';
+  return '';
+}
+let lastHealthToast = '';
+function onHealth(){
+  updatePrep();
+  const t0 = healthText();
+  if (t0 && t0 !== lastHealthToast){ lastHealthToast = t0; try{ toast(t0, null, null); }catch(e){} }
+  if (!t0) lastHealthToast = '';
+  const q = document.querySelector('#endNote.wait .sub'); if (!q) return;
+  const p0 = document.querySelector('#endNote.wait p:not(.sub)');
+  const ht = healthText();
+  if (isLimited()){
+    if (p0) p0.textContent = 'Dzienny limit przygotowania wyczerpany — kolejna część jutro.';
+    q.textContent = 'W tym czasie możesz utrwalić słowa z przeczytanych rozdziałów.';
+    return;
+  }
+  if (p0) p0.textContent = 'Przygotowuję dalszą część… (' + pctTxt(BOOK.progress_pct) + ')';
+  q.textContent = (ht ? ht + ' ' : '') + 'Tekst pojawi się tu sam, gdy będzie gotowy — zwykle po kilku minutach. W tym czasie możesz utrwalić słowa z przeczytanych rozdziałów.';
+}
+function updatePrep(){
+  const el = document.getElementById('prep'); if (!el) return;
+  const on = !!(BOOK && BOOK.batched && !BOOK.complete);
+  el.hidden = !on;
+  if (!on) return;
+  document.getElementById('prepTxt').textContent = pctTxt(BOOK.progress_pct) + (isLimited() ? ' · limit dzienny' : '');
+  el.classList.toggle('busy', !!BOOK.processing);
+  const ht = healthText();
+  el.title = 'Przygotowano ' + pctTxt(BOOK.progress_pct) + ' książki' + (BOOK.processing ? ' — przygotowuję część ' + (BOOK.processing_n || 'kolejną') : '') + (ht ? '. ' + ht : '');
+  el.setAttribute('aria-label', el.title);
+}
+/* zmiana stanu batchy (EG.books.watch): nowy procent, a gdy przybył tekst — doczytanie bez zmiany miejsca czytania */
+let updBusy = false;
+async function onBookStatus(){
+  if (!BOOK || updBusy) return;
+  if (chLoading){ setTimeout(onBookStatus, 400); return; }
+  updBusy = true;
+  try{
+    let list = [];
+    try{ list = await EG.books.list(); }catch(e){ return; }
+    const nb = list.find(b => +b.num === +BOOK.num); if (!nb) return;
+    try{ MAN = await EG.books.manifest(BOOK.num); }catch(e){}
+    const curN = (READY[chIdx] || {}).n;
+    const before = READY.map(c => c.n + (c.complete ? 'c' : '')).join(',');
+    BOOK = nb;
+    READY = (BOOK.chapters || []).filter(c => c.ready).sort((a, b) => a.n - b.n);
+    updatePrep();
+    if (!NS){ if (READY.length) await start(); return; }
+    const k = READY.findIndex(c => c.n === curN); if (k < 0) return;
+    chIdx = k;
+    const after = READY.map(c => c.n + (c.complete ? 'c' : '')).join(',');
+    if (before === after){ renderPage(); return; }
+    /* bieżący rozdział mógł się wydłużyć — wczytaj go ponownie (sklejone nowe batche) i zostań przy tym samym zdaniu */
+    const pkg = await EG.books.chapter(BOOK.num, READY[k].n);
+    const fresh = adaptChapter(pkg, BOOK.title);
+    if (fresh.sents.length !== NS){
+      closeBubble(); closeLegend();
+      DATA = fresh; NS = DATA.sents.length;
+      relayout();
+      toast('Dalsza część gotowa — czytaj dalej', null, null);
+    } else renderPage();
+  }catch(e){
+  }finally{ updBusy = false; }
+}
+
+/* ======================= START ======================= */
+/* lektura: ?book=<num> albo bieżąca (EG.currentBook); rozdział: ?ch=<n> albo zapamiętana pozycja */
+async function start(){
+  showMsg('Wczytywanie lektury…');
+  try{ await EG.ready; }catch(e){}
+  const qs = new URLSearchParams(location.search);
+  const num = parseInt(qs.get('book'), 10) > 0 ? parseInt(qs.get('book'), 10) : EG.currentBook();
+  let list = [];
+  try{ list = await EG.books.list(); }catch(e){}
+  BOOK = list.find(b => +b.num === +num) || null;
+  if (!BOOK){ showMsg('Brak danych tej lektury.'); return; }
+  document.getElementById('bookTitle').textContent = BOOK.title || '';
+  document.getElementById('bookAuthor').textContent = BOOK.author || '';
+  document.title = 'Czytanie — ' + (BOOK.title || '');
+  READY = (BOOK.chapters || []).filter(c => c.ready).sort((a, b) => a.n - b.n);
+  POS_KEY = 'eg_read_pos_' + BOOK.num;
+  MAX_KEY = 'eg_read_max_' + BOOK.num;
+  updatePrep();
+  if (BOOK.batched){
+    /* otwarcie lektury: prośba o batche 1–3 (albo do k+3 od najdalej przeczytanego zdania) i obserwacja postępu */
+    try{ if (typeof EG.books.start === 'function') EG.books.start(BOOK.num); }catch(e){}
+    if (!unwatch && typeof EG.books.watch === 'function') unwatch = EG.books.watch(BOOK.num, onBookStatus, onHealth);
+  }
+  if (!READY.length){
+    showMsg(BOOK.batched ? 'Przygotowuję początek lektury… (' + pctTxt(BOOK.progress_pct) + '). Tekst pojawi się tu sam, gdy będzie gotowy.'
+                         : 'Ta lektura nie ma jeszcze gotowych rozdziałów.');
+    return;
+  }
+  try{ MAN = await EG.books.manifest(BOOK.num); }catch(e){ MAN = null; }
+  /* U013/U014: zapamiętane miejsce czytania: sentence_id pierwszego zdania widocznego przy wyjściu (np. g45:c04:s0123) —
+     otwieramy stronę zaczynającą się dokładnie od tego zdania. Gdy się nie da (rozdział/część chwilowo niedostępne),
+     pokazujemy najbliższe wcześniejsze gotowe miejsce, ale zapisu nie nadpisujemy, dopóki czytelnik sam nie zmieni strony. */
+  let idx = 0, si = 0;
+  const raw = STORE.getItem(POS_KEY);
+  const m = /^g\d+:c(\d+):s\d+$/.exec(raw || '');
+  posHold = false; posLast = raw || null;
+  const want = parseInt(qs.get('ch'), 10);
+  const wk = READY.findIndex(c => c.n === want);
+  if (wk >= 0 && !(m && +m[1] === want)){ idx = wk; si = 0; }
+  else if (m){
+    const pc = parseInt(m[1], 10);
+    const k = READY.findIndex(c => c.n === pc);
+    if (k >= 0){
+      idx = k;
+      try{ const pkg = await EG.books.chapter(BOOK.num, READY[idx].n);
+        const f = (pkg.sentences || []).findIndex(s => s.sentence_id === raw);
+        if (f >= 0) si = f; else { si = 'last'; posHold = true; } }catch(e){ posHold = true; }
+    } else {
+      /* rozdział z zapisu niegotowy: ostatni gotowy rozdział przed nim (koniec), inaczej początek */
+      let kk = -1; READY.forEach((c, i) => { if (c.n < pc) kk = i; });
+      if (kk >= 0){ idx = kk; si = 'last'; }
+      posHold = true;
+    }
+  }
+  await openChapter(idx, si);
+}
+start().then(() => {
+  /* czcionka lektury może dojść po pierwszym przeliczeniu — wtedy zmieniają się wysokości zdań */
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => relayout());
+});
+window.addEventListener('load', () => relayout());
+</script>
+</body>
+</html>

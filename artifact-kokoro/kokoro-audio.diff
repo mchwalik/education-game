@@ -1,0 +1,1282 @@
+--- a/eg-core.js
++++ b/eg-core.js
+@@ -253,28 +253,10 @@
+   keys: function(){ return Object.keys(mem); }
+ };
+ 
+-/* ---------- TTS (głos Claude) ---------- */
+-var ttsP = use('tts');
+-var ttsCbs = [], ttsHooked = false;
+-function hookTts(t){
+-  if(ttsHooked || !t || typeof t.onState !== 'function') return;
+-  ttsHooked = true;
+-  t.onState(function(e){ ttsCbs.slice().forEach(function(cb){ try{ cb(e); }catch(err){ var i = ttsCbs.indexOf(cb); if(i>=0) ttsCbs.splice(i,1); } }); });
+-}
+-ttsP.then(hookTts);
+-function speak(text, opts){
+-  return ttsP.then(function(t){
+-    if(!t) throw new Error('tts-unavailable');
+-    var o = {language: (opts && opts.language) || 'en'};
+-    if(opts && opts.rate) o.rate = opts.rate;
+-    if(opts && opts.voice) o.voice = opts.voice;
+-    return t.speak(String(text).slice(0,2000), o);
+-  });
+-}
+-function stop(){ return ttsP.then(function(t){ if(t) t.stop(); }); }
+-function ttsState(cb){ if(typeof cb !== 'function') return function(){}; ttsCbs.push(cb); ttsP.then(hookTts);
+-  return function(){ var i = ttsCbs.indexOf(cb); if(i>=0) ttsCbs.splice(i,1); }; }
+-function ttsAvailable(){ return ttsP.then(function(t){ return !!t; }); }
++/* ---------- głos ----------
++ * 04.12.2026: głos claude.ai (capability tts) i synteza przeglądarki usunięte — jedynym źródłem dźwięku są nagrania
++ * Kokoro (EG.audio, niżej). EG.stop() zatrzymuje odtwarzanie nagrania. */
++function stop(){ try{ audio.stop(); }catch(e){} return Promise.resolve(); }
+ 
+ /* ---------- lektury ----------
+  * Dwa tryby danych lektury:
+@@ -287,7 +269,7 @@
+  * book_progress {book, sentence_id}. claude.use("mcp") === null (brak konektora / poza claude.ai) albo odmowa zgody
+  * -> tryb lokalny: pliki artefaktu data/books/<num>/… . Okres odświeżania w teście: localStorage „eg__poll_ms”. */
+ var MCP_SERVER = 'Education game batches';   // nazwa wyświetlana konektora (do potwierdzenia przy wdrożeniu)
+-var MCP_TOOLS = ['book_manifest', 'book_batch', 'book_progress', 'book_add', 'book_search', 'book_status'];
++var MCP_TOOLS = ['book_manifest', 'book_batch', 'book_progress', 'book_add', 'book_search', 'book_status', 'book_audio_meta', 'book_audio'];
+ /* reguła Marcina (03.12.2026): po skończeniu batcha k rusza k+2 = jeden batch zapasu: czytając batch k, potrzebne 1…k+1
+    (start nowej książki: batche 1–3 zleca Worker). Musi być równe LOOKAHEAD w services/batches/wrangler.toml. */
+ var LOOKAHEAD = 3;                     // decyzja Marcina 03.12.2026 13:25 („dodawać agresywniej”): okno 1…k+3, start = batche 1–3
+@@ -834,6 +816,540 @@
+   mcp: {server: MCP_SERVER, tools: MCP_TOOLS.slice()}
+ };
+ 
++/* ---------- AUDIO: nagrania Kokoro (EG.audio) ----------
++ * Decyzja Marcina 04.12.2026: TYLKO Kokoro — bez głosu claude.ai i bez syntezy przeglądarki. Brak nagrania = stan
++ * „Audio w przygotowaniu” + krótki komunikat na ekranie.
++ * KONTRAKT (konektor „Education game batches”):
++ *   book_audio_meta {book, n} -> {v, book, n, voice, format:'mp3', bitrate, sample_rate, bytes, asset, release,
++ *                                 sentences:[{sid, b0, b1, dur, words:[[ti, start, end]]|null}]}  albo błąd audio_not_ready
++ *   book_audio {book, n, from, to} -> {from, to, total, data_b64, etag}  (maks. 196608 bajtów na wywołanie)
++ *   book_manifest: batches[i].audio = pending|processing|ready|failed
++ * Zdanie b0..b1 (b1 bez bajtu b1) jest niezależnie dekodowalnym MP3 (CBR 32 kb/s, mono, 24 kHz); kwestia = sklejone bajty
++ * kolejnych zdań w jednym Blobie. words[].ti = indeks tokenu w sentence.tokens; start/end w sekundach od początku zdania.
++ * Pamięć: bajty pliku batcha w kawałkach po 196608 B (kawałek k = bajty k*CH … (k+1)*CH): RAM (LRU ~48 MB, kawałki
++ * bieżącego rozdziału przypięte) + IndexedDB „eg-audio” (LRU ~120 MB, best effort — IndexedDB może nie istnieć albo rzucać).
++ * Odtwarzanie: jeden współdzielony <audio> w dokumencie nadrzędnym, src = blob: URL. play() zawsze synchronicznie w handlerze
++ * kliknięcia (iOS: WebKit 259925), więc dane muszą już być w RAM — inaczej stan „loading” i pobranie w tle (bez autostartu).
++ * Zdanie = Blob z bajtów b0..b1; kwestia = jeden Blob z bajtów kolejnych zdań; wyraz = mały Blob z ramek MP3 pokrywających
++ * słowo wg words (cutWord) — bez przewijania currentTime.
++ * Pierwszy dotyk w ramce odblokowuje element krótkim cichym MP3 (data: URL) w tym samym synchronicznym handlerze. */
++var audio = (function(){
++  var CH = 196608;                          // bajtów na wywołanie book_audio = kawałek pamięci
++  var RAM_MAX = 48 * 1024 * 1024;
++  var IDB_MAX = 120 * 1024 * 1024;
++  var PAR = 2;                              // równoległe wywołania book_audio
++  var META_TTL_MS = 10 * 60 * 1000;         // meta z sieci odświeżana najwyżej co 10 min (offline: z IndexedDB)
++  var PENDING_RECHECK_MS = 60000;           // batch „w przygotowaniu”: ponowne sprawdzenie manifestu
++  var SILENT = 'data:audio/mpeg;base64,//NExAAAAANIAAAAAExBTUUzLjEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMu//NExFMAAANIAAAAADEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMu//NExKYAAANIAAAAADEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NExKwAAANIAAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NExKwAAANIAAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV';
++  var MSG = {
++    loading: 'Ładuję nagranie… Stuknij ponownie za chwilę.',
++    pending: 'Audio w przygotowaniu — nagranie tego fragmentu będzie wkrótce.',
++    missing: 'Brak nagrania dla tego zdania.',
++    noword:  'Brak nagrania dla tego słowa.',
++    off:     'Audio niedostępne — brak połączenia z serwerem nagrań.',
++    error:   'Nie udało się odtworzyć — stuknij jeszcze raz.'
++  };
++
++  /* ---- stan ---- */
++  var batchLists = Object.create(null);     // book -> {list:[{n, first, last, audio}], t, src}
++  var metas = Object.create(null);          // 'book|n' -> {m, V, t, p}
++  var sidLoc = Object.create(null);         // 'book|sid' -> {mk, e}
++  var statusOf = Object.create(null);       // 'book|n' -> 'pending'|'failed' (z manifestu albo audio_not_ready)
++  var ram = new Map();                      // 'V|k' -> Uint8Array (kolejność = LRU)
++  var ramBytes = 0;
++  var pinned = Object.create(null);         // 'V' -> 1 (batche bieżącego rozdziału)
++  var inflight = Object.create(null);       // 'V|k' -> Promise
++  var etags = Object.create(null);          // V -> etag
++  var queue = [], running = 0, bgGen = 0;
++  var audioOff = false;                     // narzędzia audio niezadeklarowane / odmowa — do końca sesji
++  var listeners = [];
++
++  function bookOf(req){
++    var b = req && req.book != null ? parseInt(req.book, 10) : NaN;
++    if(b > 0) return b;
++    var sid = req && (req.sid || (req.sids && req.sids[0]) || (req.word && req.word.sid));
++    var m = /^g(\d+):/.exec(String(sid || ''));
++    return m ? +m[1] : 0;
++  }
++  function emit(ev){ listeners.slice().forEach(function(cb){ try{ cb(ev); }catch(e){} }); }
++  function onState(cb){
++    if(typeof cb !== 'function') return function(){};
++    listeners.push(cb);
++    return function(){ var i = listeners.indexOf(cb); if(i >= 0) listeners.splice(i, 1); };
++  }
++
++  /* ---- IndexedDB (best effort: każdy błąd = brak pamięci trwałej, działa sam RAM) ---- */
++  var idbP = null, idbOk = false, lru = null, lruBytes = 0;
++  function idb(){
++    if(idbP) return idbP;
++    idbP = new Promise(function(res){
++      var done = false; function fin(v){ if(!done){ done = true; res(v); } }
++      try{
++        var r = window.indexedDB.open('eg-audio', 1);
++        r.onupgradeneeded = function(){
++          try{ var d = r.result;
++            ['chunks', 'lru', 'meta'].forEach(function(s){ if(!d.objectStoreNames.contains(s)) d.createObjectStore(s); });
++          }catch(e){}
++        };
++        r.onsuccess = function(){ var d = r.result; try{ d.onversionchange = function(){ try{ d.close(); }catch(e){} idbP = Promise.resolve(null); }; }catch(e){} fin(d); };
++        r.onerror = function(){ fin(null); };
++        r.onblocked = function(){ fin(null); };
++      }catch(e){ fin(null); }
++      setTimeout(function(){ fin(null); }, 3000);
++    }).then(function(d){ idbOk = !!d; return d; }, function(){ return null; });
++    return idbP;
++  }
++  function idbReq(store, mode, fn){
++    return idb().then(function(d){
++      if(!d) return null;
++      return new Promise(function(res){
++        try{
++          var tx = d.transaction(store, mode), st = tx.objectStore(store), r = fn(st);
++          tx.oncomplete = function(){ res(r && 'result' in r ? r.result : true); };
++          tx.onerror = tx.onabort = function(){ res(null); };
++        }catch(e){ res(null); }
++      });
++    }).catch(function(){ return null; });
++  }
++  function idbGet(store, key){ return idbReq(store, 'readonly', function(st){ return st.get(key); }).then(function(v){ return v == null ? null : v; }); }
++  function idbPut(store, key, val){ return idbReq(store, 'readwrite', function(st){ st.put(val, key); return null; }); }
++  function idbDel(store, key){ return idbReq(store, 'readwrite', function(st){ st.delete(key); return null; }); }
++  function lruLoad(){
++    if(lru) return Promise.resolve(lru);
++    return idbReq('lru', 'readonly', function(st){
++      var out = {}; var c = st.openCursor();
++      c.onsuccess = function(){ var cur = c.result; if(cur){ out[cur.key] = cur.value; cur.continue(); } };
++      return {get result(){ return out; }};
++    }).then(function(o){
++      lru = o || {}; lruBytes = 0; Object.keys(lru).forEach(function(k){ lruBytes += +(lru[k] && lru[k].size) || 0; });
++      return lru;
++    });
++  }
++  function lruTouch(key){
++    if(!lru || !lru[key] || Date.now() - lru[key].at < 60000) return;
++    lru[key].at = Date.now(); idbPut('lru', key, lru[key]);
++  }
++  function idbSaveChunk(key, u8){
++    return lruLoad().then(function(){
++      var ab = u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength);   // ArrayBuffer (starsze iOS źle trzymają Bloby w IDB)
++      return idbPut('chunks', key, ab).then(function(ok){
++        if(!ok) return;
++        if(lru[key]) lruBytes -= lru[key].size;
++        lru[key] = {size: u8.byteLength, at: Date.now()}; lruBytes += u8.byteLength;
++        idbPut('lru', key, lru[key]);
++        if(lruBytes > IDB_MAX) evictIdb();
++      });
++    });
++  }
++  function evictIdb(){
++    var keys = Object.keys(lru).sort(function(a, b){ return lru[a].at - lru[b].at; });
++    for(var i = 0; i < keys.length && lruBytes > IDB_MAX * 0.9; i++){
++      var k = keys[i]; if(pinned[k.slice(0, k.lastIndexOf('|'))]) continue;
++      lruBytes -= lru[k].size; delete lru[k]; idbDel('chunks', k); idbDel('lru', k);
++    }
++  }
++
++  /* ---- RAM ---- */
++  function ramGet(key){ var u = ram.get(key); if(u){ ram.delete(key); ram.set(key, u); } return u || null; }
++  function ramPut(key, u8){
++    if(ram.has(key)) ramBytes -= ram.get(key).byteLength;
++    ram.delete(key); ram.set(key, u8); ramBytes += u8.byteLength;
++    if(ramBytes <= RAM_MAX) return;
++    var it = ram.keys(), k;
++    while(ramBytes > RAM_MAX * 0.85 && !(k = it.next()).done){
++      if(pinned[k.value.slice(0, k.value.lastIndexOf('|'))]) continue;
++      ramBytes -= ram.get(k.value).byteLength; ram.delete(k.value);
++    }
++  }
++
++  /* ---- transport MCP (błąd narzędzia audio nie wyłącza konektora dla danych lektury) ---- */
++  function audioCall(tool, input){
++    if(audioOff) return Promise.reject(mcpErr('audio_off', 'audio off'));
++    var st0 = mcpState, le0 = mcpLastErr;
++    return mcpCall(tool, input).catch(function(e){
++      var c = errCode(e);
++      if(c !== 'no_mcp'){ mcpState = st0; mcpLastErr = le0; }
++      if(/unknown_tool|tool_not_found|not_declared|not_granted|denied|permission|consent/i.test(c)) audioOff = true;
++      throw e;
++    });
++  }
++  function notReady(e){
++    var d = toolErrData(e);
++    return /audio_not_ready/.test(errCode(e)) || /audio_not_ready/.test(String(d && (d.error || d.code) || '')) ||
++           /audio_not_ready/.test(String(e && e.message || ''));
++  }
++  function b64ToU8(s){
++    var bin = atob(String(s || '')), n = bin.length, u = new Uint8Array(n);
++    for(var i = 0; i < n; i++) u[i] = bin.charCodeAt(i);
++    return u;
++  }
++
++  /* ---- batche książki (z manifestu; offline — ostatnia znana lista z IndexedDB) ---- */
++  function batchList(book){
++    return manifest(book).then(function(m){
++      if(!m || m.__src !== 'worker' || !Array.isArray(m.batches)) throw mcpErr('no_mcp', 'manifest lokalny');
++      var list = m.batches.filter(function(b){ return b && +b.n > 0; }).map(function(b){
++        return {n: +b.n, first: b.first_sid || '', last: b.last_sid || '', audio: b.audio || ''};
++      }).sort(function(a, b){ return a.n - b.n; });
++      list.forEach(function(b){
++        var k = book + '|' + b.n;
++        if(b.audio === 'ready'){ if(statusOf[k] && statusOf[k] !== 'notready') delete statusOf[k]; }
++        else if(b.audio) statusOf[k] = b.audio === 'failed' ? 'failed' : 'pending';
++      });
++      batchLists[book] = {list: list, t: Date.now(), src: 'worker'};
++      idbPut('meta', 'B|' + book, {list: list, at: Date.now()});
++      return list;
++    }).catch(function(e){
++      if(batchLists[book]) return batchLists[book].list;
++      return idbGet('meta', 'B|' + book).then(function(r){
++        if(r && Array.isArray(r.list)){ batchLists[book] = {list: r.list, t: 0, src: 'idb'}; return r.list; }
++        throw e;
++      });
++    });
++  }
++  function batchOf(list, sid){
++    var o = sidOrd(sid); if(o < 0) return 0;
++    var k = 0;
++    list.forEach(function(b){ if(sidOrd(b.first) >= 0 && sidOrd(b.first) <= o) k = b.n; });
++    return k;
++  }
++
++  /* ---- meta batcha ---- */
++  function indexMeta(book, n, m){
++    var mk = book + '|' + n;
++    var V = book + '|' + n + '|' + String(m.release || '') + '|' + String(m.asset || '') + '|' + (+m.bytes || 0);
++    var old = metas[mk];
++    if(old && old.V !== V) Object.keys(sidLoc).forEach(function(k){ if(sidLoc[k].mk === mk) delete sidLoc[k]; });
++    (m.sentences || []).forEach(function(e){ if(e && e.sid != null && +e.b1 > +e.b0) sidLoc[book + '|' + e.sid] = {mk: mk, e: e}; });
++    metas[mk] = {m: m, V: V, t: Date.now(), p: null};
++    delete statusOf[mk];
++    return metas[mk];
++  }
++  function validMeta(m){ return m && typeof m === 'object' && Array.isArray(m.sentences) && +m.bytes > 0; }
++  function getMeta(book, n){
++    var mk = book + '|' + n, c = metas[mk];
++    if(c && c.m && Date.now() - c.t < META_TTL_MS) return Promise.resolve(c);
++    if(c && c.p) return c.p;
++    var p = audioCall('book_audio_meta', {book: String(book), n: n}).then(function(r){
++      var m = r && r.meta && !r.sentences ? r.meta : r;
++      if(!validMeta(m)) throw mcpErr('bad_meta', 'book_audio_meta: zły format');
++      idbPut('meta', 'M|' + mk, {m: m, at: Date.now()});
++      return indexMeta(book, n, m);
++    }).catch(function(e){
++      if(notReady(e)){ statusOf[mk] = 'notready'; if(metas[mk]) metas[mk].p = null; throw mcpErr('pending', 'audio_not_ready'); }
++      if(c && c.m){ c.p = null; return c; }                       // sieć padła — zostaje poprzednia meta
++      return idbGet('meta', 'M|' + mk).then(function(r){
++        if(r && validMeta(r.m)){ var x = indexMeta(book, n, r.m); x.t = 0; return x; }
++        if(metas[mk]) metas[mk].p = null;
++        throw e;
++      });
++    });
++    if(!c) metas[mk] = c = {m: null, V: null, t: 0, p: null};
++    c.p = p;
++    return p;
++  }
++
++  /* ---- kawałki bajtów ---- */
++  function fetchChunk(book, n, k, M){
++    var total = +M.m.bytes, from = k * CH, to = Math.min(from + CH, total), parts = [], got = 0;
++    function step(off){
++      return audioCall('book_audio', {book: String(book), n: n, from: off, to: to}).then(function(r){
++        if(r.from != null && +r.from !== off) throw mcpErr('bad_chunk', 'book_audio: from ' + r.from + ' != ' + off);
++        if(r.total != null && +r.total !== total) throw mcpErr('audio_changed', 'book_audio: total ' + r.total + ' != ' + total);
++        var et = r.etag == null ? '' : String(r.etag);
++        if(etags[M.V] == null) etags[M.V] = et;
++        else if(etags[M.V] !== et){ delete metas[book + '|' + n]; delete etags[M.V]; throw mcpErr('audio_changed', 'book_audio: plik zmienił się'); }
++        var u = b64ToU8(r.data_b64);
++        if(!u.length) throw mcpErr('bad_chunk', 'book_audio: pusty kawałek');
++        if(off + u.length > to) u = u.subarray(0, to - off);          // `to` włącznie po stronie serwera — nadmiar odcięty
++        parts.push(u); got += u.length;
++        if(off + u.length < to) return step(off + u.length);            // serwer oddał mniej — dobieramy resztę
++        if(parts.length === 1) return parts[0];
++        var out = new Uint8Array(got), p = 0; parts.forEach(function(x){ out.set(x, p); p += x.length; });
++        return out;
++      });
++    }
++    return step(from);
++  }
++  function ensureChunk(book, n, k, M, prio, gen){
++    var key = M.V + '|' + k;
++    var u = ramGet(key); if(u) return Promise.resolve(u);
++    if(inflight[key]){ bump(key, prio); return inflight[key]; }
++    var p = idbGet('chunks', key).then(function(ab){
++      if(ab && ab.byteLength){ var x = new Uint8Array(ab); ramPut(key, x); lruTouch(key); return x; }
++      return new Promise(function(res, rej){
++        queue.push({key: key, prio: prio, gen: gen, run: function(){ return fetchChunk(book, n, k, M); }, res: res, rej: rej});
++        pump();
++      }).then(function(x){ ramPut(key, x); idbSaveChunk(key, x); return x; });
++    });
++    inflight[key] = p;
++    p.then(function(){ delete inflight[key]; }, function(){ delete inflight[key]; });
++    return p;
++  }
++  function bump(key, prio){ queue.forEach(function(q){ if(q.key === key && prio < q.prio){ q.prio = prio; q.gen = bgGen; } }); }
++  function pump(){
++    while(running < PAR && queue.length){
++      queue.sort(function(a, b){ return a.prio - b.prio; });
++      var q = queue.shift();
++      if(q.prio > 0 && q.gen !== bgGen){ q.rej(mcpErr('cancelled', 'cancelled')); continue; }   // tło poprzedniego rozdziału
++      running++;
++      (function(q){
++        Promise.resolve().then(q.run).then(function(x){ running--; q.res(x); pump(); }, function(e){ running--; q.rej(e); pump(); });
++      })(q);
++    }
++  }
++  function chunksOf(e){ var a = Math.floor(+e.b0 / CH), z = Math.floor((+e.b1 - 1) / CH), out = []; for(var k = a; k <= z; k++) out.push(k); return out; }
++
++  /* ---- pobieranie ---- */
++  /* sids: zdania potrzebne od razu (priorytet 0); opts.whole: całe batche tych zdań w tle (priorytet 2) */
++  function fetchSids(book, sids, opts){
++    opts = opts || {};
++    var gen = bgGen;
++    return batchList(book).then(function(list){
++      var byN = {};
++      sids.forEach(function(sid){ var n = batchOf(list, sid); if(n) (byN[n] = byN[n] || []).push(sid); });
++      (opts.wholeNs || []).forEach(function(n){ byN[n] = byN[n] || []; });
++      var ns = Object.keys(byN).map(Number);
++      return Promise.all(ns.map(function(n){
++        var mk = book + '|' + n;
++        var st = (list.filter(function(b){ return b.n === n; })[0] || {}).audio;
++        if(st && st !== 'ready'){ statusOf[mk] = st === 'failed' ? 'failed' : 'pending'; return {n: n, pending: true}; }
++        return getMeta(book, n).then(function(M){
++          if(opts.pin) pinned[M.V] = 1;
++          var ks = {};
++          byN[n].forEach(function(sid){ var L = sidLoc[book + '|' + sid]; if(L) chunksOf(L.e).forEach(function(k){ ks[k] = 1; }); });
++          var first = Promise.all(Object.keys(ks).map(function(k){ return ensureChunk(book, n, +k, M, 0, gen); }));
++          if(opts.whole && (opts.wholeNs || ns).indexOf(n) >= 0){
++            var nk = Math.ceil(+M.m.bytes / CH);
++            for(var k = 0; k < nk; k++) if(!ks[k]) ensureChunk(book, n, k, M, 2, gen).catch(function(){});
++          }
++          return first.then(function(){ return {n: n}; });
++        }, function(e){ if(errCode(e) === 'pending') return {n: n, pending: true}; throw e; });
++      }));
++    });
++  }
++  var chapterKey = '', recheck = null;
++  /* Czytanie: wejście w rozdział / zmiana strony. Najpierw zdania bieżącej strony, potem całe batche rozdziału w tle. */
++  function prepare(book, chapterSids, pageSids){
++    book = parseInt(book, 10); if(!(book > 0)) return Promise.resolve(null);
++    chapterSids = (chapterSids || []).filter(Boolean);
++    var ck = book + '|' + (chapterSids[0] || '') + '|' + chapterSids.length;
++    var fresh = ck !== chapterKey;
++    if(fresh){ chapterKey = ck; bgGen++; pinned = Object.create(null); }
++    clearTimeout(recheck);
++    var g = bgGen;
++    return batchList(book).then(function(list){
++      var ns = {}; chapterSids.forEach(function(sid){ var n = batchOf(list, sid); if(n) ns[n] = 1; });
++      return fetchSids(book, (pageSids || []).filter(Boolean), {whole: true, pin: true, wholeNs: Object.keys(ns).map(Number)});
++    }).then(function(r){
++      if((r || []).some(function(x){ return x.pending; }) && g === bgGen){
++        recheck = setTimeout(function(){ if(g === bgGen){ manifest(book, true).catch(function(){}).then(function(){ prepare(book, chapterSids, pageSids); }); } }, PENDING_RECHECK_MS);
++      }
++      return r;
++    }).catch(function(e){ return null; });
++  }
++  /* Utrwalanie / Kolekcja: tylko podane zdania (bez całych batchy) */
++  function prefetch(sids, book){
++    var by = {};
++    (sids || []).filter(Boolean).forEach(function(sid){ var b = bookOf({book: book, sid: sid}); if(b) (by[b] = by[b] || []).push(sid); });
++    return Promise.all(Object.keys(by).map(function(b){
++      return fetchSids(+b, by[b], {}).catch(function(){ return null; });
++    }));
++  }
++
++  /* ---- stan synchroniczny ---- */
++  function sidsOf(req){
++    if(req.word) return [req.word.sid];
++    return (req.sids || (req.sid ? [req.sid] : [])).filter(Boolean);
++  }
++  /* -> {state:'ready', parts, segs, clip} | {state:'loading'|'pending'|'missing'|'noword'|'off'} */
++  function resolve(req){
++    req = req || {};
++    if(req.word && !req.word.sid) return {state: 'noword'};
++    var book = bookOf(req), sids = sidsOf(req);
++    if(!book || !sids.length) return {state: req.word ? 'noword' : 'missing'};
++    var parts = [], segs = [], t = 0, need = false, st = null;
++    for(var i = 0; i < sids.length; i++){
++      var L = sidLoc[book + '|' + sids[i]];
++      if(!L){
++        var bl = batchLists[book], n = bl ? batchOf(bl.list, sids[i]) : 0, mk = book + '|' + n;
++        if(n && statusOf[mk]) st = st || 'pending';
++        else if(n && metas[mk] && metas[mk].m) st = st || 'missing';      // meta jest, zdania w niej brak
++        else if(audioOff || (mcpState === 'off' && !(bl && bl.src === 'idb'))) st = st || 'off';
++        else need = true;
++        continue;
++      }
++      var M = metas[L.mk], e = L.e;
++      chunksOf(e).forEach(function(k){
++        var u = ram.get(M.V + '|' + k);
++        if(!u){ need = true; return; }
++        var a = Math.max(+e.b0, k * CH) - k * CH, z = Math.min(+e.b1, (k + 1) * CH) - k * CH;
++        parts.push(u.subarray(a, z));
++      });
++      var d = +e.dur || 0;
++      segs.push({sid: sids[i], t0: t, t1: t + d}); t += d;
++    }
++    if(need) return {state: st === 'pending' ? 'pending' : 'loading'};
++    if(st) return {state: st};
++    var clip = null;
++    if(req.word){
++      var E = sidLoc[book + '|' + req.word.sid].e, a = +req.word.a, b = req.word.b == null ? a : +req.word.b, s0 = Infinity, s1 = -1;
++      (E.words || []).forEach(function(w){ if(w && w[0] >= a && w[0] <= b){ s0 = Math.min(s0, +w[1]); s1 = Math.max(s1, +w[2]); } });
++      if(!(s1 > s0)) return {state: 'noword'};
++      clip = cutWord(concat(parts), s0, s1, metas[sidLoc[book + '|' + req.word.sid].mk].m);
++      if(!clip) return {state: 'noword'};
++      return {state: 'ready', parts: [clip.bytes], segs: [{sid: req.word.sid, t0: 0, t1: clip.dur}], clip: clip, dur: clip.dur};
++    }
++    return {state: 'ready', parts: parts, segs: segs, clip: clip, dur: t};
++  }
++  function status(req){ var r = resolve(req); return r.state; }
++
++  /* ---- wyraz = wycinek bajtów MP3 zdania na granicach ramek ----
++     Przewijanie (currentTime) w blob: MP3 bez indeksu bywa zawodne (WebKit/GStreamer w teście wracał do 0), więc wyraz
++     to osobny mały Blob z ramek MP3 pokrywających słowo. Ramka MPEG-2 L3 przy 24 kHz = 576 próbek = 24 ms (96 B przy
++     32 kb/s). Zapas: 1 ramka przed (pipeline koduje bez rezerwuaru bitów) i 1 po.
++     Opóźnienie enkodera (LAME 576 + 529 próbek ≈ 46 ms): pipeline (audio_build.py) dodaje je do czasów wyrazów i zapisuje
++     w meta.encoder_delay — wtedy aplikacja nic nie dodaje. Meta bez tego pola: czasy traktowane jako czasy WAV, dodawane
++     WORD_DELAY_S. Ręczna korekta do kalibracji na telefonie: localStorage eg__audio_word_delay (sekundy, nadpisuje). */
++  var WORD_DELAY_S = 0.046;
++  function wordDelay(m){
++    var v = parseFloat(lsGet('eg__audio_word_delay')); if(isFinite(v) && v > -0.5 && v < 0.5) return v;
++    return m && m.encoder_delay != null ? 0 : WORD_DELAY_S;
++  }
++  function concat(parts){
++    if(parts.length === 1) return parts[0];
++    var n = 0; parts.forEach(function(x){ n += x.length; });
++    var out = new Uint8Array(n), p = 0; parts.forEach(function(x){ out.set(x, p); p += x.length; });
++    return out;
++  }
++  var BR1 = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320];
++  var BR2 = [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160];
++  var SR = {3: [44100, 48000, 32000], 2: [22050, 24000, 16000], 0: [11025, 12000, 8000]};
++  function mp3Frames(u){
++    var out = [], i = 0;
++    if(u.length > 10 && u[0] === 0x49 && u[1] === 0x44 && u[2] === 0x33)                      // ID3v2 (kontrakt: bez, ale na wszelki wypadek)
++      i = 10 + ((u[6] & 127) << 21 | (u[7] & 127) << 14 | (u[8] & 127) << 7 | (u[9] & 127));
++    while(i + 4 <= u.length){
++      if(u[i] === 0xFF && (u[i + 1] & 0xE0) === 0xE0){
++        var ver = (u[i + 1] >> 3) & 3, layer = (u[i + 1] >> 1) & 3, bri = u[i + 2] >> 4, sri = (u[i + 2] >> 2) & 3, pad = (u[i + 2] >> 1) & 1;
++        if(ver !== 1 && layer === 1 && bri > 0 && bri < 15 && sri < 3){
++          var br = (ver === 3 ? BR1 : BR2)[bri] * 1000, sr = SR[ver][sri];
++          var len = Math.floor((ver === 3 ? 144 : 72) * br / sr) + pad, d = (ver === 3 ? 1152 : 576) / sr;
++          if(len > 4){
++            var tag = false;                                                                  // ramka Xing/Info (LAME) — bez dźwięku
++            if(!out.length){ for(var j = i + 4; j < Math.min(i + 48, u.length - 4); j++){
++              if((u[j] === 0x58 && u[j + 1] === 0x69 && u[j + 2] === 0x6E && u[j + 3] === 0x67) || (u[j] === 0x49 && u[j + 1] === 0x6E && u[j + 2] === 0x66 && u[j + 3] === 0x6F)){ tag = true; break; } } }
++            if(!tag) out.push({o: i, len: len, d: d});
++            i += len; continue;
++          }
++        }
++      }
++      i++;
++    }
++    return out;
++  }
++  function cutWord(u, s0, s1, m){
++    var F = mp3Frames(u); if(!F.length) return null;
++    var D = wordDelay(m), fd = F[0].d;
++    var fa = Math.max(0, Math.floor((s0 + D - 0.03) / fd) - 1), fz = Math.min(F.length, Math.ceil((s1 + D + 0.06) / fd) + 1);
++    if(fz <= fa) return null;
++    var a = F[fa].o, z = F[fz - 1].o + F[fz - 1].len;
++    return {bytes: u.subarray(a, Math.min(z, u.length)), dur: (fz - fa) * fd, f0: fa, f1: fz, b0: a, b1: z, s0: s0, s1: s1};
++  }
++
++  /* ---- odtwarzacz ---- */
++  var el = null, curUrl = null, cur = null, seq = 0, unlocked = false, silentOn = false, wd = null, lastClip = null;
++  function elem(){
++    if(el) return el;
++    el = document.createElement('audio');
++    el.setAttribute('playsinline', ''); el.setAttribute('webkit-playsinline', '');
++    el.preload = 'auto'; el.style.display = 'none';
++    (document.body || document.documentElement).appendChild(el);
++    el.addEventListener('ended', function(){ if(cur && !silentOn) finish(cur.seq, 'ended'); });
++    el.addEventListener('error', function(){ if(cur && !silentOn) finish(cur.seq, 'error'); });
++    el.addEventListener('pause', function(){ if(cur && !silentOn && !cur.stopping && !el.ended && cur.started) finish(cur.seq, 'paused'); });
++    el.addEventListener('timeupdate', function(){
++      if(!cur || !cur.segs || cur.segs.length < 2) return;
++      var t = el.currentTime, i = 0; while(i < cur.segs.length - 1 && t >= cur.segs[i].t1) i++;
++      if(i !== cur.seg){ cur.seg = i; emit({id: cur.id, state: 'playing', seg: i, sid: cur.segs[i].sid}); }
++    });
++    return el;
++  }
++  /* pierwszy dotyk w ramce (index.html, faza capture): cichy klip w tym samym geście */
++  function unlock(){
++    if(unlocked || cur || silentOn) return;              // już odblokowany / gra / odblokowanie w toku (pointerup + click)
++    try{ if(navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback'; }catch(e){}
++    var a = elem(); silentOn = true;
++    try{
++      a.muted = false; a.src = SILENT;
++      var p = a.play();
++      if(p && p.then) p.then(function(){ unlocked = true; if(silentOn){ silentOn = false; a.pause(); } }, function(){ silentOn = false; });
++      else silentOn = false;
++    }catch(e){ silentOn = false; }
++  }
++  function revoke(){ if(curUrl){ try{ URL.revokeObjectURL(curUrl); }catch(e){} curUrl = null; } }
++  function finish(s, reason){
++    if(!cur || cur.seq !== s) return;
++    var c = cur; cur = null;
++    clearTimeout(wd);
++    try{ c.stopping = true; if(el && !el.paused) el.pause(); }catch(e){}
++    emit({id: c.id, state: reason === 'error' ? 'error' : 'idle', reason: reason});
++  }
++  function stop(){ if(cur) finish(cur.seq, 'stop'); }
++  function current(){ return cur ? cur.id : null; }
++  /* SYNCHRONICZNIE w handlerze kliknięcia. Zwraca {state}: playing | loading | pending | missing | noword | off | error */
++  function play(id, req){
++    stop();
++    var r = resolve(req);
++    if(r.state !== 'ready'){
++      if(r.state === 'loading'){
++        var b = bookOf(req);
++        emit({id: id, state: 'loading'});
++        prefetch(sidsOf(req), b).then(function(){
++          var s2 = resolve(req).state;
++          emit({id: id, state: s2 === 'ready' ? 'idle' : s2, reason: 'loaded'});
++        });
++      } else emit({id: id, state: r.state});
++      return {state: r.state, message: MSG[r.state]};
++    }
++    var a = elem(), s = ++seq;
++    silentOn = false;
++    revoke();
++    curUrl = URL.createObjectURL(new Blob(r.parts, {type: 'audio/mpeg'}));
++    cur = {id: id, seq: s, segs: r.segs, seg: 0, clip: r.clip, started: false, stopping: false};
++    var clip = r.clip;
++    lastClip = clip ? {f0: clip.f0, f1: clip.f1, b0: clip.b0, b1: clip.b1, dur: clip.dur, s0: clip.s0, s1: clip.s1} : null;
++    a.muted = false;
++    a.src = curUrl;
++    var p;
++    try{ p = a.play(); }catch(e){ p = Promise.reject(e); }
++    if(p && p.then) p.then(function(){ if(cur && cur.seq === s){ cur.started = true; unlocked = true; } }, function(err){
++      if(!cur || cur.seq !== s) return;
++      var c = cur; cur = null; clearTimeout(wd);
++      emit({id: c.id, state: 'error', reason: String(err && err.name || 'play')});
++    });
++    else cur.started = true;
++    wd = setTimeout(function(){ finish(s, 'watchdog'); }, (r.dur + 4) * 1000);
++    emit({id: id, state: 'playing', seg: 0, sid: r.segs[0] && r.segs[0].sid});
++    return {state: 'playing'};
++  }
++  /* drugi tap w ten sam przycisk zatrzymuje, tap w inny przełącza */
++  function toggle(id, req){
++    if(cur && cur.id === id){ stop(); return {state: 'stopped'}; }
++    return play(id, req);
++  }
++  document.addEventListener('visibilitychange', function(){ if(document.hidden) stop(); });
++  window.addEventListener('pagehide', stop);
++
++  return {
++    unlock: unlock, play: play, toggle: toggle, stop: stop, current: current, onState: onState,
++    status: status, prepare: prepare, prefetch: prefetch, message: function(st){ return MSG[st] || ''; },
++    __clear: function(){ listeners.length = 0; },
++    __debug: function(){ return {ramBytes: ramBytes, chunks: ram.size, metas: Object.keys(metas), queue: queue.length, running: running,
++                                 idb: idbOk, lruBytes: lruBytes, unlocked: unlocked, off: audioOff, el: el, lastClip: lastClip}; }
++  };
++})();
++
+ /* ---------- nawigacja (ramka ustawia EG.__navImpl) ---------- */
+ function nav(screen, params){
+   screen = String(screen || '').replace(/\.html$/,'');
+@@ -944,11 +1460,11 @@
+ 
+ var EG = {
+   __core: true,
+-  version: '1.5',
++  version: '1.6',
+   ready: readyAll,
+   storage: storage,
+   onStorage: onStorage,
+-  speak: speak, stop: stop, ttsState: ttsState, ttsAvailable: ttsAvailable,
++  stop: stop, audio: audio,
+   books: books, mapSid: mapSid,
+   nav: nav,
+   screens: SCREENS.slice(),
+@@ -956,12 +1472,10 @@
+   bookNum: bookNum, meaning: meaning, setUserGloss: setUserGloss, migrateSaved: migrateSaved,
+   syncStatus: function(){ return syncState; },
+   flush: flushNow,
+-  __clearListeners: function(){ clearListeners(); clearWatchers(); ttsCbs.length = 0; },
++  __clearListeners: function(){ clearListeners(); clearWatchers(); audio.__clear(); },
+   __navImpl: null
+ };
+ window.EG = EG;
+-/* aliasy zgodności z makietą */
+-window.__appSpeak = speak;
++/* alias zgodności z makietą (dawne __appSpeak / __appTtsState usunięte razem z głosem claude.ai) */
+ window.__appStop = stop;
+-window.__appTtsState = function(cb){ ttsState(cb); };
+ })();
+--- a/index.html
++++ b/index.html
+@@ -16,7 +16,7 @@
+ @keyframes spin{to{transform:rotate(360deg)}}
+ @media (prefers-reduced-motion:reduce){#loading .dot{animation:none}}
+ </style>
+-<script src="eg-core.js?v=10"></script>
++<script src="eg-core.js?v=11"></script>
+ </head>
+ <body>
+ <iframe id="frame" src="about:blank" title="Education game"></iframe>
+@@ -60,6 +60,10 @@
+       a.setAttribute('href', h + (h.indexOf('?') >= 0 ? '&' : '?') + 'v=' + BUST);
+       if(a.getAttribute('target') === '_blank') a.removeAttribute('target');
+     });
++    /* audio (iOS): pierwszy dotyk w ramce odblokowuje wspólny <audio> cichym klipem — synchronicznie, w tym samym geście */
++    ['touchend', 'pointerup', 'click', 'keydown'].forEach(function(t){
++      doc.addEventListener(t, function(){ try{ EG.audio.unlock(); }catch(e){} }, true);
++    });
+     /* słuchacze EG z opuszczanego ekranu są usuwani przy jego zamknięciu */
+     win.addEventListener('pagehide', function(){ try{ EG.__clearListeners(); EG.stop(); }catch(e){} });
+   }catch(e){}
+--- a/screens/czytanie.html
++++ b/screens/czytanie.html
+@@ -158,6 +158,11 @@
+ .spk.playing .ic{animation:pulse 1.4s ease-in-out infinite}
+ @keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(47,93,80,.35)}50%{box-shadow:0 0 0 6px rgba(47,93,80,0)}}
+ @media (prefers-reduced-motion:reduce){.spk.playing .ic{animation:none}}
++/* nagranie jeszcze niegotowe / ładuje się / brak nagrania: klepsydra zamiast 🔊 (na chwilę) */
++.spk .hg{display:none;font-size:.9em}
++.spk.wait .glyph{display:none}
++.spk.wait .hg{display:inline}
++.spk.wait .ic{opacity:.75}
+ 
+ /* ---------- dymek wyrazu ---------- */
+ #bub{position:fixed;z-index:60;width:300px;max-width:calc(100vw - 20px);
+@@ -670,37 +675,25 @@
+ }
+ /* zdanie do pokazania poza tekstem (kolekcja): bez znaczników kursywy */
+ function plainSentence(s){ return sentText(s).replace(/_/g, ''); }
+-/* tekst do odczytu: podwójny myślnik zamieniony na pauzę, żeby syntezator zrobił przerwę
+-   zamiast sklejać „once--went” w jedno słowo albo czytać „dash dash” */
+-function speechText(s){ return plainSentence(s).replace(/--/g, ' — '); }
+ /* pojedynczy wyraz do odczytu: forma z tekstu bez interpunkcji (zachowuje wielką literę imion i „I”) */
+ function wordSpeech(t){
+   if (t.prt) return t.prt[2];
+   return t.t.replace(/^[^A-Za-z']+|[^A-Za-z']+$/g, '');
+ }
+ 
+-/* ======================= ODSŁUCH ======================= */
+-/* most rodzica (głos Claude) — wg wspólnego systemu wyglądu */
+-function speak(text){
+-  try{ if (typeof EG.speak === 'function') return EG.speak(text, {language:'en'}); }catch(e){}
+-  return Promise.reject(new Error('tts-unavailable'));
+-}
+-function bridgePresent(){
+-  try{ return typeof EG.speak === 'function'; }
+-  catch(e){ return false; }
+-}
+-let bridgeDead = false;            // głos Claude niedostępny (tts = null) — kolejne odsłuchy od razu przez przeglądarkę
+-/* dostępność głosu Claude znana zawczasu: przy braku synteza rusza synchronicznie w geście dotyku (iOS/Android) */
+-try{ if (typeof EG.ttsAvailable === 'function') EG.ttsAvailable().then(ok => { if (!ok) bridgeDead = true; }, () => {}); }catch(e){}
+-let synthUnlocked = false;         // synteza przeglądarki „odblokowana” w geście (na wypadek późniejszego zapasu)
+-let playSeq = 0;                   // numer bieżącego odtwarzania; stare obietnice nie ruszają nowego stanu
+-let current = null;                // { id, mode:'bridge'|'synth', seq, watchdog }
+-/* świadome zatrzymanie (np. przyciskiem odtwarzacza Claude) — bez zapasowej syntezy */
+-const STOP_RE = /stop|cancel|interrupt|abort/i;
++/* ======================= ODSŁUCH (nagrania Kokoro: EG.audio w ramce aplikacji) =======================
++   04.12.2026 (decyzja Marcina): tylko Kokoro — bez głosu Claude i bez syntezy przeglądarki.
++   play() rusza synchronicznie w handlerze kliknięcia (wymóg iOS), więc nagrania rozdziału pobierają się w tle po wejściu
++   w rozdział (najpierw zdania bieżącej strony — renderPage). Gdy nagrania nie ma w pamięci: przycisk na chwilę w stanie
++   „wait” (klepsydra) i krótki komunikat („Audio w przygotowaniu”, „Ładuję nagranie…”). */
++const AU = (EG && EG.audio) || null;
++let current = null;                // { id } — przycisk, którego nagranie gra
++const waitT = Object.create(null); // id -> timer stanu „wait”
+ 
++function spkButtons(id){ return document.querySelectorAll('.spk[data-spk="' + CSS.escape(id) + '"]'); }
+ function setPlayingUI(id, on){
+   sentIds(id).forEach(si => { const r = page.querySelector('.stxt .sent[data-si="' + si + '"]'); if (r) r.classList.toggle('reading', on); });
+-  document.querySelectorAll('.spk[data-spk="' + CSS.escape(id) + '"]').forEach(b => {
++  spkButtons(id).forEach(b => {
+     b.classList.toggle('playing', on);
+     b.setAttribute('aria-pressed', on ? 'true' : 'false');
+     const base = b.dataset.label;
+@@ -708,138 +701,40 @@
+     b.title = on ? 'Zatrzymaj' : base;
+   });
+ }
+-function finish(seq){
+-  if (!current || current.seq !== seq) return;
+-  clearTimeout(current.watchdog);
+-  setPlayingUI(current.id, false);
+-  current = null;
+-}
+-/* nic nie zagrało — przycisk wraca do spoczynku, krótka informacja */
+-function failSpeak(seq){
+-  if (!current || current.seq !== seq) return;
+-  finish(seq);
+-  try{ toast('Nie udało się odtworzyć głosu — spróbuj ponownie', null, null); }catch(e){}
+-}
+-function stopPlayback(){
+-  if (!current) return;
+-  const c = current; current = null; playSeq++;
+-  clearTimeout(c.watchdog);
+-  setPlayingUI(c.id, false);
+-  if (c.mode === 'bridge'){
+-    try{
+-      if (typeof EG.stop === 'function'){
+-        const r = EG.stop();
+-        if (r && typeof r.catch === 'function') r.catch(() => {});
+-      }
+-    }catch(e){}
++function setWaitUI(id, on){
++  clearTimeout(waitT[id]); delete waitT[id];
++  spkButtons(id).forEach(b => b.classList.toggle('wait', on));
++  if (on) waitT[id] = setTimeout(() => setWaitUI(id, false), 2600);
++}
++if (AU) AU.onState(ev => {
++  if (ev.state === 'playing'){
++    if (current && current.id === ev.id) return;          // kolejne zdanie tej samej kwestii
++    if (current) setPlayingUI(current.id, false);
++    current = { id: ev.id };
++    setWaitUI(ev.id, false); setPlayingUI(ev.id, true);
++    return;
+   }
+-  try{ if (window.speechSynthesis) speechSynthesis.cancel(); }catch(e){}
+-}
+-/* głos Claude przyjmuje do 2000 znaków na wywołanie — dłuższa kwestia idzie w kolejnych porcjach (granice zdań) */
+-function bridgeParts(text){
+-  if (text.length <= 1800) return [text];
+-  return packParts(text.split(/(?<=[.!?…;:—,])\s+/), 1800);
+-}
+-/* tap w 🔊: odtwarza; drugi tap w ten sam przycisk zatrzymuje; tap w inny przerywa poprzedni */
+-function toggleSpeak(id, text){
+-  if (current && current.id === id){ stopPlayback(); return; }
+-  stopPlayback();
+-  const seq = ++playSeq;
+-  current = { id, seq, mode: null, watchdog: null };
+-  setPlayingUI(id, true);
+-  if (bridgePresent() && !bridgeDead){
+-    current.mode = 'bridge';
+-    /* odblokowanie syntezy w obrębie gestu: gdyby głos Claude odmówił, zapas zagra też na telefonie */
+-    if (!synthUnlocked && window.speechSynthesis && typeof SpeechSynthesisUtterance !== 'undefined'){
+-      synthUnlocked = true;
+-      try{ const u0 = new SpeechSynthesisUtterance(' '); u0.volume = 0; speechSynthesis.speak(u0); }catch(e){}
+-    }
+-    const parts = bridgeParts(text);
+-    let i = 0;
+-    const next = () => {
+-      if (!current || current.seq !== seq) return;
+-      if (i >= parts.length){ finish(seq); return; }
+-      let p;
+-      try{ p = Promise.resolve(speak(parts[i])); }catch(e){ p = Promise.reject(e); }
+-      p.then(() => { i++; next(); }, err => {
+-        if (!current || current.seq !== seq) return;        // zatrzymane albo zastąpione naszym 🔊
+-        const code = String((err && (err.code || err.message)) || '');
+-        if (STOP_RE.test(code)){ finish(seq); return; }      // zatrzymane w odtwarzaczu Claude
+-        if (code === 'tts-unavailable') bridgeDead = true;
+-        /* busy (dyktowanie), rate_limited, not_granted, inny błąd — synteza przeglądarki od miejsca przerwania */
+-        synthSpeak(parts.slice(i).join(' '), seq);
+-      });
+-    };
+-    next();
+-  } else {
+-    synthSpeak(text, seq);                                   // synchronicznie w geście dotyku (wymóg iOS)
++  if (ev.state === 'idle' || ev.state === 'error'){
++    if (current && current.id === ev.id){ current = null; setPlayingUI(ev.id, false); }
++    if (ev.reason === 'loaded') setWaitUI(ev.id, false);  // nagranie dotarło — następny tap zagra od razu
++    if (ev.state === 'error') toast(AU.message('error'), null, null);
++    return;
+   }
++  setWaitUI(ev.id, true);                                  // loading | pending | missing | noword | off
++});
++function stopPlayback(){
++  if (AU) AU.stop();
++  if (current){ setPlayingUI(current.id, false); current = null; }
+ }
+-
+-/* zapasowy odsłuch przeglądarki */
+-let enVoice = null;
+-function pickVoice(){
+-  try{
+-    const vs = speechSynthesis.getVoices() || [];
+-    enVoice = vs.find(v => /^en[-_]GB/i.test(v.lang) && v.localService) ||
+-              vs.find(v => /^en[-_]GB/i.test(v.lang)) ||
+-              vs.find(v => /^en[-_]/i.test(v.lang)) || null;
+-  }catch(e){ enVoice = null; }
+-}
+-if (window.speechSynthesis){
+-  pickVoice();
+-  try{ speechSynthesis.addEventListener('voiceschanged', pickVoice); }catch(e){}
+-}
+-/* sklejanie fragmentów w porcje ≤ max znaków; fragment dłuższy niż max dzielony po słowach */
+-function packParts(parts, max){
+-  const out = []; let cur = '';
+-  const push = p => {
+-    if (cur && (cur + ' ' + p).length > max){ out.push(cur); cur = p; }
+-    else cur = cur ? cur + ' ' + p : p;
+-  };
+-  parts.forEach(p => {
+-    if (p.length <= max){ push(p); return; }
+-    p.split(/\s+/).forEach(w => push(w));
+-  });
+-  if (cur) out.push(cur);
+-  return out.length ? out : [''];
++/* 🔊 wiersza: zdanie narracji albo cała kwestia (U031: kilka zdań = jeden ciągły Blob MP3) */
++function rowReq(id){
++  return { book: BOOK ? BOOK.num : 0, sids: sentIds(id).map(si => DATA.sents[si] && DATA.sents[si].id).filter(Boolean) };
+ }
+-/* długie zdania i kwestie dzielone na frazy (Chrome/Android urywa wypowiedź po ok. 15 s) */
+-function chunks(text){
+-  if (text.length <= 140) return [text];
+-  return packParts(text.split(/(?<=[.!?…;:—,])\s+/), 140);
+-}
+-function synthSpeak(text, seq){
+-  if (!current || current.seq !== seq) return;
+-  current.mode = 'synth';
+-  if (!window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined'){
+-    failSpeak(seq);
+-    return;
+-  }
+-  try{
+-    speechSynthesis.cancel();
+-    if (speechSynthesis.paused) speechSynthesis.resume();
+-    if (!enVoice) pickVoice();
+-    const list = chunks(text);
+-    let started = false;
+-    list.forEach((part, i) => {
+-      const u = new SpeechSynthesisUtterance(part);
+-      u.lang = 'en-GB'; u.rate = 0.95;
+-      if (enVoice) u.voice = enVoice;
+-      u.onstart = () => { started = true; };
+-      if (i === list.length - 1) u.onend = () => finish(seq);
+-      u.onerror = ev => {
+-        const er = ev && ev.error;
+-        if (er === 'interrupted' || er === 'canceled') return finish(seq);
+-        if (started) finish(seq); else failSpeak(seq);
+-      };
+-      speechSynthesis.speak(u);
+-    });
+-    /* bezpiecznik na wypadek przeglądarki, która nie zgłasza końca wypowiedzi */
+-    current.watchdog = setTimeout(() => {
+-      if (current && current.seq === seq){ try{ speechSynthesis.cancel(); }catch(e){} finish(seq); }
+-    }, 4000 + text.length * 110);
+-  }catch(e){ failSpeak(seq); }
++/* tap w 🔊: odtwarza; drugi tap w ten sam przycisk zatrzymuje; tap w inny przerywa poprzedni */
++function toggleSpeak(id, req){
++  if (!AU){ toast('Audio działa tylko w aplikacji', null, null); return; }
++  const r = AU.toggle(id, req);                            // synchronicznie w geście (iOS)
++  if (r.state !== 'playing' && r.state !== 'stopped') toast(r.message || AU.message(r.state), null, null);
+ }
+ document.addEventListener('visibilitychange', () => { if (document.hidden) stopPlayback(); });
+ window.addEventListener('pagehide', stopPlayback);
+@@ -851,7 +746,7 @@
+   b.setAttribute('aria-label', label); b.title = label;
+   b.setAttribute('aria-pressed', 'false');
+   b.setAttribute('data-nosave', '');
+-  b.innerHTML = '<span class="ic"><span class="glyph" aria-hidden="true">🔊</span><span class="stopsq" aria-hidden="true"></span></span>';
++  b.innerHTML = '<span class="ic"><span class="glyph" aria-hidden="true">🔊</span><span class="hg" aria-hidden="true">⏳</span><span class="stopsq" aria-hidden="true"></span></span>';
+   if (current && current.id === id){ b.classList.add('playing'); b.setAttribute('aria-pressed','true'); }
+   return b;
+ }
+@@ -1028,8 +923,7 @@
+     const b = makeSpk('L:' + si, R0.dlg ? (R0.cont ? 'Odsłuchaj ciąg dalszy kwestii' : 'Odsłuchaj kwestię') : 'Odsłuchaj zdanie');
+     b.classList.add('row');
+     b.addEventListener('click', e => { e.stopPropagation();
+-      const ids = sentIds(b.dataset.spk);
+-      toggleSpeak(b.dataset.spk, ids.map(x => speechText(DATA.sents[x])).join(' ')); });
++      toggleSpeak(b.dataset.spk, rowReq(b.dataset.spk)); });
+     rowEl.appendChild(stxt); rowEl.appendChild(b);
+     para.appendChild(rowEl);
+   }
+@@ -1237,6 +1131,8 @@
+   savePos();
+   /* następny rozdział pobierany zawczasu (pamięć podręczna EG.books) */
+   if (READY[chIdx + 1]) EG.books.chapter(BOOK.num, READY[chIdx + 1].n).catch(() => {});
++  /* nagrania: najpierw zdania tej strony, potem w tle całe części (batche) bieżącego rozdziału */
++  if (AU) AU.prepare(BOOK.num, DATA.sents.map(x => x.id), DATA.sents.slice(pg[0], pg[1]).map(x => x.id));
+ }
+ /* przejście do innego rozdziału: where = 'first' | 'last' | indeks zdania */
+ let chLoading = false;
+@@ -1409,9 +1305,11 @@
+   } else P.style.display = 'none';
+ 
+   const A = document.getElementById('bubA'); A.innerHTML = '';
+-  const wid = 'w:' + label.toLowerCase();
++  /* wyraz = fragment nagrania zdania wg timingów słów (fraza: tokeny a..b; czasownik frazowy: od czasownika do partykuły) */
++  const wa = ph ? ph.a : (t.prt ? Math.min(t.prt[0], t.prt[1]) : ti), wb = ph ? ph.b : (t.prt ? Math.max(t.prt[0], t.prt[1]) : ti);
++  const wid = 'w:' + s.id + ':' + wa + '-' + wb;
+   const sp = makeSpk(wid, 'Odsłuchaj słowo');
+-  sp.addEventListener('click', e => { e.stopPropagation(); toggleSpeak(wid, label); });
++  sp.addEventListener('click', e => { e.stopPropagation(); toggleSpeak(wid, { book: BOOK ? BOOK.num : 0, word: { sid: s.id, a: wa, b: wb } }); });
+   A.appendChild(sp);
+ 
+   const k = wkey(si, ti);
+--- a/screens/utrwalanie.html
++++ b/screens/utrwalanie.html
+@@ -230,6 +230,13 @@
+ .audio{min-height:44px;min-width:44px;padding:0 12px;border:1px solid var(--line);background:var(--card);color:var(--accent);border-radius:999px;font:600 14px/1 var(--ui);cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;vertical-align:middle}
+ .audio .ic{font-size:16px}
+ .audio.playing{background:var(--accent);border-color:var(--accent);color:#fff}
++/* nagranie niegotowe / ładuje się / brak nagrania słowa: klepsydra zamiast 🔊 na chwilę */
++.audio .hg{display:none;font-size:15px}
++.audio.wait .ic{display:none}
++.audio.wait .hg{display:inline}
++.aunote{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:50;max-width:min(92vw,420px);
++  background:#2b2a26;color:#fff;border-radius:12px;padding:10px 14px;font:500 14px/1.35 var(--ui);box-shadow:0 6px 24px rgba(0,0,0,.18)}
++.aunote[hidden]{display:none}
+ .audio:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+ .g4w .audio{min-height:36px;min-width:36px;padding:0 8px;margin:0 2px}
+ .sayrow{flex-wrap:wrap}
+@@ -293,9 +300,7 @@
+     ready: Promise.resolve(),
+     storage,
+     onStorage(){ return function(){}; },
+-    speak(){ return Promise.reject(new Error('tts-unavailable')); },
+     stop(){ return Promise.resolve(); },
+-    ttsState(){ return function(){}; },
+     books: {
+       list: () => getJSON('../data/books/index.json').then(j => (j && j.books) ? j.books : (Array.isArray(j) ? j : [])),
+       manifest: num => getJSON('../data/books/' + parseInt(num, 10) + '/manifest.json'),
+@@ -729,15 +734,20 @@
+ }
+ /* karta słowa: etykieta, słowo, (lemat), tłumaczenie, przycisk zapisu */
+ /* U020: angielskie zdanie z przyciskiem 🔊 po prawej (jak w Czytaniu); bez przycisku w trakcie gry (odsłuch dopiero po odpowiedzi) */
+-function sayLine(inner, text, on){
+-  return `<div class="sayline"><div class="sl-t">${inner}</div>${on ? sayBtn(text, '', 'Odsłuchaj zdanie') : ''}</div>`;
+-}
+-function sayBtn(text, label, aria){
+-  return `<button class="audio" data-act="say" data-t="${esc(text)}" aria-label="${aria ? esc(aria) : 'Odsłuchaj: ' + esc(text)}" aria-pressed="false"><span class="ic" aria-hidden="true">🔊</span>${label ? esc(label) : ''}</button>`;
++/* sid = sentence_id zdania z lektury (nagranie zdania); bez sid — przycisk pokaże „brak nagrania” */
++function sayLine(inner, text, on, sid){
++  return `<div class="sayline"><div class="sl-t">${inner}</div>${on ? sayBtn(text, '', 'Odsłuchaj zdanie', {sid}) : ''}</div>`;
++}
++/* a = {sid, ti}: sid bez ti = całe zdanie; sid + ti = wyraz z tego zdania (fragment nagrania); bez sid = słowo bez nagrania */
++function sayBtn(text, label, aria, a){
++  const ti = a && a.ti != null && a.ti >= 0 ? String(a.ti) : '';
++  const sid = a && a.sid && (!a.word || ti) ? String(a.sid) : '';      // słowo bez pozycji w zdaniu = bez nagrania
++  const k = sid ? 'u:' + sid + (ti ? ':' + ti : '') : 'u:w:' + String(text).toLowerCase();
++  return `<button class="audio" data-act="say" data-t="${esc(text)}" data-k="${esc(k)}"${sid ? ` data-sid="${esc(sid)}"` : ''}${ti ? ` data-ti="${ti}"` : ''} aria-label="${aria ? esc(aria) : 'Odsłuchaj: ' + esc(text)}" aria-pressed="false"><span class="ic" aria-hidden="true">🔊</span><span class="hg" aria-hidden="true">⏳</span>${label ? esc(label) : ''}</button>`;
+ }
+ function wordCard(id, tone, label, e, extra){
+   const showLem = e.lemma && String(e.lemma).toLowerCase() !== String(e.word).toLowerCase();
+-  return `<div class="g4w ${tone}" id="${id}"><span class="k">${esc(label)}</span><span class="en">${esc(e.word)}</span> ${sayBtn(e.word)}`
++  return `<div class="g4w ${tone}" id="${id}"><span class="k">${esc(label)}</span><span class="en">${esc(e.word)}</span> ${sayBtn(e.word, '', '', {sid: e.sid, ti: e.ti, word: true})}`
+     + (showLem ? `<span class="lem">(${esc(e.lemma)})</span>` : '')
+     + `<span class="pl">— ${esc(userMeaning(e.lemma || e.word) || e.show || e.gl || '')}</span>` + (extra || '') + cardSave(e) + `</div>`;
+ }
+@@ -837,19 +847,53 @@
+ }
+ 
+ /* ===================== NARZĘDZIA ===================== */
+-/* ---- odsłuch: EG.speak (głos Claude), w razie braku — synteza przeglądarki ---- */
+-function sayText(text){
+-  return Promise.resolve().then(() => EG.speak(text, {language:'en'})).catch(() => new Promise(res => {
+-    if(!('speechSynthesis' in window)) return res();
+-    try{ speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = 'en-GB'; u.rate = 0.95;
+-      u.onend = () => res(); u.onerror = () => res(); speechSynthesis.speak(u); }catch(e){ res(); }
+-  }));
+-}
+-let playingBtn = null;
+-function playFrom(btn, text){
+-  if(playingBtn) playingBtn.classList.remove('playing');
+-  playingBtn = btn; btn.classList.add('playing'); btn.setAttribute('aria-pressed', 'true');
+-  sayText(text).then(() => { btn.classList.remove('playing'); btn.setAttribute('aria-pressed', 'false'); if(playingBtn === btn) playingBtn = null; });
++/* ---- odsłuch: nagrania Kokoro (EG.audio w ramce aplikacji); 04.12.2026: bez głosu Claude i bez syntezy przeglądarki ----
++   play() synchronicznie w handlerze kliknięcia (iOS); nagrania zdań zadania pobierane zawczasu (audioPrefetch w render). */
++const AU = (EG && EG.audio) || null;
++function audioReq(b){
++  const sid = b.dataset.sid || '';
++  if(!sid) return {word: {sid: ''}};                                  // słowo spoza lektury — brak nagrania
++  if(b.dataset.ti != null && b.dataset.ti !== '') return {word: {sid, a: +b.dataset.ti, b: +b.dataset.ti}};
++  return {sids: [sid]};
++}
++function audioBtns(k){ return [...document.querySelectorAll('.audio[data-act="say"]')].filter(x => x.dataset.k === k); }
++const waitT = {};
++function audioWait(k, on){
++  clearTimeout(waitT[k]); delete waitT[k];
++  audioBtns(k).forEach(x => x.classList.toggle('wait', on));
++  if(on) waitT[k] = setTimeout(() => audioWait(k, false), 2600);
++}
++function audioPlayingUI(k, on){ audioBtns(k).forEach(x => { x.classList.toggle('playing', on); x.setAttribute('aria-pressed', on ? 'true' : 'false'); }); }
++let noteT = null;
++function audioNote(msg){
++  let n = document.getElementById('aunote');
++  if(!n){ n = document.createElement('div'); n.id = 'aunote'; n.className = 'aunote'; n.setAttribute('role', 'status'); n.lang = 'pl'; document.body.appendChild(n); }
++  n.textContent = msg; n.hidden = false;
++  clearTimeout(noteT); noteT = setTimeout(() => { n.hidden = true; }, 2600);
++}
++if(AU) AU.onState(ev => {
++  if(ev.state === 'playing'){ audioWait(ev.id, false); audioPlayingUI(ev.id, true); return; }
++  if(ev.state === 'idle' || ev.state === 'error'){
++    audioPlayingUI(ev.id, false);
++    if(ev.reason === 'loaded') audioWait(ev.id, false);
++    if(ev.state === 'error') audioNote(AU.message('error'));
++    return;
++  }
++  audioWait(ev.id, true);
++});
++function playFrom(btn){
++  if(!AU){ audioNote('Audio działa tylko w aplikacji'); return; }
++  const r = AU.toggle(btn.dataset.k, audioReq(btn));                  // synchronicznie w geście
++  if(r.state !== 'playing' && r.state !== 'stopped') audioNote(r.message || AU.message(r.state));
++}
++/* po każdym render: stan przycisku grającego nagrania + pobranie nagrań zdań bieżącego zadania */
++function audioPaint(it){
++  try{ if(!AU) return; }catch(e){ return; }          // render przed definicją AU (start ekranu) — bez nagrań
++  const k = AU.current(); if(k) audioPlayingUI(k, true);
++  const sids = new Set();
++  if(it && it.s && it.s.sentence_id) sids.add(it.s.sentence_id);
++  document.querySelectorAll('#stage .audio[data-sid]').forEach(x => sids.add(x.dataset.sid));
++  if(sids.size) AU.prefetch([...sids]);
+ }
+ function shuf(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+ function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+@@ -863,7 +907,7 @@
+ function ctxItem(head, s, w, o){
+   if(!s) return `<div class="ctxi"><div class="hd">${head}</div></div>`;
+   const en = `<div class="en">${enWords(s, Object.assign({s, mark:w}, o || {}))}</div>`;
+-  return `<div class="ctxi"><div class="hd">${head}</div>${o && o.say ? sayLine(en, s, true) : en}</div>`;
++  return `<div class="ctxi"><div class="hd">${head}</div>${o && o.say ? sayLine(en, s, true, o.sid) : en}</div>`;
+ }
+ /* forma słowa w zdaniu do podświetlenia: zapisana forma, jeśli jest w zdaniu, inaczej forma od lematu */
+ function markIn(s, word, lemma){
+@@ -1022,6 +1066,7 @@
+   if(S.phase !== 'play') h += verdictHead(S);
+   h += G.render(S, it) + `</div>`;
+   document.getElementById('stage').innerHTML = h;
++  audioPaint(it);
+   if(scrollTop && S.phase !== 'play'){
+     const v = document.getElementById('verdict');
+     if(v){ const r = v.getBoundingClientRect(); if(r.top < 60 || r.bottom > innerHeight) window.scrollTo({top: Math.max(0, scrollY + r.top - 70), behavior:'instant'}); }
+@@ -1091,10 +1136,10 @@
+   if(!S) return;
+   if(a === 'cadd' || a === 'cundo'){ cardToggle(+b.dataset.cid, a === 'cadd'); return; }
+   if(a === 'say'){                                   /* odsłuch zatrzymuje licznik, żeby nie przeskoczyć zadania w trakcie */
+-    const t = b.dataset.t;
++    const k = b.dataset.k;
+     if(cd && cd.g === cur){ stopCd(); render(false); }
+-    const nb = [...document.querySelectorAll('#stage .audio[data-act="say"]')].find(x => x.dataset.t === t) || b;
+-    playFrom(nb, t); return;
++    const nb = [...document.querySelectorAll('#stage .audio[data-act="say"]')].find(x => x.dataset.k === k) || b;
++    playFrom(nb); return;
+   }
+   switch(a){
+     case 'skip': return skipCd();
+@@ -1138,7 +1183,7 @@
+     let h = play && it.fromColl ? `<p class="srcnote" id="g1src">Słowo z Twojej kolekcji w zdaniu z lektury.</p>` : '';
+     h += (play && S.hint) ? `<div class="box" id="g1hint"><span class="label">Podpowiedź</span><div class="hint"><b>${esc(it.gloss)}</b></div></div>` : '';
+     /* U020: 🔊 po prawej stronie zdania (po odpowiedzi); U018: polskie tłumaczenie zaraz pod angielskim zdaniem */
+-    h += sayLine(`<p class="en" id="g1sent">${enWords(it.pre, o)}<span class="gap${play ? '' : ' filled'}">${ans}</span>${enWords(it.post, Object.assign({}, o, {first: false}))}</p>`, it.en, !play);
++    h += sayLine(`<p class="en" id="g1sent">${enWords(it.pre, o)}<span class="gap${play ? '' : ' filled'}">${ans}</span>${enWords(it.post, Object.assign({}, o, {first: false}))}</p>`, it.en, !play, it.s.sentence_id);
+     if(!play || S.revealed) h += `<div class="tr" id="g1pl">${esc(it.pl)}</div>`;
+     h += `${ADDTIP}
+       <div class="opts" id="g1opts">`;
+@@ -1157,7 +1202,8 @@
+         </div>`;
+     } else {
+       /* #28: słowo z luki i (gdy wybrano złe) wybrane słowo — z tłumaczeniem i zapisem do kolekcji */
+-      h += `<div id="g1words">` + wordCard('g1ans', 'org', 'Słowo z luki', {word: it.answer, lemma: D.lemma, kind: D.kind, gl: D.gl, glCtx: it.gloss, sent: it.en, src: 'gra-1'});
++      h += `<div id="g1words">` + wordCard('g1ans', 'org', 'Słowo z luki', {word: it.answer, lemma: D.lemma, kind: D.kind, gl: D.gl, glCtx: it.gloss, sent: it.en, src: 'gra-1',
++        sid: it.s.sentence_id, ti: +(/\|(\d+)$/.exec(it.id) || [0, -1])[1]});
+       if(S.pick !== null && it.opts[S.pick].w !== it.answer){
+         const pw = it.opts[S.pick].w, P = dict(pw) || {lemma: pw, gl: ''};
+         h += wordCard('g1you', 'you', 'Twój wybór', {word: pw, lemma: P.lemma, gl: P.gl, sent: '', src: 'gra-1'});
+@@ -1254,7 +1300,7 @@
+         <p class="small">Dotknij wyrazu w zdaniu, żeby go zdjąć. Dotknij przerwy między wyrazami, żeby wstawić tam następny. „Sprawdź” sprawdza zdanie w dowolnej chwili (niepełne — pokaże poprawne); po ułożeniu ostatniego wyrazu zdanie sprawdzi się samo.</p>`;
+     } else {
+       /* U020: 🔊 po prawej stronie poprawnego zdania; U018: polskie tłumaczenie zaraz pod nim */
+-      h += `<div class="box"><span class="label">Poprawne zdanie</span>${sayLine(`<div class="en" id="g2en">${enWords(it.en, {s: it.en, src: 'gra-2', local: sentLocal(it.s)})}</div>`, it.en, true)}</div>${plBox}${ADDTIP}`;
++      h += `<div class="box"><span class="label">Poprawne zdanie</span>${sayLine(`<div class="en" id="g2en">${enWords(it.en, {s: it.en, src: 'gra-2', local: sentLocal(it.s)})}</div>`, it.en, true, it.s.sentence_id)}</div>${plBox}${ADDTIP}`;
+       if(!GAMES[2].ok(S, it) && S.built.length){
+         /* wyrazy na złym miejscu podkreślone; niewykorzystane wyrazy wypisane osobno */
+         const ref = it.toks.map(t => scrKey(t[0])), mine = scrBuilt(S, it);
+@@ -1316,7 +1362,8 @@
+     } else {
+       const f = it.form;
+       /* #27/#28: tłumaczenie poprawnego słowa i (po złej odpowiedzi) słowa wybranego — oba można zapisać */
+-      h += `<div id="g3words">` + wordCard('g3ok', 'org', 'Poprawna odpowiedź', {word: it.lemma, lemma: it.lemma, gl: it.gloss, sent: it.ctx, src: 'gra-3'});
++      h += `<div id="g3words">` + wordCard('g3ok', 'org', 'Poprawna odpowiedź', {word: it.lemma, lemma: it.lemma, gl: it.gloss, sent: it.ctx, src: 'gra-3',
++        sid: it.s.sentence_id, ti: (it.s.tokens || []).findIndex(t => String(t.lem || '').toLowerCase() === String(it.lemma).toLowerCase())});
+       if(S.pick !== null && !S.opts[S.pick].correct){
+         const pw = S.opts[S.pick].w, P = dict(pw) || {lemma: pw, gl: ''};
+         h += wordCard('g3you', 'you', 'Twój wybór', {word: pw, lemma: P.lemma, gl: P.gl, sent: '', src: 'gra-3'});
+@@ -1324,7 +1371,7 @@
+       h += `</div>`;
+       const local = Object.assign(sentLocal(it.s), loc(f, it.lemma, it.gloss));
+       /* U020: 🔊 po prawej stronie zdania z lektury; U018: tłumaczenie zaraz pod nim */
+-      h += `<p class="label">W lekturze</p>` + ctxItem(`<b>${esc(it.lemma)}</b> — ${esc(it.gloss)}`, it.ctx, f, {src: 'gra-3', local, say: true});
++      h += `<p class="label">W lekturze</p>` + ctxItem(`<b>${esc(it.lemma)}</b> — ${esc(it.gloss)}`, it.ctx, f, {src: 'gra-3', local, say: true, sid: it.s.sentence_id});
+       h += (it.pl ? `<div class="tr" id="g3pl">${esc(it.pl)}</div>` : '') + ADDTIP;
+     }
+     return h;
+@@ -1403,19 +1450,20 @@
+       local[it.orig.toLowerCase()] = {lemma: DO.lemma, gl: DO.gl, kind: DO.kind};
+       const o = {s: it.en, src: 'gra-4', local};
+       /* U020: 🔊 po prawej stronie oryginalnego zdania; U018: tłumaczenie zaraz pod nim */
+-      h += `<div class="box"><span class="label">Oryginalne zdanie</span>${sayLine(`<div class="en" id="g4orig">${enWords(it.en, Object.assign({mark: it.orig}, o))}</div>`, it.en, true)}</div>`;
++      h += `<div class="box"><span class="label">Oryginalne zdanie</span>${sayLine(`<div class="en" id="g4orig">${enWords(it.en, Object.assign({mark: it.orig}, o))}</div>`, it.en, true, it.s.sentence_id)}</div>`;
+       h += `<div class="tr" id="g4pl">${esc(it.pl)}</div>`;
+       /* #28: każde słowo z kart można dodać do kolekcji (gloss = znaczenie słownikowe z karty).
+          Słowo podstawione nie występuje w lekturze — zapisuje się bez zdania. */
+       h += `<div id="g4words">`
+         + wordCard('g4sub', 'sub', 'Podstawione', {word: it.sub, lemma: DS.lemma, gl: DS.gl, glCtx: x.sub.gl, show: x.sub.gl || DS.gl, sent: '', src: 'gra-4'})
+-        + wordCard('g4org', 'org', 'W oryginale', {word: it.orig, lemma: DO.lemma, kind: DO.kind, gl: DO.gl, glCtx: x.orig.gl, show: x.orig.gl || DO.gl, sent: it.en, src: 'gra-4'});
++        + wordCard('g4org', 'org', 'W oryginale', {word: it.orig, lemma: DO.lemma, kind: DO.kind, gl: DO.gl, glCtx: x.orig.gl, show: x.orig.gl || DO.gl, sent: it.en, src: 'gra-4',
++          sid: it.s.sentence_id, ti: it.ti});
+       if(S.pick !== null && S.pick !== S.si){
+         const pw = S.toks[S.pick].core, pk = String(pw).toLowerCase().replace(/’/g, "'");
+         const PI = T[S.pick] ? tokInfo(T[S.pick], it.s._pkg) : null;
+         h += wordCard('g4you', 'you', 'Wskazane przez Ciebie',
+           {word: pw, lemma: PI ? PI.lemma : pk, kind: PI && PI.kind, gl: PI ? PI.gl : '', glCtx: x.t[pk] || '', show: x.t[pk] || (PI ? PI.gl : ''),
+-           sent: it.en, src: 'gra-4', start: S.pick === 0, info: PI},
++           sent: it.en, src: 'gra-4', start: S.pick === 0, info: PI, sid: it.s.sentence_id, ti: S.pick},
+           `<span class="why">To słowo jest w oryginalnym zdaniu.</span>`);
+       }
+       h += `</div>` + ADDTIP;
+--- a/screens/kolekcja.html
++++ b/screens/kolekcja.html
+@@ -91,6 +91,13 @@
+ .audio{min-height:44px;min-width:44px;padding:0 12px;border:1px solid var(--line);background:var(--card);color:var(--accent);border-radius:999px;font:600 14px/1 var(--ui);cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+ .audio .ic{font-size:16px}
+ .audio.playing{background:var(--accent);border-color:var(--accent);color:#fff}
++/* nagranie niegotowe / ładuje się / brak nagrania słowa: klepsydra zamiast 🔊 na chwilę */
++.audio .hg{display:none;font-size:15px}
++.audio.wait .ic{display:none}
++.audio.wait .hg{display:inline}
++.aunote{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:60;max-width:min(92vw,420px);
++  background:#2b2a26;color:#fff;border-radius:12px;padding:10px 14px;font:500 14px/1.35 var(--ui);box-shadow:0 6px 24px rgba(0,0,0,.18)}
++.aunote[hidden]{display:none}
+ .audio.playing .ic{animation:p 1s ease-in-out infinite}
+ @keyframes p{0%,100%{opacity:1}50%{opacity:.35}}
+ .audio:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@@ -213,7 +220,6 @@
+     ready: Promise.resolve(),
+     storage,
+     onStorage(cb){ window.addEventListener('storage', ev => cb(ev.key)); },
+-    speak(){ return Promise.reject(new Error('tts-unavailable')); },
+     stop(){},
+     books: {
+       list(){ return getJSON('../data/books/index.json').then(d => Array.isArray(d) ? d : (d && d.books) || []); },
+@@ -454,39 +460,41 @@
+   return many;
+ }
+ 
+-/* ---- odsłuch: EG.speak (głos aplikacji), w razie braku — synteza przeglądarki ---- */
+-function speak(text){
+-  try{ if(EG && typeof EG.speak === 'function') return Promise.resolve(EG.speak(text, {language:'en'})); }catch(e){}
+-  return Promise.reject(new Error('tts-unavailable'));
+-}
+-function speakLocal(text){
+-  return new Promise((res, rej) => {
+-    if(!('speechSynthesis' in window)) return rej(new Error('no-tts'));
+-    try{
+-      speechSynthesis.cancel();
+-      const u = new SpeechSynthesisUtterance(text);
+-      u.lang = 'en-GB'; u.rate = 0.95;
+-      const v = speechSynthesis.getVoices().find(v => /^en[-_]GB/i.test(v.lang));
+-      if(v) u.voice = v;
+-      u.onend = () => res(); u.onerror = () => res();
+-      speechSynthesis.speak(u);
+-    }catch(e){ rej(e); }
+-  });
+-}
+-function say(text){
+-  return Promise.resolve().then(() => speak(text)).catch(err => {
+-    if(err && err.message === 'tts-unavailable') return speakLocal(text);
+-    throw err;
+-  });
+-}
+-let playingBtn = null;
+-function playFrom(btn, text){
+-  if(playingBtn) playingBtn.classList.remove('playing');
+-  playingBtn = btn; btn.classList.add('playing'); btn.setAttribute('aria-pressed','true');
+-  say(text).catch(() => {}).then(() => {
+-    btn.classList.remove('playing'); btn.setAttribute('aria-pressed','false');
+-    if(playingBtn === btn) playingBtn = null;
+-  });
++/* ---- odsłuch: nagrania Kokoro (EG.audio w ramce aplikacji); 04.12.2026: bez głosu Claude i bez syntezy przeglądarki ----
++   Zdanie z sentence_id -> nagranie zdania (pobierane przy otwarciu szczegółów). Hasło (lemat/fraza) nie ma osobnego
++   nagrania -> stan „brak nagrania dla tego słowa”, bez dźwięku. play() synchronicznie w handlerze kliknięcia (iOS). */
++const AU = (EG && EG.audio) || null;
++function ctxSid(e, i){ const c = e.ctx[i]; return c && c.stored && e.raw && e.raw.sentence_id ? String(e.raw.sentence_id) : ''; }
++function audioBtns(k){ return [...document.querySelectorAll('.audio[data-k]')].filter(x => x.dataset.k === k); }
++const waitT = {};
++function audioWait(k, on){
++  clearTimeout(waitT[k]); delete waitT[k];
++  audioBtns(k).forEach(x => x.classList.toggle('wait', on));
++  if(on) waitT[k] = setTimeout(() => audioWait(k, false), 2600);
++}
++function audioPlayingUI(k, on){ audioBtns(k).forEach(x => { x.classList.toggle('playing', on); x.setAttribute('aria-pressed', on ? 'true' : 'false'); }); }
++let noteT = null;
++function audioNote(msg){
++  let n = document.getElementById('aunote');
++  if(!n){ n = document.createElement('div'); n.id = 'aunote'; n.className = 'aunote'; n.setAttribute('role', 'status'); n.lang = 'pl'; document.body.appendChild(n); }
++  n.textContent = msg; n.hidden = false;
++  clearTimeout(noteT); noteT = setTimeout(() => { n.hidden = true; }, 2600);
++}
++if(AU) AU.onState(ev => {
++  if(ev.state === 'playing'){ audioWait(ev.id, false); audioPlayingUI(ev.id, true); return; }
++  if(ev.state === 'idle' || ev.state === 'error'){
++    audioPlayingUI(ev.id, false);
++    if(ev.reason === 'loaded') audioWait(ev.id, false);
++    if(ev.state === 'error') audioNote(AU.message('error'));
++    return;
++  }
++  audioWait(ev.id, true);
++});
++function playFrom(btn){
++  if(!AU){ audioNote('Audio działa tylko w aplikacji'); return; }
++  const sid = btn.dataset.sid || '';
++  const r = AU.toggle(btn.dataset.k, sid ? {sids: [sid]} : {word: {sid: ''}});   // synchronicznie w geście
++  if(r.state !== 'playing' && r.state !== 'stopped') audioNote(r.message || AU.message(r.state));
+ }
+ 
+ /* ---- lista ---- */
+@@ -550,7 +558,8 @@
+       '<div class="ctx"><p lang="en">'+esc(c.text)+'</p>'
+     + (c.stored && e.plCtx ? '<p class="gctx">w tym zdaniu: <b>'+esc(e.plCtx)+'</b></p>' : '')
+     + '<div class="from"><span>'+esc(c.book || cap(OTHER_LABEL))+'</span>'
+-    + '<button class="audio" data-say="ctx" data-i="'+i+'" aria-label="Odsłuchaj zdanie" aria-pressed="false"><span class="ic" aria-hidden="true">🔊</span>Zdanie</button></div></div>').join('');
++    + '<button class="audio" data-say="ctx" data-i="'+i+'" data-k="'+esc(ctxSid(e, i) ? 'k:'+ctxSid(e, i) : 'k:ctx:'+e.key+':'+i)+'"'+(ctxSid(e, i) ? ' data-sid="'+esc(ctxSid(e, i))+'"' : '')
++    + ' aria-label="Odsłuchaj zdanie" aria-pressed="false"><span class="ic" aria-hidden="true">🔊</span><span class="hg" aria-hidden="true">⏳</span>Zdanie</button></div></div>').join('');
+   const acc = '<h3>Twoje uznane odpowiedzi</h3>' + (e.acc.length
+     ? '<ul class="acc">' + e.acc.map((a,i) =>
+         '<li><span>'+esc(a)+'</span><button class="u" data-unacc="'+i+'">Usuń</button></li>').join('')
+@@ -558,7 +567,7 @@
+     : '<p class="note">Nie masz jeszcze uznanych odpowiedzi dla tego hasła.</p>');
+   $('#sbody').innerHTML =
+       '<div class="hwrow"><h2 id="dhw" lang="en">'+esc(e.haslo)+'</h2>'
+-    + '<button class="audio" data-say="hw" aria-label="Odsłuchaj hasło" aria-pressed="false"><span class="ic" aria-hidden="true">🔊</span></button></div>'
++    + '<button class="audio" data-say="hw" data-k="'+esc('k:hw:'+e.key)+'" aria-label="Odsłuchaj hasło" aria-pressed="false"><span class="ic" aria-hidden="true">🔊</span><span class="hg" aria-hidden="true">⏳</span></button></div>'
+     + (e.pl ? '<p class="ptr">'+esc(e.pl)+'</p>' : '')
+     + (e.plDict ? '<p class="note" style="margin-top:4px">słownik: '+esc(e.plDict)+'</p>' : '')
+     + (e.stored ? glossEditor(e) : '')
+@@ -568,6 +577,7 @@
+     + '<div class="state st-'+e.stan+'" id="dstate"><b>'+STATE_WORD[e.stan]+'</b><span>'+STATE_HINT[e.stan]+(dueText(e.rev) ? ' · '+dueText(e.rev) : '')+'</span></div>'
+     + (ctx ? '<h3>'+(e.stored ? 'Zdanie, z którego dodano' : 'W lekturze')+'</h3>' + ctx : '')
+     + acc;
++  if(AU && AU.current()) audioPlayingUI(AU.current(), true);
+ }
+ /* własne znaczenie: przycisk albo pole edycji (stan editing w pamięci strony) */
+ let editingGloss = false;
+@@ -586,6 +596,7 @@
+   editingGloss = false;
+   openId = id;
+   renderDetail(e);
++  if(AU){ const sids = e.ctx.map((c, i) => ctxSid(e, i)).filter(Boolean); if(sids.length) AU.prefetch(sids, e.bookNum); }
+   $('#sheet').hidden = false;
+   $('#sheet').scrollTop = 0;
+   document.body.style.overflow = 'hidden';
+@@ -595,7 +606,6 @@
+   $('#sheet').hidden = true;
+   document.body.style.overflow = '';
+   try{ if(EG && typeof EG.stop === 'function') EG.stop(); }catch(e){}
+-  if('speechSynthesis' in window) try{ speechSynthesis.cancel(); }catch(e){}
+   openId = null;
+   render();
+ }
+@@ -680,7 +690,7 @@
+     editingGloss = false; saveUserGloss(e.key, v); refresh(); return;
+   }
+   const b = ev.target.closest('.audio');
+-  if(b){ playFrom(b, b.dataset.say === 'hw' ? e.haslo : e.ctx[+b.dataset.i].text); return; }
++  if(b){ playFrom(b); return; }
+   const u = ev.target.closest('[data-unacc]');
+   if(u){ e.acc.splice(+u.dataset.unacc, 1); renderDetail(e); }
+ });
