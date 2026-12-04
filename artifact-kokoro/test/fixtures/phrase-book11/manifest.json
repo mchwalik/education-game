@@ -1,0 +1,67 @@
+{
+ "schema_version": "2.0",
+ "book": {
+  "book_id": "gutenberg:11",
+  "title": "Alice's Adventures in Wonderland",
+  "author": "Lewis Carroll",
+  "source": {
+   "type": "gutenberg",
+   "id": 11,
+   "repo": "Alice-s-Adventures-in-Wonderland_11",
+   "file": "11.txt",
+   "url": "https://raw.githubusercontent.com/GITenberg/Alice-s-Adventures-in-Wonderland_11/master/11.txt"
+  },
+  "text_hash": "6fc93018e5c07cc9bada02b66877a12a7a73585c8e1277a8d3561fcf4cebfe50"
+ },
+ "chapters": [
+  {
+   "n": 1,
+   "title": "Down the Rabbit-Hole",
+   "sentence_count": 7
+  },
+  {
+   "n": 2,
+   "title": "The Pool of Tears",
+   "sentence_count": 3
+  }
+ ],
+ "provenance": {
+  "pipeline_version": "0.1.0",
+  "model": {
+   "name": "claude-sonnet-5-5",
+   "version": ""
+  },
+  "prompt_version": "enrich-lite-v4",
+  "generated_at": "2026-12-03T12:52:43Z"
+ },
+ "batching": {
+  "target_sentences": 250,
+  "first_sentences": 60
+ },
+ "batches": [
+  {
+   "n": 1,
+   "first_sid": "g11:c01:s0001",
+   "last_sid": "g11:c01:s0003",
+   "sentences": 3,
+   "chapters": [
+    1
+   ],
+   "status": "ready"
+  },
+  {
+   "n": 2,
+   "first_sid": "g11:c01:s0061",
+   "last_sid": "g11:c02:s0103",
+   "sentences": 7,
+   "chapters": [
+    1,
+    2
+   ],
+   "status": "ready"
+  }
+ ],
+ "batches_total": 2,
+ "batches_ready": 2,
+ "progress_pct": 100
+}

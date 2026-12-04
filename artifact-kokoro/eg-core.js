@@ -553,8 +553,209 @@ function fragOf(J, n){
   }
   return null;
 }
+/* ---------- filtr fraz (U035/U036, 04.12.2026) ----------
+ * Frazą (jedną jednostką do nauki) jest tylko utrwalone wyrażenie w minimalnej formie. Port 1:1
+ * pipeline/eg_pipeline/phrase_filter.py (opis reguł tam); wspólne przypadki: test/fixtures/phrase-cases.json.
+ * Działa na JUŻ przetworzonych książkach: zakres wystąpienia przycięty do słów klucza („change the subject of
+ * conversation” -> „change the subject”), wolne grupy odrzucone („in a low trembling voice”) — ich słowa są wtedy
+ * zwykłymi słowami (stuknięcie pokazuje pojedyncze słowo, flaga po/phrase_only zdjęta). */
+var phraseFilter = (function(){
+  function S(a){ var o = Object.create(null); a.forEach(function(x){ o[x] = 1; }); return o; }
+  var PLACE = S(['one', "one's", 'oneself', 'someone', "someone's", 'something', 'somebody', "somebody's", 'anyone', 'anything', 'sb', 'sth']);
+  var PRON_BAD = S(['he', 'she', 'him', 'his', 'her', 'hers', 'they', 'them', 'their', 'theirs', 'we', 'us', 'our', 'ours']);
+  var PRON_OK = S(['my', 'your', 'its', 'me', 'you', 'i']);
+  var ART = S(['a', 'an', 'the']);
+  var LIGHT = S(['be', 'have', 'do', 'make', 'take', 'get', 'give', 'go', 'come', 'put', 'keep', 'set', 'let', 'say', 'see']);
+  var BE = S(['be', 'is', 'am', 'are', 'was', 'were', 'been', 'being', "'s", "'re", "'m"]);
+  var CONTR = {ll: 'will', s: 'is', re: 'are', ve: 'have', d: 'would', m: 'am', t: 'not'};
+  var MODAL = {could: 'can', would: 'will', might: 'may', should: 'shall', "'d": 'had'};
+  var PLACE_UPOS = S(['PRON', 'PROPN', 'DET', 'NOUN']);
+  var CONTENT = S(['NOUN', 'ADJ', 'PROPN', 'NUM']);
+  var IDIOM_ADJ = S(['same', 'other', 'first', 'last', 'most', 'least', 'whole', 'own', 'very', 'such', 'mere', 'only', 'best', 'worst']);
+  var GREET = S(['morning', 'afternoon', 'evening', 'night', 'day', 'bye', 'gracious', 'heavens', 'grief', 'lord']);
+  var BINOM = S(['and', 'or', 'nor', 'till', 'until']);
+  var FUNC = S(['a', 'an', 'the', 'of', 'to', 'in', 'on', 'at', 'by', 'for', 'with', 'from', 'as', 'and', 'or', 'be', 'it', 'not', 'no',
+                'that', 'this', 'my', 'your', 'its'].concat(Object.keys(PLACE)));
+  var MANNER = /\b(in|with)\s+(a|an|the)\s+(?:(\S+\s+)+(voice|tone|whisper|manner|accent|sort of way|kind of way)|(voice|tone|whisper|manner|accent)\s+of)\b/;
+  var PL_STOP = S(['się', 'coś', 'ktoś', 'czegoś', 'kogoś', 'czymś', 'komuś', 'być', 'albo', 'lub', 'jak', 'też', 'tak', 'nie',
+                   'przez', 'przy', 'pod', 'nad', 'dla', 'bez', 'czy', 'który', 'która', 'które',
+                   'wiele', 'wielu', 'dużo', 'bardzo', 'mało', 'trochę', 'sporo', 'mnóstwo']);
+  var PL_END = ['ami', 'ach', 'owi', 'ego', 'emu', 'ymi', 'imi', 'iej', 'ej', 'ym', 'im', 'om', 'ów', 'em', 'ie',
+                'ą', 'ę', 'a', 'e', 'i', 'o', 'u', 'y'];   // dłuższe najpierw (jak sorted(..., key=len, reverse=True))
+  function core(t){ return String(t || '').replace(/_/g, '').toLowerCase().replace(/’/g, "'").replace(/^[^a-z0-9]+|[^a-z0-9]+$/g, ''); }
+  function forms(tok){
+    var c = core(tok.t), out = S([c, String(tok.lem || '').toLowerCase()]);
+    if(MODAL[c]) out[MODAL[c]] = 1;
+    var i = c.indexOf("'");
+    if(i >= 0){
+      var head = c.slice(0, i), tail = c.slice(i + 1);
+      if(head.slice(-1) === 'n' && tail === 't'){
+        out[head.slice(0, -1)] = 1; out.not = 1; out[head] = 1;
+        if(head === 'won') out.will = 1;
+        if(head === 'can') out.can = 1;
+      } else {
+        out[head] = 1; out[CONTR[tail] || tail] = 1; out["'" + tail] = 1;
+        if(tail === 'd') out.had = 1;
+      }
+    }
+    return out;
+  }
+  function match(w, tok){
+    var f = forms(tok);
+    if(PLACE[w] && !f[w]){ var c = core(tok.t); return !!PLACE_UPOS[tok.upos] || !!PRON_BAD[c] || !!PRON_OK[c]; }
+    if(f[w]) return true;
+    if(w === 'be'){ for(var k in f) if(BE[k]) return true; }
+    if(w.indexOf("'") >= 0) return w === core(tok.t);
+    return false;
+  }
+  function align(words, toks){
+    var W = words.length, T = toks.length, i, j, hit = [], L = [];
+    for(i = 0; i < W; i++){ hit.push([]); for(j = 0; j < T; j++) hit[i].push(match(words[i], toks[j])); }
+    for(i = 0; i <= W; i++){ L.push([]); for(j = 0; j <= T; j++) L[i].push(0); }
+    for(i = W - 1; i >= 0; i--) for(j = T - 1; j >= 0; j--)
+      L[i][j] = hit[i][j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+    var m = {}, used = {};
+    i = 0; j = 0;
+    while(i < W && j < T){
+      if(hit[i][j] && L[i][j] === L[i + 1][j + 1] + 1){ m[i] = j; used[j] = 1; i++; j++; }
+      else if(L[i + 1][j] >= L[i][j + 1]) i++;
+      else j++;
+    }
+    for(i = 0; i < W; i++){
+      if(i in m || FUNC[words[i]]) continue;
+      for(j = 0; j < T; j++) if(!used[j] && hit[i][j]){ m[i] = j; used[j] = 1; break; }
+    }
+    return m;
+  }
+  function plWords(s){
+    return (String(s || '').toLowerCase().match(/[a-ząćęłńóśźż]+/g) || []).filter(function(w){ return w.length >= 3 && !PL_STOP[w]; });
+  }
+  function stem(w){
+    for(var k = 0; k < PL_END.length; k++){ var e = PL_END[k];
+      if(w.length - e.length >= 3 && w.slice(-e.length) === e) return w.slice(0, -e.length); }
+    return w;
+  }
+  function stemHit(a, b){
+    a = stem(a); b = stem(b);
+    if(a === b) return true;
+    var s = a.length <= b.length ? a : b, l = a.length <= b.length ? b : a;
+    if(s.length >= 3 && l.indexOf(s) === 0 && l.length - s.length <= 2) return true;
+    var n = 0; while(n < s.length && a[n] === b[n]) n++;
+    return n >= 5;
+  }
+  function glossed(tokGl, pl){
+    var pw = plWords(pl), gw = plWords(tokGl);
+    return gw.some(function(g){ return pw.some(function(p){ return stemHit(g, p); }); });
+  }
+  /* key, toks [{t, lem, upos, gl}], gl, ctx -> {keep, a, b, reason} (a/b względem toks) */
+  function judge(key, toks, gl, ctx){
+    var words = String(key || '').toLowerCase().replace(/’/g, "'").replace(/\s+/g, ' ').trim().split(' ');
+    var n = toks.length, res = {keep: true, a: 0, b: n - 1, reason: ''};
+    if(!words[0] || !n) return res;
+    var m = align(words, toks), mk = Object.keys(m).map(Number), mv = mk.map(function(k){ return m[k]; });
+    if(mk.length){
+      if(0 in m) res.a = Math.min.apply(null, mv);
+      if((words.length - 1) in m) res.b = Math.max.apply(null, mv);
+      if(res.a !== 0 || res.b !== n - 1) res.reason = 'trim';
+    }
+    var wset = S(words), kind = {}, content = {};
+    mk.forEach(function(wi){
+      var t = toks[m[wi]], w = words[wi], up = t.upos, lem = String(t.lem || '').toLowerCase();
+      if(up === 'AUX' && (w === lem || BE[w])) kind[wi] = 'verb';
+      else if(up === 'VERB') kind[wi] = (w === lem || (BE[w] && lem === 'be')) ? 'verb' : 'content';
+      else if(CONTENT[up] && !PLACE[w]) kind[wi] = 'content';
+      else kind[wi] = 'other';
+      if(kind[wi] === 'content') content[(t.lem || w).toLowerCase()] = m[wi];
+    });
+    var hasVerb = !!wset.be || mk.some(function(wi){ return kind[wi] === 'verb'; }) ||
+      toks.slice(res.a, res.b + 1).some(function(t){ return (t.upos === 'VERB' || t.upos === 'AUX') && wset[String(t.lem || '').toLowerCase()]; });
+    var hasPlace = words.some(function(w){ return PLACE[w]; });
+    var pl = gl || ctx || '';
+    function reject(why){ res.keep = false; res.reason = why; return res; }
+    if(words.some(function(w){ return PRON_BAD[w.split("'")[0]]; })) return reject('pron');
+    var nContent = mk.filter(function(wi){ return kind[wi] === 'content' || (kind[wi] === 'verb' && !LIGHT[words[wi]]); }).length;
+    if(words.length >= 7 && nContent >= 3) return reject('long');
+    if(ART[words[words.length - 1]]) return reject('edge');
+    var li0 = (words[0] === 'very' && words[1] === 'like') ? 1 : 0;
+    if(words[li0] === 'like' && words.length > li0 + 1 && ART[words[li0 + 1]] && !((li0 in m) && toks[m[li0]].upos === 'VERB')) return reject('simile');
+    var li = words.indexOf('like');
+    if(li >= 0 && words[0] !== 'as'){
+      var nouns = []; for(var wi = li + 1; wi < words.length; wi++) if(kind[wi] === 'content') nouns.push(wi);
+      if(nouns.length && nouns.every(function(x){ return glossed(toks[m[x]].gl || '', pl); })) return reject('simile');
+    }
+    if(MANNER.test(words.join(' '))) return reject('manner');
+    var simileAs = words[0] === 'as' && words.indexOf('as', 2) >= 0;
+    var binomial = words.some(function(w){ return BINOM[w]; });
+    var greeting = words.length === 2 && words[0] === 'good' && !!GREET[words[1]];
+    var cl = Object.keys(content);
+    if(!hasVerb && !hasPlace && !simileAs && !binomial && !greeting && !words.some(function(w){ return IDIOM_ADJ[w]; }) && cl.length >= 2 &&
+       cl.every(function(k){ return glossed(toks[content[k]].gl || '', pl); })) return reject('free');
+    return res;
+  }
+  var EDGE = /^[\s.,;:!?"'“”‘’()\[\]—–\-_]+|[\s.,;:!?"'“”‘’()\[\]—–\-_]+$/g;
+  /* paczka rozdziału -> kopia z odfiltrowanymi frazami (oryginał, np. z pamięci batchy, zostaje nietknięty) */
+  function clean(pkg){
+    if(!pkg || !Array.isArray(pkg.phrases) || !pkg.phrases.length || !Array.isArray(pkg.sentences)) return pkg;
+    var out = {}; Object.keys(pkg).forEach(function(k){ out[k] = pkg[k]; });
+    var bySid = Object.create(null);
+    out.sentences = pkg.sentences.map(function(s){
+      var c = {}; Object.keys(s).forEach(function(k){ c[k] = s[k]; });
+      c.tokens = (s.tokens || []).map(function(t){ return Object.assign({}, t); });
+      bySid[c.sentence_id] = c; return c;
+    });
+    var ph = [], remap = {}, stats = {kept: 0, trimmed: 0, dropped: 0, reasons: {}};
+    pkg.phrases.forEach(function(P, pi){
+      if(!P) return;
+      var occ = [];
+      (P.occurrences || []).forEach(function(o){
+        var s = bySid[o.sentence_id]; if(!s || !(o.a <= o.b) || o.b >= s.tokens.length){ occ.push(o); return; }
+        var r = judge(P.key || P.label, s.tokens.slice(o.a, o.b + 1), P.gl || '', o.ctx || P.ctx || '');
+        if(!r.keep){ stats.dropped++; stats.reasons[r.reason] = (stats.reasons[r.reason] || 0) + 1; return; }
+        if(r.reason === 'trim'){
+          stats.trimmed++;
+          var a = o.a + r.a, b = o.a + r.b;
+          o = Object.assign({}, o, {a: a, b: b, label: s.tokens.slice(a, b + 1).map(function(t){ return String(t.t || '').replace(/_/g, ''); }).join(' ').replace(EDGE, '')});
+        } else stats.kept++;
+        occ.push(o);
+      });
+      if(!occ.length) return;
+      remap[pi] = ph.length;
+      ph.push(Object.assign({}, P, {occurrences: occ}));
+    });
+    out.phrases = ph;
+    /* tokeny: ph tylko w zakresie zachowanego wystąpienia; słowa wolne tracą po */
+    var inPh = Object.create(null), outside = Object.create(null);
+    out.sentences.forEach(function(s){
+      s.tokens.forEach(function(t, ti){
+        if(t.ph == null) return;
+        var np = remap[t.ph], P = np == null ? null : ph[np];
+        var ok = P && P.occurrences.some(function(o){ return o.sentence_id === s.sentence_id && o.a <= ti && ti <= o.b; });
+        if(ok) t.ph = np; else { delete t.ph; delete t.po; }
+      });
+      s.tokens.forEach(function(t){
+        if(t.func || t.pn || !t.lem) return;
+        (t.ph != null ? inPh : outside)[t.lem] = 1;
+      });
+    });
+    out.sentences.forEach(function(s){ s.tokens.forEach(function(t){ if(t.po && outside[t.lem]) delete t.po; }); });
+    if(pkg.lexicon && typeof pkg.lexicon === 'object'){
+      var lx = {}; Object.keys(pkg.lexicon).forEach(function(k){
+        var v = pkg.lexicon[k];
+        lx[k] = (v && v.phrase_only && outside[k]) ? Object.assign({}, v, {phrase_only: false}) : v;
+      });
+      out.lexicon = lx;
+    }
+    try{ Object.defineProperty(out, '__phraseFilter', {value: stats, enumerable: false}); }catch(e){}
+    return out;
+  }
+  return {judge: judge, clean: clean, version: 'phrase-filter@1'};
+})();
+
 function mergeChapter(n, parts, m, complete){
-  var out = null, seen = Object.create(null), phIdx = Object.create(null);
+  return phraseFilter.clean(mergeChapterRaw(n, parts, m, complete));
+}
+function mergeChapterRaw(n, parts, m, complete){
+  var out = null, seen = Object.create(null), phIdx = Object.create(null), phPos = Object.create(null);
   parts.forEach(function(J){
     var f = fragOf(J, n); if(!f) return;
     if(!out){
@@ -563,17 +764,28 @@ function mergeChapter(n, parts, m, complete){
       out.sentences = []; out.phrases = []; out.lexicon = {}; out.games = {};
       out.chapter = {}; Object.keys(f.chapter || {}).forEach(function(k){ out.chapter[k] = f.chapter[k]; });
     }
-    (f.sentences || []).forEach(function(s){ if(s && !seen[s.sentence_id]){ seen[s.sentence_id] = 1; out.sentences.push(s); } });
-    (f.phrases || []).forEach(function(ph){
+    var loc = [];   // indeks frazy w tym fragmencie -> indeks w scalonej liście (tokeny `ph` są lokalne dla fragmentu)
+    (f.phrases || []).forEach(function(ph, li){
       if(!ph) return; var k = String(ph.key || '');
       var cur = phIdx[k];
       if(!cur){
         cur = {}; Object.keys(ph).forEach(function(x){ cur[x] = ph[x]; }); cur.occurrences = [];
-        phIdx[k] = cur; out.phrases.push(cur);
+        phIdx[k] = cur; phPos[k] = out.phrases.length; out.phrases.push(cur);
       }
+      loc[li] = phPos[k];
       (ph.occurrences || []).forEach(function(o){
         if(!cur.occurrences.some(function(q){ return q.sentence_id === o.sentence_id && q.a === o.a && q.b === o.b; })) cur.occurrences.push(o);
       });
+    });
+    (f.sentences || []).forEach(function(s){
+      if(!s || seen[s.sentence_id]) return;
+      seen[s.sentence_id] = 1;
+      if((s.tokens || []).some(function(t){ return t && t.ph != null && loc[t.ph] !== t.ph; })){
+        var c = {}; Object.keys(s).forEach(function(x){ c[x] = s[x]; });
+        c.tokens = s.tokens.map(function(t){ return t && t.ph != null ? Object.assign({}, t, {ph: loc[t.ph] != null ? loc[t.ph] : null}) : t; });
+        s = c;
+      }
+      out.sentences.push(s);
     });
     var lx = f.lexicon || {};
     Object.keys(lx).forEach(function(k){
@@ -605,7 +817,7 @@ function chapter(num, n){
   num = parseInt(num, 10); n = parseInt(n, 10);
   return manifest(num).then(function(m){
     var bi = batchInfo(m);
-    if(!bi) return getJSON('data/books/' + num + '/chapters/' + pad2(n) + '.json');
+    if(!bi) return getJSON('data/books/' + num + '/chapters/' + pad2(n) + '.json').then(phraseFilter.clean);
     var x = bi.chB[n];
     var P = bi.chP[n];
     var J = bi.chJ[n];
@@ -1647,6 +1859,7 @@ var EG = {
   onStorage: onStorage,
   stop: stop, audio: audio,
   books: books, mapSid: mapSid,
+  phrases: phraseFilter,
   nav: nav,
   screens: SCREENS.slice(),
   currentBook: currentBook, setCurrentBook: setCurrentBook,
