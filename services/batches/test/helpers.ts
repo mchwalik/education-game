@@ -52,7 +52,6 @@ export class FakeGitHub {
   dispatchStatus = 204;
   runId = 1000;
   failNextDispatch = 0;
-  listFails = false;
   /** stan runów workflow: run_id -> {status, conclusion} (GET /actions/runs/{id}) */
   runs = new Map<string, { status: string; conclusion: string | null }>();
   /** odpowiedzi spoza API GitHuba (GITenberg raw, Gutendex): url -> [status, body, headers] */
@@ -91,14 +90,6 @@ export class FakeGitHub {
     const cont = /^\/repos\/octo\/eg-test\/contents\/(.+)$/.exec(u.pathname);
     if (cont && method === 'GET') {
       const path = decodeURIComponent(cont[1]!);
-      if (path === 'books') {
-        // listing katalogu (GET contents/books): podkatalogi books/<num>/ z zapisanych plików
-        if (this.listFails) return new Response('{"message":"boom"}', { status: 500 });
-        const dirs = [...new Set([...this.files.keys()].map((k) => /^books\/(\d+)\//.exec(k)?.[1]))]
-          .filter(Boolean)
-          .map((name) => ({ name, type: 'dir' }));
-        return Response.json(dirs);
-      }
       const f = this.files.get(path);
       if (f === undefined) return new Response('{"message":"Not Found"}', { status: 404 });
       const etag = `"${f.length}-${path.length}"`;

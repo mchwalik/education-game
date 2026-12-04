@@ -10,6 +10,3 @@ pipeline
 .venv
 apps/tts-lab/public/ort
 apps/tts-lab/public/misaki
-apps/play/src
-apps/play/upstream
-apps/play/tests/fixtures

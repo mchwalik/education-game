@@ -1,14 +1,6 @@
 import { config, type AppEnv, type Config } from './env';
-import type { CatalogRow, Coordinator, DailyUsage } from './coordinator';
-import {
-  dispatchBatches,
-  getFile,
-  getRun,
-  GitHubError,
-  invalidate,
-  listBookDirs,
-  type Fetcher,
-} from './github';
+import type { Coordinator, DailyUsage } from './coordinator';
+import { dispatchBatches, getFile, getRun, GitHubError, invalidate, type Fetcher } from './github';
 import {
   batchOf,
   expandRange,
@@ -46,18 +38,13 @@ const BOOK_RE = /^[1-9]\d{0,6}$/;
 export class Service {
   readonly cfg: Config;
   constructor(
-    readonly env: AppEnv,
+    private env: AppEnv,
     private deps: Deps,
   ) {
     this.cfg = config(env);
   }
 
-  /** Bieżący czas (zegar wstrzykiwany w testach). */
-  now(): number {
-    return this.deps.now();
-  }
-
-  coord(): DurableObjectStub<Coordinator> {
+  private coord(): DurableObjectStub<Coordinator> {
     return this.env.COORD.get(
       this.env.COORD.idFromName('global'),
     ) as DurableObjectStub<Coordinator>;
@@ -81,12 +68,6 @@ export class Service {
 
   /** Walidacja nowej książki (pomijana dla ALLOWED_BOOKS); błąd = ServiceError 403/502 z powodem. */
   async validateNewBook(num: string): Promise<BookCheck> {
-    if (this.cfg.blockedBooks.has(num))
-      throw new ServiceError(
-        'book_not_allowed',
-        403,
-        'Ta książka jest zablokowana i nie może zostać dodana jako nowy tytuł.',
-      );
     if (this.cfg.allowedBooks.has(num)) return { ok: true };
     if (!this.cfg.openBooks)
       throw new ServiceError('book_not_allowed', 403, 'Ta książka nie jest na liście dozwolonych.');
@@ -107,8 +88,6 @@ export class Service {
       not_english: 'To nie jest książka po angielsku.',
       too_small: 'Tekst jest za krótki.',
       too_large: 'Tekst jest za długi (limit MAX_BOOK_BYTES).',
-      not_allowed:
-        'Ta książka nie może zostać dodana — jej tematy w katalogu wskazują na treści nieodpowiednie dla aplikacji.',
       no_text: 'Brak pliku tekstowego tej książki.',
     };
     throw new ServiceError(
@@ -405,72 +384,6 @@ export class Service {
     return result;
   }
 
-  /**
-   * Katalog publiczny (/p/v1/catalog): lektury z >= 1 gotowym batchem.
-   * Źródło kandydatów = suma: ALLOWED_BOOKS, książki zlecane przez Worker (Durable Object, tabela requests) i
-   * podkatalogi books/<num> na gałęzi wyników (GitHub). Metadane (tytuł, autor, liczniki batchy) z manifestów,
-   * trzymane w tabeli `catalog` Durable Object i odświeżane najwyżej CATALOG_REFRESH_PER_CALL książek na
-   * wywołanie (limit podzapytań Workera), nie częściej niż co CATALOG_TTL_MS na książkę.
-   */
-  async catalog(): Promise<{ books: CatalogBook[]; generated_at: string }> {
-    const now = this.deps.now();
-    const coord = this.coord();
-    const cand = new Set<string>(this.cfg.allowedBooks);
-    for (const b of await coord.knownBooks()) cand.add(b);
-    try {
-      const dirs = await listBookDirs(this.cfg, this.token(), this.deps.fetch);
-      for (const d of dirs ?? []) cand.add(d);
-    } catch {
-      /* brak konfiguracji GitHuba — zostają książki znane Workerowi */
-    }
-    let keep = [...cand].filter((b) => /^[1-9]\d{0,6}$/.test(b));
-    if (!this.cfg.openBooks) keep = keep.filter((b) => this.cfg.allowedBooks.has(b));
-    keep = keep.sort((a, b) => Number(a) - Number(b)).slice(0, CATALOG_MAX_BOOKS);
-    const rows = new Map<string, CatalogRow>((await coord.catalogRows()).map((r) => [r.book, r]));
-    const stale = keep
-      .filter((b) => !rows.has(b) || now - rows.get(b)!.checked >= CATALOG_TTL_MS)
-      // najpierw książki bez wpisu, potem najdawniej sprawdzane
-      .sort((a, b) => (rows.get(a)?.checked ?? 0) - (rows.get(b)?.checked ?? 0))
-      .slice(0, CATALOG_REFRESH_PER_CALL);
-    const fresh: CatalogRow[] = [];
-    await Promise.all(
-      stale.map(async (b) => {
-        try {
-          const m = await this.manifestText(b, CATALOG_TTL_MS);
-          fresh.push(parseCatalogRow(b, m.body, now));
-        } catch (e) {
-          if (e instanceof ServiceError && e.code === 'manifest_not_found')
-            fresh.push({
-              book: b,
-              title: '',
-              author: '',
-              ready: 0,
-              total: 0,
-              pct: 0,
-              checked: now,
-            });
-          // inne błędy (GitHub niedostępny): zostaje stary wpis, spróbujemy przy następnym wywołaniu
-        }
-      }),
-    );
-    await coord.catalogPut(fresh, keep);
-    for (const r of fresh) rows.set(r.book, r);
-    const books = keep
-      .map((b) => rows.get(b))
-      .filter((r): r is CatalogRow => !!r && r.ready >= 1 && r.title !== '')
-      .map((r) => ({
-        num: r.book,
-        title: r.title,
-        author: r.author,
-        batches_ready: r.ready,
-        batches_total: r.total,
-        progress_pct: r.pct,
-        lang: 'en' as const,
-      }))
-      .sort((a, b) => a.title.localeCompare(b.title, 'en') || Number(a.num) - Number(b.num));
-    return { books, generated_at: new Date(now).toISOString() };
-  }
-
   async snapshot(num: string) {
     return this.coord().snapshot(num, this.deps.now(), this.cfg.estUsdPerBatch);
   }
@@ -495,51 +408,4 @@ export interface ProgressResult {
   failed_batches: number[];
   /** batche ponowione automatycznie w tym wywołaniu po nieudanym runie */
   retried?: number[];
-}
-
-export interface CatalogBook {
-  num: string;
-  title: string;
-  author: string;
-  batches_ready: number;
-  batches_total: number;
-  progress_pct: number;
-  lang: 'en';
-}
-
-/** Odświeżanie katalogu: ważność wpisu i limit podzapytań GitHuba na jedno wywołanie (plan Free: 50). */
-export const CATALOG_TTL_MS = 300_000;
-export const CATALOG_REFRESH_PER_CALL = 20;
-export const CATALOG_MAX_BOOKS = 200;
-
-/** Wiersz katalogu z treści manifestu (kształt: packages/contracts BookManifest). */
-export function parseCatalogRow(book: string, body: string, now: number): CatalogRow {
-  const empty = { book, title: '', author: '', ready: 0, total: 0, pct: 0, checked: now };
-  let m: {
-    book?: { title?: unknown; author?: unknown };
-    batches?: { status?: string; sentences?: number }[];
-    batches_total?: unknown;
-    batches_ready?: unknown;
-    progress_pct?: unknown;
-  };
-  try {
-    m = JSON.parse(body);
-  } catch {
-    return empty;
-  }
-  const bs = Array.isArray(m.batches) ? m.batches : [];
-  const ready =
-    typeof m.batches_ready === 'number'
-      ? m.batches_ready
-      : bs.filter((b) => b.status === 'ready').length;
-  const total = typeof m.batches_total === 'number' ? m.batches_total : bs.length;
-  let pct = typeof m.progress_pct === 'number' ? m.progress_pct : NaN;
-  if (!Number.isFinite(pct)) {
-    const all = bs.reduce((a, b) => a + (b.sentences ?? 0), 0);
-    const done = bs.filter((b) => b.status === 'ready').reduce((a, b) => a + (b.sentences ?? 0), 0);
-    pct = all > 0 ? Math.round((done / all) * 1000) / 10 : 0;
-  }
-  const title = typeof m.book?.title === 'string' ? m.book.title.trim() : '';
-  const author = typeof m.book?.author === 'string' ? m.book.author.trim() : '';
-  return { book, title: title || `Gutenberg #${book}`, author, ready, total, pct, checked: now };
 }

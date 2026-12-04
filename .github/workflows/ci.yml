@@ -28,13 +28,7 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
-      # Katalog wyszukiwarki (katalog.json, 5 MB) generuje się z sieci — w CI pomijamy (build nie zależy od gutenberg.org).
       - run: npm run build
-        env:
-          EG_SKIP_CATALOG: '1'
-      # Worker serwuje PWA z apps/play/dist (Workers Static Assets) — sprawdzamy, że bundel składa się z gotowym dist.
-      - run: npx wrangler deploy --dry-run --outdir .wrangler/dry
-        working-directory: services/batches
 
   e2e-web:
     name: Playwright (apps/web)
@@ -51,24 +45,6 @@ jobs:
       - run: npm ci
       # Testy używają systemowego Chrome (kanał "chrome") — jest wstępnie zainstalowany na ubuntu-latest.
       - run: npm run test:e2e --workspace @eg/web
-        env:
-          CI: 'true'
-
-  e2e-play:
-    name: Playwright (apps/play)
-    runs-on: ubuntu-latest
-    needs: node
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      - run: npm ci
-      # Build dist/ + testy w systemowym Chrome (kanał "chrome", jak apps/web); atrapa /p/v1 przez route().
-      - run: npm run test:e2e --workspace @eg/play
         env:
           CI: 'true'
 

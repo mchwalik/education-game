@@ -1,5 +1,0 @@
-# projekt Gradle jest generowany do dist/project (scripts/generate.mjs) — nie wersjonujemy go (host zależy od wdrożenia)
-dist/
-*.keystore
-*.jks
-*.p12

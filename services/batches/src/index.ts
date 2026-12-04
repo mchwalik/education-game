@@ -2,7 +2,6 @@ import type { AppEnv } from './env';
 import { config } from './env';
 import { corsHeaders, errorBody, ipAllowed, json, safeEqual } from './http';
 import { handleRpc } from './mcp';
-import { handlePublic } from './public';
 import { Service, ServiceError, type Deps } from './service';
 
 export { Coordinator } from './coordinator';
@@ -12,7 +11,6 @@ export { Coordinator } from './coordinator';
  *
  * Trasy:
  *   POST /mcp/<MCP_PATH_SECRET>          serwer MCP (konektor claude.ai) — droga dla aplikacji-artefaktu
- *   /p/v1/*                              publiczne API aplikacji (PWA/TWA), patrz src/public.ts i docs/PLAY.md
  *   GET  /v1/health                      bez autoryzacji
  *   POST /v1/books/<num>/progress        {sentence_id} -> 202 {requested:[n…], …}   (Bearer REST_TOKEN)
  *   GET  /v1/books/<num>/manifest        manifest.json z gałęzi wyników           (Bearer REST_TOKEN)
@@ -57,12 +55,6 @@ export function createHandler(deps: Partial<Deps> = {}) {
     const origin = req.headers.get('origin');
     const svc = new Service(env, d);
 
-    // ---------- strona główna PWA ----------
-    // Przy html_handling="none" Workers Static Assets nie mapuje "/" na index.html (JSON 404) — robimy to tu.
-    if (url.pathname === '/' && (req.method === 'GET' || req.method === 'HEAD') && env.ASSETS) {
-      return env.ASSETS.fetch(new Request(new URL('/index.html', url), req));
-    }
-
     // ---------- MCP ----------
     if (url.pathname.startsWith('/mcp/') || url.pathname === '/mcp') {
       const secret = url.pathname.slice('/mcp/'.length);
@@ -92,15 +84,6 @@ export function createHandler(deps: Partial<Deps> = {}) {
         const out = await handleRpc(msg, svc);
         if (out === null) return new Response(null, { status: 202 });
         return json(out, 200);
-      } catch (e) {
-        return fail(e);
-      }
-    }
-
-    // ---------- publiczne API aplikacji /p/v1 (bez tokenu; limity) ----------
-    if (url.pathname.startsWith('/p/')) {
-      try {
-        return await handlePublic(req, svc, d.now());
       } catch (e) {
         return fail(e);
       }

@@ -64,7 +64,7 @@ describe('MCP: transport i dostęp', () => {
     expect(g.status).toBe(405);
   });
 
-  it('tools/list: sześć narzędzi książek + cztery narzędzia uwag', async () => {
+  it('tools/list: sześć narzędzi', async () => {
     const t = setup();
     const r = await t.call(rpc({ jsonrpc: '2.0', id: 4, method: 'tools/list' }));
     const j = (await r.json()) as { result: { tools: { name: string }[] } };
@@ -75,10 +75,6 @@ describe('MCP: transport i dostęp', () => {
       'book_search',
       'book_add',
       'book_status',
-      'notes_list',
-      'notes_get',
-      'notes_set_status',
-      'notes_reset_owner',
     ]);
   });
 

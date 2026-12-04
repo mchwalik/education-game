@@ -1,7 +1,5 @@
 import { Service, ServiceError } from './service';
 import { progressPct, readBatches } from './plan';
-import { noteView, type NoteView } from './coordinator';
-import { noteKey, noteStatus } from './notes';
 
 /**
  * Minimalny serwer MCP (Model Context Protocol) w transporcie „Streamable HTTP”, bez sesji:
@@ -133,81 +131,6 @@ export const TOOLS = [
     },
     annotations: { readOnlyHint: true },
   },
-  {
-    name: 'notes_list',
-    title: 'Uwagi Marcina — lista',
-    description:
-      'Lista uwag głosowych Marcina z aplikacji (bez zrzutów ekranu), od najstarszej: number (np. U-P001), id, created_at, ' +
-      'screen {id, name}, text, context, status, has_shot. Domyślnie tylko status „nowa”.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        status: {
-          type: 'string',
-          enum: ['nowa', 'zrobione', 'wszystkie'],
-          description: 'Filtr statusu; domyślnie „nowa”.',
-        },
-        limit: {
-          type: 'integer',
-          minimum: 1,
-          maximum: 200,
-          description: 'Najwyżej tyle uwag; domyślnie 50.',
-        },
-      },
-      additionalProperties: false,
-    },
-    annotations: { readOnlyHint: true, openWorldHint: false },
-  },
-  {
-    name: 'notes_get',
-    title: 'Uwaga Marcina — szczegóły',
-    description:
-      'Pełny rekord jednej uwagi (po number, np. "U-P001", albo id); zrzut ekranu, jeśli jest, jako obraz w treści odpowiedzi.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        number: { type: 'string', description: 'Numer uwagi, np. "U-P001".' },
-        id: { type: 'string', description: 'Identyfikator uwagi (uuid).' },
-      },
-      additionalProperties: false,
-    },
-    annotations: { readOnlyHint: true, openWorldHint: false },
-  },
-  {
-    name: 'notes_set_status',
-    title: 'Uwaga Marcina — zmiana statusu',
-    description:
-      'Ustawia status uwagi: „nowa” albo „zrobione”. Uwagi „zrobione” są usuwane po 90 dniach od zmiany statusu.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        number: { type: 'string', description: 'Numer uwagi, np. "U-P001".' },
-        id: { type: 'string', description: 'Identyfikator uwagi (uuid).' },
-        status: { type: 'string', enum: ['nowa', 'zrobione'] },
-      },
-      required: ['status'],
-      additionalProperties: false,
-    },
-    annotations: {
-      readOnlyHint: false,
-      destructiveHint: false,
-      idempotentHint: true,
-      openWorldHint: false,
-    },
-  },
-  {
-    name: 'notes_reset_owner',
-    title: 'Uwagi — zwolnij właściciela',
-    description:
-      'Zwalnia urządzenie właściciela uwag (np. po zmianie telefonu): następne urządzenie, które wyśle uwagę, zostanie nowym właścicielem. Uwagi zostają.',
-    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
-    annotations: {
-      readOnlyHint: false,
-      destructiveHint: false,
-      idempotentHint: true,
-      openWorldHint: false,
-    },
-  },
 ] as const;
 
 type Id = string | number | null;
@@ -264,8 +187,7 @@ export async function handleRpc(msg: unknown, svc: Service): Promise<object | nu
         capabilities: { tools: { listChanged: false } },
         serverInfo: SERVER_INFO,
         instructions:
-          'Serwer kolejkowania batchy książek Education game. Narzędzia: book_search, book_add, book_progress, book_manifest, book_batch, book_status. ' +
-          'Uwagi głosowe Marcina z aplikacji: notes_list, notes_get, notes_set_status, notes_reset_owner.',
+          'Serwer kolejkowania batchy książek Education game. Narzędzia: book_search, book_add, book_progress, book_manifest, book_batch, book_status.',
       });
     }
     case 'ping':
@@ -290,47 +212,7 @@ export async function handleRpc(msg: unknown, svc: Service): Promise<object | nu
   }
 }
 
-async function callNotes(name: string, args: Record<string, unknown>, svc: Service) {
-  const coord = svc.coord();
-  const now = svc.now();
-  switch (name) {
-    case 'notes_list': {
-      const status = args.status === undefined ? 'nowa' : noteStatus(args.status, true);
-      const lim = args.limit === undefined ? 50 : args.limit;
-      if (typeof lim !== 'number' || !Number.isInteger(lim) || lim < 1 || lim > 200)
-        throw new ServiceError('bad_limit', 400, 'limit: liczba całkowita 1–200.');
-      const [notes, counts, owner] = await Promise.all([
-        // NoteView.context: unknown — typ RPC stubu go nie przenosi, wartość tak (JSON)
-        coord.notesList(status, lim, now) as unknown as Promise<NoteView[]>,
-        coord.notesCount(),
-        coord.notesOwner(null),
-      ]);
-      return toolOk({ status, count: notes.length, totals: counts, claimed: owner.claimed, notes });
-    }
-    case 'notes_get': {
-      const r = await coord.notesGet(noteKey(args));
-      if (!r) throw new ServiceError('note_not_found', 404, 'Nie ma takiej uwagi.');
-      const data: Record<string, unknown> = { ...noteView(r) };
-      const out = toolOk(data) as { content: object[] };
-      const m = r.shot ? /^data:(image\/[a-z]+);base64,(.*)$/s.exec(r.shot) : null;
-      if (m) out.content.push({ type: 'image', data: m[2], mimeType: m[1] });
-      return out;
-    }
-    case 'notes_set_status': {
-      const status = noteStatus(args.status);
-      const r = await coord.notesSetStatus(noteKey(args), status, now);
-      if (!r) throw new ServiceError('note_not_found', 404, 'Nie ma takiej uwagi.');
-      return toolOk({ ok: true, note: noteView(r) });
-    }
-    case 'notes_reset_owner': {
-      return toolOk({ ok: true, ...(await coord.notesResetOwner()) });
-    }
-  }
-  throw new ServiceError('unknown_tool', 400, 'Nieznane narzędzie.');
-}
-
 async function callTool(name: string, args: Record<string, unknown>, svc: Service) {
-  if (name.startsWith('notes_')) return callNotes(name, args, svc);
   if (name === 'book_search')
     return toolOk({ query: args.query, ...(await svc.search(args.query)) });
   const num = svc.book(args.book);

@@ -305,30 +305,7 @@ describe('walidacja z katalogu RDF (PGLAF)', () => {
       title: 'Pride and Prejudice',
       author: 'Austen, Jane',
       bytes: 772386,
-      subjects: [],
     });
-  });
-
-  it('tematy/półki erotyczne -> book_not_allowed (po polsku); PUBLIC_BLOCKED_BOOKS blokuje numer', async () => {
-    const t = setup({ OPEN_BOOKS: 'true', ALLOWED_BOOKS: '45' });
-    const withSubj = (subj: string) =>
-      rdf('en', 772386).replace(
-        '</pgterms:ebook>',
-        `<dcterms:subject><rdf:Description><rdf:value>${subj}</rdf:value></rdf:Description></dcterms:subject></pgterms:ebook>`,
-      );
-    expect(parseRdf(withSubj('Love stories')).subjects).toEqual(['Love stories']);
-    t.gh.ext.set(url('3000'), [200, withSubj('Erotic literature')]);
-    const r = await tool(t, 'book_add', { book: '3000' });
-    expect(r.structuredContent).toMatchObject({ error: 'book_not_allowed' });
-    expect(String(r.structuredContent.message)).toContain('nie może zostać dodana');
-    t.gh.ext.set(url('3001'), [200, withSubj('Love stories')]);
-    expect((await tool(t, 'book_add', { book: '3001' })).structuredContent).toMatchObject({
-      bootstrap: true,
-    });
-    // lista blokad (bez żadnych zapytań do źródła)
-    const b = setup({ OPEN_BOOKS: 'true', PUBLIC_BLOCKED_BOOKS: '3002, 3003' });
-    const r2 = await tool(b, 'book_add', { book: '3003' });
-    expect(r2.structuredContent).toMatchObject({ error: 'book_not_allowed' });
   });
 
   it('book_add: książka spoza GITenberg przechodzi z RDF; nieangielska / za duża / nie istnieje odrzucone', async () => {
