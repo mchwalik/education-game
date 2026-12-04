@@ -225,6 +225,23 @@ def phonon_text(text: str) -> str:
     return re.sub(r"\s+", " ", s).strip()
 
 
+SILENT_S = 0.3  # zdanie bez nic do powiedzenia (np. „* * * * *”, „—”, „...”): klip ciszy tej długości zamiast syntezy
+_SPEAKABLE_RE = re.compile(r"[^\W_]")  # litera albo cyfra (Unicode)
+
+
+def has_speech(text: str) -> bool:
+    """Czy po normalizacji (speech_text / phonon_text) zostaje cokolwiek do wymówienia (litera albo cyfra). Zdania z samej
+    interpunkcji (separatory gwiazdek, myślniki, wielokropki) dają w TTS pusty tekst -> klip ciszy SILENT_S."""
+    return bool(_SPEAKABLE_RE.search(speech_text(text or ""))) and bool(_SPEAKABLE_RE.search(phonon_text(text or "")))
+
+
+def silent_audio(seconds: float = SILENT_S):
+    """Fala ciszy (float32, SAMPLE_RATE) — koduje się do zwykłych niezależnych ramek MP3 jak każde inne zdanie."""
+    import numpy as np
+
+    return np.zeros(int(round(seconds * SAMPLE_RATE)), dtype=np.float32)
+
+
 def phonon_spoken(tokens: list[dict]) -> list[str]:
     """Forma wymawiana każdego tokenu (transkrypt wyrównania): ta sama zamiana skrótów co w `phonon_text`.
     Długość listy = liczba tokenów; token bez liter/cyfr -> ''."""
@@ -921,6 +938,12 @@ def build_batch(batch: dict, num: int | str, n: int, engine, voice: str, cache_d
                 continue
             if deadline and time.time() > deadline:
                 raise DeadlineReached(f"limit czasu: gotowe {len(keys) - 1}/{len(sents)} zdań (zapisane w cache)")
+            if not has_speech(s["text"]):
+                # nic do wymówienia: klip ciszy, words: null (kontrakt: brak czasów wyrazów), bez syntezy, wyrównania
+                # i kontroli ASR (silnik dla pustego tekstu rzuca „nothing to synthesize” / „brak fonemów”)
+                store(key, silent_audio(), None, "", {"silent": True, "tokens": len(s.get("tokens") or [])})
+                stats["silent"] = stats.get("silent", 0) + 1
+                continue
             if engine is None:
                 missing = [x["sentence_id"] for x in sents
                            if not (cache_dir / f"{sentence_key(x, voice, engine_id)}.mp3").exists()]
@@ -987,7 +1010,7 @@ def build_batch(batch: dict, num: int | str, n: int, engine, voice: str, cache_d
         words = info.get("words")
         if words is not None:
             words = [[int(w[0]), round(min(w[1] + dsec, dur), 3), round(min(w[2] + dsec, dur), 3)] for w in words]
-        else:
+        elif not (info.get("q") or {}).get("silent"):
             stats["words_null"] += 1
         q = info.get("q") or {}
         if q.get("ratio", 1) < 0.8:
@@ -1084,8 +1107,10 @@ def validate_meta(meta: dict, batch: dict | None = None) -> list[str]:
 PRE_ONSET_TOLERANCE_S = 0.06  # głośna mowa wcześniej niż tyle przed pierwszym wyrazem = błąd czasów
 
 
-def verify_audio(data: bytes, meta: dict) -> dict:
-    """Każdy wycinek b0..b1 dekodowany SAMODZIELNIE (ffmpeg): liczba próbek = ramki × 576, niecisza, mowa po opóźnieniu."""
+def verify_audio(data: bytes, meta: dict, silent: set[str] | None = None) -> dict:
+    """Każdy wycinek b0..b1 dekodowany SAMODZIELNIE (ffmpeg): liczba próbek = ramki × 576, niecisza, mowa po opóźnieniu.
+    `silent` = sid zdań bez nic do wymówienia (has_speech False) — ich wycinek MA być ciszą."""
+    silent = silent or set()
     import numpy as np
 
     check_frames(data)
@@ -1098,6 +1123,10 @@ def verify_audio(data: bytes, meta: dict) -> dict:
             bad.append(f"{s['sid']}: {len(y)} próbek ≠ {exp}")
             continue
         peak = float(np.abs(y).max()) if len(y) else 0.0
+        if s["sid"] in silent:
+            if peak > 0.02:
+                bad.append(f"{s['sid']}: zdanie bez mowy, a wycinek nie jest ciszą")
+            continue
         peaks.append(peak)
         if peak < 0.02:
             bad.append(f"{s['sid']}: cisza")
@@ -1463,7 +1492,8 @@ def main(argv: list[str] | None = None) -> int:
         if window is not None:
             _gh_output(window="true")
         if a.verify:
-            stats["verify"] = verify_audio(data, meta)
+            stats["verify"] = verify_audio(data, meta, {x["sentence_id"] for x in sentences_of(batch)
+                                                        if not has_speech(x["text"])})
             if stats["verify"]["errors"]:
                 print(json.dumps(stats, ensure_ascii=False, indent=1))
                 print("BŁĄD: weryfikacja wycinków: " + "; ".join(stats["verify"]["errors"][:5]), file=sys.stderr)

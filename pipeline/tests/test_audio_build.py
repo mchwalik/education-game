@@ -618,3 +618,116 @@ def test_app_silence_frames_decode_to_zeros(monkeypatch, backend):
     solo = ab.decode_mp3(a)
     tail = y[na + k * ab.FRAME_SAMPLES:]
     assert float(np.abs(tail[2000:] - solo[2000:]).max()) < 1e-3
+
+
+# --- zdania bez nic do wymówienia (separatory „* * * * *”, „—”, „...”, pusty tekst) ---------------------------------------
+@pytest.mark.parametrize("text", ["* * * * * * * * * * * * * * * * * * * *", "—", "...", "", "  ", "--", "* * * — ...", "_ _"])
+def test_has_speech_false_for_punctuation_only(text):
+    assert ab.has_speech(text) is False
+    assert not re.search(r"[^\W_]", ab.phonon_text(text)) and not re.search(r"[^\W_]", ab.speech_text(text))
+
+
+@pytest.mark.parametrize("text", ["Oh!", "I.", "1865", "—Alice—", "Mrs.", "É"])
+def test_has_speech_true_for_letters_or_digits(text):
+    assert ab.has_speech(text) is True
+
+
+class StrictEngine(FakeEngine):
+    """Jak silniki produkcyjne: pusty tekst -> błąd (Phonon: „nothing to synthesize”, Kokoro: brak fonemów)."""
+
+    def synth(self, ph):
+        if not str(ph).strip() or not re.search(r"[^\W_]", str(ph)):
+            raise ValueError("nothing to synthesize: the text is empty")
+        return super().synth(ph)
+
+
+def _silent_batch(texts):
+    b = _batch()
+    sents = b["chapters"][0]["sentences"]
+    for i, text in enumerate(texts):
+        toks = [{"t": t, "sep": " ", "k": t, "upos": "PUNCT"} for t in text.split()]
+        sents.insert(1 + i, {"sentence_id": f"g45:c01:s{90 + i:04d}", "chapter": 1, "para": 2, "text": text, "tokens": toks})
+    return b
+
+
+SILENT_TEXTS = ["* * * * * * * * * * * * * * * * * * * *", "—", "...", ""]
+
+
+@needs_mp3
+def test_build_batch_punctuation_only_sentence_gets_silence(tmp_path):
+    batch = _silent_batch(SILENT_TEXTS)
+    eng = StrictEngine()
+    data, meta, stats = ab.build_batch(batch, 45, 7, eng, "af_heart", tmp_path, delay_samples=1105)
+    assert eng.calls == 3 and stats["silent"] == 4 and stats["words_null"] == 0  # silnik tylko dla zdań z mową
+    assert ab.validate_meta(meta, batch) == []  # każde sid batcha w meta, w kolejności
+    assert [s["sid"] for s in meta["sentences"]] == [s["sentence_id"] for s in ab.sentences_of(batch)]
+    silent = {f"g45:c01:s{90 + i:04d}" for i in range(4)}
+    for s in meta["sentences"]:
+        if s["sid"] in silent:
+            assert s["words"] is None
+            assert ab.SILENT_S <= s["dur"] < ab.SILENT_S + 0.1 and s["dur"] == round(ab.frames_duration(s["b1"] - s["b0"]), 3)
+            clip = data[s["b0"]:s["b1"]]
+            assert ab.check_frames(clip) > 0  # niezależne ramki (bez rezerwuaru) jak inne klipy
+            np = pytest.importorskip("numpy")
+            y = ab.decode_mp3(clip)
+            assert len(y) == (s["b1"] - s["b0"]) // ab.FRAME_BYTES * ab.FRAME_SAMPLES and float(np.abs(y).max()) < 0.02
+        else:
+            assert s["words"] is not None
+    v = ab.verify_audio(data, meta, silent)
+    assert v["errors"] == [] and v["slices_ok"] == len(meta["sentences"])
+    assert any("cisza" in e for e in ab.verify_audio(data, meta)["errors"])  # bez listy zdań ciszy -> cisza = błąd
+    # scalanie bez silnika: zdania ciszy z cache (albo dorobione bez silnika), te same bajty
+    data2, meta2, st2 = ab.build_batch(batch, 45, 7, None, "af_heart", tmp_path, delay_samples=1105)
+    assert data2 == data and st2["cached"] == len(meta["sentences"])
+
+
+@needs_mp3
+def test_merge_makes_silence_without_engine(tmp_path):
+    """Scalanie (engine=None) nie potrzebuje silnika do zdania bez mowy — brak go w cache nie blokuje batcha."""
+    batch = _silent_batch(["* * * * *"])
+    sents = ab.sentences_of(batch)
+    ab.build_batch(batch, 45, 7, StrictEngine(), "af_heart", tmp_path, delay_samples=1105,
+                   select={i for i, s in enumerate(sents) if ab.has_speech(s["text"])})
+    data, meta, st = ab.build_batch(batch, 45, 7, None, "af_heart", tmp_path, delay_samples=1105)
+    assert ab.validate_meta(meta, batch) == [] and st["silent"] == 1 and meta["sentences"][1]["words"] is None
+
+
+class _ImmediatePool:
+    def submit(self, fn, *a, **kw):
+        from concurrent.futures import Future
+
+        f = Future()
+        f.set_result(fn(*a, **kw))
+        return f
+
+
+@needs_mp3
+def test_phonon_path_skips_synth_align_and_asr_for_silent(tmp_path, monkeypatch):
+    """Phonon: zdanie bez mowy nie trafia do syntezy, wyrównania (forced_align) ani kontroli ASR/ponowienia."""
+    monkeypatch.setenv("EG_TTS_ENGINE", "phonon-31m")
+    np = pytest.importorskip("numpy")
+    synth_texts, post_calls = [], []
+
+    class Ph:
+        name = "phonon-31m"
+        pool = _ImmediatePool()
+
+        def synth(self, text, seed=ab.PHONON_SEED):
+            if not re.search(r"[^\W_]", text):
+                raise ValueError("nothing to synthesize: the text is empty")
+            synth_texts.append(text)
+            return np.concatenate([_tone(0.3), np.zeros(2400, "f4")])
+
+    def fake_post_store(cache_dir, key, audio, spoken, tokens_n, text, seed, keep_if_better=False):
+        post_calls.append(text)
+        d = Path(cache_dir)
+        (d / f"{key}.json").write_text(json.dumps({"words": None, "phonemes": text, "q": {"asr": 1.0, "seed": seed}}))
+        (d / f"{key}.mp3").write_bytes(ab.encode_mp3(ab.with_tail(audio)))
+        return {"asr": 1.0, "seed": seed, "fa_cpu_s": 0.0}
+
+    monkeypatch.setattr(ab, "phonon_post_store", fake_post_store)
+    batch = _silent_batch(SILENT_TEXTS)
+    data, meta, stats = ab.build_batch(batch, 45, 7, Ph(), "Easton", tmp_path, delay_samples=1105)
+    assert len(synth_texts) == 3 and len(post_calls) == 3 and stats["silent"] == 4 and stats["retries"] == 0
+    assert ab.validate_meta(meta, batch) == []
+    assert [s["words"] for s in meta["sentences"][1:5]] == [None] * 4
