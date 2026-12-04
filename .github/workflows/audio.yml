@@ -3,9 +3,10 @@ name: audio
 # Audio Kokoro dla batchy książki (KONTRAKT-AUDIO, 04.12.2026).
 #  - workflow_dispatch: ręcznie (uzupełnienie istniejących batchy, regeneracja po zmianie głosu: force=true)
 #  - workflow_call: z book.yml (job `audio` po `build`, dla świeżo zbudowanych batchy)
-# Jeden job = jeden batch: tekst zdań z books/<num>/batches/NNN.json (gałąź docelowa) -> Kokoro fp32 (kokoro-onnx, proces
-# rezydentny) -> każde zdanie osobno MP3 CBR 32 kbps mono 24 kHz -> plik bNNN.mp3 (konkatenacja) jako asset release
-# `audio-g<num>` + metadane books/<num>/audio/NNN.json (bajty i czasy zdań, czasy wyrazów) + pole `audio` w manifeście.
+# Jeden batch = audio-batch.yml: tekst zdań z books/<num>/batches/NNN.json (gałąź docelowa) -> zdania dzielone na N shardów
+# (N z długości tekstu, `audio_build plan`) syntetyzowanych RÓWNOLEGLE na osobnych runnerach (Kokoro fp32, kokoro-onnx) ->
+# job scalający składa plik bNNN.mp3 (konkatenacja MP3 CBR 32 kbps mono 24 kHz zdań w kolejności batcha) jako asset release
+# `audio-g<num>` + metadane books/<num>/audio/NNN.json + pole `audio` w manifeście (kolejność: asset -> meta -> manifest).
 # Cache: środowisko audio, model+głosy (klucz = wersja modelu), gotowe zdania (ponowienie syntetyzuje tylko brakujące).
 # Kod: pipeline/eg_pipeline/audio_build.py. Głos: pole `voice` > zmienna repo EG_VOICE > af_heart.
 
@@ -108,176 +109,26 @@ jobs:
           print("target=" + target)
           PY
 
+  # Jeden batch = osobne wywołanie audio-batch.yml (strażnik -> N shardów syntezy równolegle -> scalanie i publikacja),
+  # więc każdy batch kończy się niezależnie (batch k nie czeka na k+1…k+3).
   audio:
     needs: params
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
     name: audio batch ${{ matrix.batch }}
     strategy:
       fail-fast: false
       max-parallel: 4
       matrix:
         batch: ${{ fromJSON(needs.params.outputs.list) }}
-    # release + asset (gh release upload) i zapis metadanych/manifestu na gałąź (Contents API)
+    # release + asset (gh release upload) i zapis metadanych/manifestu na gałąź (Contents API) — w audio-batch.yml
     permissions:
       contents: write
     concurrency:
       group: audio-${{ needs.params.outputs.num }}-${{ needs.params.outputs.target }}-b${{ matrix.batch }}
       cancel-in-progress: false
-    defaults:
-      run:
-        working-directory: pipeline
-    env:
-      NUM: ${{ needs.params.outputs.num }}
-      BATCH: ${{ matrix.batch }}
-      EG_VOICE: ${{ needs.params.outputs.voice }}
-      TARGET_BRANCH: ${{ needs.params.outputs.target }}
-      FORCE: ${{ inputs.force }}
-      GH_TOKEN: ${{ github.token }}
-      REPO: ${{ github.repository }}
-      EG_AUDIO_MODELS: ~/.cache/eg-kokoro
-      EG_AUDIO_CACHE: ~/.cache/eg-audio/sent
-      # zapas na zapis cache i statusu przed timeout-minutes (60 min); po przekroczeniu kod 3 = „do wznowienia”
-      EG_AUDIO_DEADLINE_SECONDS: ${{ vars.EG_AUDIO_DEADLINE_SECONDS || '3000' }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      # Strażnik: tekst batcha musi być ready; audio ready (bez force) -> wszystkie dalsze kroki pominięte (0 min syntezy)
-      - name: Audio do zrobienia? (strażnik)
-        id: guard
-        run: |
-          args=(check --book "$NUM" --batch "$BATCH")
-          [ "$FORCE" = "true" ] && args+=(--force)
-          python3 -m eg_pipeline.audio_build "${args[@]}"
-
-      - name: Status audio -> processing
-        if: steps.guard.outputs.skip != 'true'
-        run: python3 -m eg_pipeline.audio_build status --book "$NUM" --batches "$BATCH" --to processing
-
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        if: steps.guard.outputs.skip != 'true'
-        with:
-          python-version: '3.13'
-
-      - name: Cache środowiska audio
-        if: steps.guard.outputs.skip != 'true'
-        id: venv-cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.venv-eg-audio
-          key: venv-audio-${{ runner.os }}-py3.13-${{ hashFiles('pipeline/requirements-audio.txt') }}
-
-      - name: Zależności audio (tylko gdy brak w cache)
-        if: steps.venv-cache.outputs.cache-hit != 'true' && steps.guard.outputs.skip != 'true'
-        run: |
-          python -m venv ~/.venv-eg-audio
-          ~/.venv-eg-audio/bin/python -m pip install --upgrade pip
-          ~/.venv-eg-audio/bin/pip install -r requirements-audio.txt
-
-      - name: Aktywuj środowisko
-        if: steps.guard.outputs.skip != 'true'
-        run: echo "$HOME/.venv-eg-audio/bin" >> "$GITHUB_PATH"
-
-      # klucz = wersja modelu i głosów (adresy i sha256 w audio_build.py: MODEL / VOICES)
-      - name: Cache modelu Kokoro i głosów
-        if: steps.guard.outputs.skip != 'true'
-        id: models-cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/eg-kokoro
-          key: kokoro-v1.0-timestamped-fp32-dd4401a9-voices-v1.0
-
-      - name: Model i głosy (pobranie przy braku w cache, zawsze kontrola sha256)
-        if: steps.guard.outputs.skip != 'true'
-        run: python -m eg_pipeline.audio_build models
-
-      - name: ffmpeg z libmp3lame
-        if: steps.guard.outputs.skip != 'true'
-        run: |
-          if command -v ffmpeg >/dev/null && ffmpeg -hide_banner -encoders 2>/dev/null | grep -q libmp3lame; then
-            ffmpeg -hide_banner -version | head -1
-          else
-            sudo apt-get update -q && sudo apt-get install -y -q ffmpeg
-          fi
-
-      - name: Przywróć cache gotowych zdań
-        if: steps.guard.outputs.skip != 'true'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/eg-audio/sent
-          key: audio-sent-${{ needs.params.outputs.num }}-b${{ matrix.batch }}-${{ needs.params.outputs.voice }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: |
-            audio-sent-${{ needs.params.outputs.num }}-b${{ matrix.batch }}-${{ needs.params.outputs.voice }}-
-
-      - name: Synteza i kodowanie
-        if: steps.guard.outputs.skip != 'true'
-        id: build
-        run: |
-          set -euo pipefail
-          rc=0
-          python -m eg_pipeline.audio_build build --book "$NUM" --batch "$BATCH" --out out/audio --verify || rc=$?
-          if [ "$rc" -eq 3 ]; then
-            echo "incomplete=true" >> "$GITHUB_OUTPUT"
-            echo "::warning title=Audio do wznowienia::Limit czasu: gotowe zdania są w cache; uruchom audio.yml ponownie dla książki $NUM, batch $BATCH."
-            exit 0
-          fi
-          exit "$rc"
-
-      - name: Zapisz cache gotowych zdań (także po błędzie)
-        if: always() && steps.guard.outputs.skip != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/eg-audio/sent
-          key: audio-sent-${{ needs.params.outputs.num }}-b${{ matrix.batch }}-${{ needs.params.outputs.voice }}-${{ github.run_id }}-${{ github.run_attempt }}
-
-      - name: Plik audio do release audio-g<num>
-        if: success() && steps.guard.outputs.skip != 'true' && steps.build.outputs.incomplete != 'true'
-        env:
-          GH_REPO: ${{ github.repository }}
-          SHA: ${{ github.sha }}
-        run: |
-          set -euo pipefail
-          tag="audio-g$NUM"
-          asset="out/audio/b$(printf '%03d' "$BATCH").mp3"
-          if ! gh release view "$tag" >/dev/null 2>&1; then
-            # NIE draft (Worker szuka przez /releases/tags/{tag}); prerelease OK. Równoległe joby: drugi create się nie uda, bo release już jest — wtedy wystarczy, że istnieje
-            gh release create "$tag" --target "$SHA" --prerelease --latest=false --title "Audio: książka $NUM" \
-              --notes "Audio Kokoro (MP3 32 kbps mono 24 kHz) dla batchy książki $NUM; metadane: gałąź books, books/$NUM/audio/NNN.json." \
-              || gh release view "$tag" >/dev/null
-          fi
-          for attempt in 1 2 3; do
-            gh release upload "$tag" "$asset" --clobber && break
-            [ "$attempt" -eq 3 ] && exit 1
-            sleep $((attempt * 5))
-          done
-          echo "wysłano $asset ($(stat -c %s "$asset") B) do $tag"
-
-      - name: Metadane i status audio -> ready
-        if: success() && steps.guard.outputs.skip != 'true' && steps.build.outputs.incomplete != 'true'
-        run: python3 -m eg_pipeline.audio_build publish --book "$NUM" --batch "$BATCH" --out out/audio
-
-      - name: Status audio -> failed (błąd)
-        if: failure() && steps.guard.outputs.skip != 'true'
-        run: python3 -m eg_pipeline.audio_build status --book "$NUM" --batches "$BATCH" --to failed --only-from processing || true
-
-      - name: Status audio -> pending (anulowanie / do wznowienia)
-        if: (cancelled() || steps.build.outputs.incomplete == 'true') && steps.guard.outputs.skip != 'true'
-        run: python3 -m eg_pipeline.audio_build status --book "$NUM" --batches "$BATCH" --to pending --only-from processing || true
-
-      - name: Podsumowanie
-        if: always() && steps.guard.outputs.skip != 'true'
-        run: |
-          f="out/audio/report-$(printf '%03d' "$BATCH").json"
-          [ -f "$f" ] || exit 0
-          python3 - "$f" <<'PY' >> "$GITHUB_STEP_SUMMARY"
-          import json, os, sys
-          r = json.load(open(sys.argv[1]))
-          print(f"### Audio: książka {os.environ['NUM']}, batch {os.environ['BATCH']} ({r.get('sentences')} zdań)\n")
-          print("- czas syntezy:", r.get("synth_s"), "s | audio:", r.get("audio_s"), "s | z cache:", r.get("cached"),
-                "| bajty:", r.get("bytes"), "| words null:", r.get("words_null"))
-          v = r.get("verify") or {}
-          print("- wycinki dekodowane osobno:", v.get("slices_ok"), "/", v.get("slices"), "| opóźnienie kodera:",
-                r.get("encoder_delay_samples"), "próbek")
-          PY
+    uses: ./.github/workflows/audio-batch.yml
+    with:
+      book: ${{ needs.params.outputs.num }}
+      batch: ${{ matrix.batch }}
+      voice: ${{ needs.params.outputs.voice }}
+      force: ${{ inputs.force == true || inputs.force == 'true' }}
+      target_branch: ${{ needs.params.outputs.target }}

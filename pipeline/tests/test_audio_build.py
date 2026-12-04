@@ -3,6 +3,7 @@ dekodowanie wycinków), metadane zgodne z kontraktem, status w manifeście, work
 (sinusy); prawdziwy model tylko w teście oznaczonym, gdy modele są lokalnie (EG_AUDIO_MODELS)."""
 
 import json
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -221,6 +222,51 @@ def test_build_batch_deadline_keeps_done_sentences(tmp_path):
     assert eng.calls == 3
 
 
+@needs_ffmpeg
+def test_shards_then_merge_identical_to_single_job(tmp_path):
+    """Synteza w shardach (osobne cache jak na osobnych runnerach) + scalenie bez silnika = te same bajty i metadane."""
+    batch = _batch()
+    sents = ab.sentences_of(batch)
+    data1, meta1, _ = ab.build_batch(batch, 45, 7, FakeEngine(), "af_heart", tmp_path / "single", delay_samples=1105)
+    assign = ab.assign_shards(sents, 2)
+    assert sorted(set(assign)) == [0, 1]
+    merged = tmp_path / "merged" / "af_heart"
+    merged.mkdir(parents=True)
+    calls = 0
+    for k in (0, 1):
+        eng = FakeEngine()
+        d, m, st = ab.build_batch(batch, 45, 7, eng, "af_heart", tmp_path / f"s{k}",
+                                  delay_samples=1105, select={i for i, x in enumerate(assign) if x == k})
+        assert d == b"" and m == {} and st["sentences"] == assign.count(k)
+        calls += eng.calls
+        for f in (tmp_path / f"s{k}" / "af_heart").iterdir():  # download-artifact merge-multiple
+            shutil.copy(f, merged / f.name)
+    assert calls == len(sents)  # każde zdanie syntetyzowane dokładnie raz
+    data2, meta2, st2 = ab.build_batch(batch, 45, 7, None, "af_heart", tmp_path / "merged", delay_samples=1105)
+    assert st2["cached"] == len(sents) and data2 == data1
+    meta1.pop("created"), meta2.pop("created")
+    assert meta2 == meta1
+
+
+@needs_ffmpeg
+def test_merge_without_all_shards_is_resumable(tmp_path):
+    batch = _batch()
+    ab.build_batch(batch, 45, 7, FakeEngine(), "af_heart", tmp_path, delay_samples=1105, select={0})
+    with pytest.raises(ab.MissingSentences):
+        ab.build_batch(batch, 45, 7, None, "af_heart", tmp_path, delay_samples=1105)
+
+
+def test_assign_shards_balanced_and_deterministic():
+    sents = [{"text": "x" * n} for n in (300, 20, 250, 40, 180, 90, 60, 120, 10, 200)]
+    a = ab.assign_shards(sents, 3)
+    assert a == ab.assign_shards(sents, 3) and sorted(set(a)) == [0, 1, 2]
+    load = [sum(len(s["text"]) + 20 for s, k in zip(sents, a) if k == j) for j in range(3)]
+    assert max(load) - min(load) <= 320  # LPT: różnica najwyżej ~najdłuższe zdanie
+    assert ab.assign_shards(sents, 1) == [0] * len(sents)
+    big = {"chapters": [{"sentences": [{"text": "y" * 100}] * 250}]}
+    assert ab.shard_count(big) == 5 and ab.shard_count(big, max_shards=3) == 3 and ab.shard_count(_batch()) == 1
+
+
 def test_validate_meta_catches_errors():
     meta = {"v": 1, "book": "45", "n": 1, "voice": "af_heart", "format": "mp3", "bitrate": 32000, "sample_rate": 24000,
             "bytes": 192, "asset": "b001.mp3", "release": "audio-g45", "created": "2026-12-04T10:00:00Z",
@@ -298,20 +344,41 @@ def test_audio_workflow():
     for trig in ("workflow_dispatch", "workflow_call"):
         assert {"book", "batches", "voice"} <= set(on[trig]["inputs"])
     job = wf["jobs"]["audio"]
-    assert job["timeout-minutes"] == 60 and job["permissions"]["contents"] == "write"
+    assert job["uses"] == "./.github/workflows/audio-batch.yml" and job["permissions"]["contents"] == "write"
     assert "fromJSON(needs.params.outputs.list)" in job["strategy"]["matrix"]["batch"]
-    text = (WF / "audio.yml").read_text(encoding="utf-8")
-    assert "gh release upload" in text and "--clobber" in text and 'tag="audio-g$NUM"' in text
-    assert "audio_build publish" in text and "--to processing" in text and "--to failed" in text
-    names = [s.get("name", "") for s in job["steps"]]
-    guard = names.index("Audio do zrobienia? (strażnik)")
-    for s in job["steps"][guard + 1:]:
-        assert "steps.guard.outputs.skip != 'true'" in s.get("if", ""), s.get("name") or s.get("uses")
-    # cache: modele po wersji, zdania (restore + save always)
-    keys = [str(s.get("with", {}).get("key", "")) for s in job["steps"]]
+    assert "matrix.batch" in job["concurrency"]["group"] and {"book", "batch", "voice", "force", "target_branch"} <= set(job["with"])
+
+    text = (WF / "audio-batch.yml").read_text(encoding="utf-8")
+    bw = yaml.safe_load(text)
+    assert set(bw[True]) == {"workflow_call"}
+    guard, shard, merge = bw["jobs"]["guard"], bw["jobs"]["shard"], bw["jobs"]["merge"]
+    # strażnik: po check wszystko warunkowe; plan -> lista shardów
+    names = [s.get("name", "") for s in guard["steps"]]
+    g = names.index("Audio do zrobienia? (strażnik)")
+    for st in guard["steps"][g + 1:]:
+        assert "steps.guard.outputs.skip != 'true'" in st.get("if", ""), st.get("name")
+    assert "audio_build plan" in text and "--to processing" in text
+    assert shard["if"] == "needs.guard.outputs.skip != 'true'" and "fromJSON(needs.guard.outputs.shards)" in shard["strategy"]["matrix"]["shard"]
+    assert shard["timeout-minutes"] == 60 and "--shard \"$SHARD\" --shards \"$SHARDS\"" in text
+    # cache: modele po wersji, zdania (restore + save always, klucz per shard), artefakt dla scalania
+    keys = [str(st.get("with", {}).get("key", "")) for st in shard["steps"]]
     assert any(k.startswith("kokoro-v1.0-timestamped-fp32-") for k in keys)
-    assert sum(1 for k in keys if k.startswith("audio-sent-")) == 2
+    assert sum(1 for k in keys if k.startswith("audio-sent-") and "matrix.shard" in k) == 2
+    assert any("upload-artifact" in st.get("uses", "") for st in shard["steps"])
+    # scalanie: bez modelu, kolejność asset -> meta -> manifest, statusy failed/pending
+    assert "always()" in merge["if"] and merge["permissions"]["contents"] == "write" and merge["needs"] == ["guard", "shard"]
+    mtext = yaml.safe_dump(merge, allow_unicode=True)
+    assert "--merge" in mtext and "--verify" in mtext and "eg_pipeline.audio_build models" not in mtext
+    order = [st.get("name", "") for st in merge["steps"]]
+    assert order.index("Zdania wszystkich shardów") < order.index("Scalanie (bez modelu) i weryfikacja wycinków") \
+        < order.index("Plik audio do release audio-g<num>") < order.index("Metadane i status audio -> ready")
+    assert "gh release upload" in text and "--clobber" in text and 'tag="audio-g$NUM"' in text
+    assert "audio_build publish" in text and "--to failed" in text and "--to pending" in text
     assert ab.MODEL["id"].endswith("dd4401a9") and "dd4401a9" in text
+    for t in (text, (WF / "audio.yml").read_text(encoding="utf-8")):
+        for line in t.splitlines():
+            if "uses: actions/" in line:
+                assert re.search(r"@[0-9a-f]{40} # v", line), line  # akcje przypięte do SHA
 
 
 def test_book_workflow_calls_audio():

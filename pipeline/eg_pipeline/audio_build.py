@@ -499,9 +499,40 @@ class DeadlineReached(Exception):
     pass
 
 
+class MissingSentences(RuntimeError):
+    """Scalanie (bez silnika): części zdań brak w cache — np. shard przerwany limitem czasu albo nieudany."""
+
+
+# --- shardy (równoległa synteza jednego batcha na kilku runnerach) --------------------------------------------------------
+SHARD_CHARS = 5000  # ~2,5–3,5 min syntezy na runnerze 2 vCPU (zmierzone 04.12.2026: 23–41 ms na znak tekstu)
+MAX_SHARDS = 6
+
+
+def shard_count(batch: dict, shard_chars: int = SHARD_CHARS, max_shards: int = MAX_SHARDS) -> int:
+    """Liczba shardów batcha: proporcjonalnie do długości tekstu (czas syntezy rośnie z liczbą znaków)."""
+    chars = sum(len(speech_text(s["text"])) for s in sentences_of(batch))
+    return max(1, min(max_shards, len(sentences_of(batch)), -(-chars // max(1, shard_chars))))
+
+
+def assign_shards(sents: list[dict], shards: int) -> list[int]:
+    """Shard każdego zdania: zachłannie najdłuższe zdanie do najmniej obciążonego shardu (LPT) — wyrównany czas shardów.
+    Deterministyczne (remis: niższy indeks), więc każdy job macierzy liczy ten sam podział niezależnie."""
+    load = [0] * max(1, shards)
+    out = [0] * len(sents)
+    for i in sorted(range(len(sents)), key=lambda i: (-len(speech_text(sents[i]["text"])), i)):
+        k = min(range(len(load)), key=lambda j: (load[j], j))
+        out[i] = k
+        load[k] += len(speech_text(sents[i]["text"])) + 20  # +20: stały koszt zdania (espeak, kodowanie)
+    return out
+
+
 def build_batch(batch: dict, num: int | str, n: int, engine: Engine | None, voice: str, cache_dir: Path | None = None,
-                delay_samples: int | None = None, deadline: float | None = None) -> tuple[bytes, dict, dict]:
-    """Zwraca (bajty pliku bNNN.mp3, metadane audio/NNN.json, raport). Zdania z cache nie są syntetyzowane ponownie.
+                delay_samples: int | None = None, deadline: float | None = None,
+                select: set[int] | None = None) -> tuple[bytes, dict, dict]:
+    """`select` (indeksy zdań) = tryb shardu: syntetyzuje tylko te zdania do cache i zwraca (b"", {}, raport) bez składania
+    pliku. Scalanie = wywołanie bez silnika (engine=None) po zebraniu cache wszystkich shardów (brak zdania ->
+    MissingSentences). Złożony plik i metadane są te same co przy syntezie w jednym jobie (zdania są niezależne).
+    Zwraca (bajty pliku bNNN.mp3, metadane audio/NNN.json, raport). Zdania z cache nie są syntetyzowane ponownie.
     `deadline` (time.time()) — po jego przekroczeniu DeadlineReached (gotowe zdania zostają w cache)."""
     cache_dir = (Path(cache_dir).expanduser() if cache_dir else cache_root()) / voice
     cache_dir.mkdir(parents=True, exist_ok=True)
@@ -523,16 +554,19 @@ def build_batch(batch: dict, num: int | str, n: int, engine: Engine | None, voic
 
     try:
         keys = []
-        for s in sents:
+        for si, s in enumerate(sents):
             key = sentence_key(s, voice)
             keys.append(key)
+            if select is not None and si not in select:
+                continue
             if (cache_dir / f"{key}.mp3").exists() and (cache_dir / f"{key}.json").exists():
                 stats["cached"] += 1
                 continue
             if deadline and time.time() > deadline:
                 raise DeadlineReached(f"limit czasu: gotowe {len(keys) - 1}/{len(sents)} zdań (zapisane w cache)")
             if engine is None:
-                raise RuntimeError("brak silnika, a zdanie nie jest w cache")
+                missing = [x["sentence_id"] for x in sents if not (cache_dir / f"{sentence_key(x, voice)}.mp3").exists()]
+                raise MissingSentences(f"brak {len(missing)}/{len(sents)} zdań w cache (np. {missing[:3]})")
             a = time.time()
             audio, words, ph, q = synth_sentence(engine, s)
             stats["synth_s"] += time.time() - a
@@ -544,6 +578,12 @@ def build_batch(batch: dict, num: int | str, n: int, engine: Engine | None, voic
             f.result()
     finally:
         pool.shutdown(wait=True)
+
+    if select is not None:
+        stats["sentences"] = len(select)
+        stats["synth_s"] = round(stats["synth_s"], 1)
+        stats["wall_s"] = round(time.time() - t0, 1)
+        return b"", {}, stats
 
     parts: list[bytes] = []
     out_sents: list[dict] = []
@@ -747,6 +787,15 @@ def main(argv: list[str] | None = None) -> int:
     b.add_argument("--models", type=Path)
     b.add_argument("--cache", type=Path)
     b.add_argument("--verify", action="store_true", help="dekoduj każdy wycinek osobno i sprawdź")
+    b.add_argument("--shard", type=int, help="tylko zdania shardu I (z --shards N): synteza do cache, bez pliku/metadanych")
+    b.add_argument("--shards", type=int, default=1)
+    b.add_argument("--merge", action="store_true", help="złóż plik i metadane z cache (bez modelu); brak zdań -> kod 3")
+    pl = sub.add_parser("plan", help="liczba shardów batcha -> shards=[0..N-1] do GITHUB_OUTPUT")
+    pl.add_argument("--book", type=int, required=True)
+    pl.add_argument("--batch", type=int, required=True)
+    pl.add_argument("--batch-file", type=Path)
+    pl.add_argument("--shard-chars", type=int, default=int(os.environ.get("EG_AUDIO_SHARD_CHARS") or SHARD_CHARS))
+    pl.add_argument("--max-shards", type=int, default=int(os.environ.get("EG_AUDIO_MAX_SHARDS") or MAX_SHARDS))
     pu = sub.add_parser("publish", help="audio/NNN.json na gałąź + manifest audio=ready")
     pu.add_argument("--book", type=int, required=True)
     pu.add_argument("--batch", type=int, required=True)
@@ -776,31 +825,60 @@ def main(argv: list[str] | None = None) -> int:
         print(f"[audio] {path}: audio batchy {ns} -> {a.to}")
         return 0
 
+    def load_batch() -> dict | None:
+        if a.batch_file:
+            return json.loads(a.batch_file.read_text(encoding="utf-8"))
+        raw, _ = GitHubBranch.from_env().get(book_path(a.book, "batches", batch_filename(a.batch)))
+        if raw is None:
+            print(f"BŁĄD: brak books/{a.book}/batches/{batch_filename(a.batch)} na gałęzi", file=sys.stderr)
+            return None
+        return json.loads(raw)
+
+    if a.cmd == "plan":
+        batch = load_batch()
+        if batch is None:
+            return 1
+        n = shard_count(batch, a.shard_chars, a.max_shards)
+        _gh_output(shards=json.dumps(list(range(n))), count=str(n))
+        print(f"[audio] książka {a.book} batch {a.batch}: {len(sentences_of(batch))} zdań -> {n} shard(y)")
+        return 0
+
     out: Path = a.out
     if a.cmd == "build":
         voice = a.voice or os.environ.get("EG_VOICE") or DEFAULT_VOICE
         if not re.fullmatch(r"[a-z]{2}_[a-z]+", voice):
             print(f"BŁĄD: niepoprawny głos {voice!r}", file=sys.stderr)
             return 2
-        if a.batch_file:
-            batch = json.loads(a.batch_file.read_text(encoding="utf-8"))
-        else:
-            data, _ = GitHubBranch.from_env().get(book_path(a.book, "batches", batch_filename(a.batch)))
-            if data is None:
-                print(f"BŁĄD: brak books/{a.book}/batches/{batch_filename(a.batch)} na gałęzi", file=sys.stderr)
-                return 1
-            batch = json.loads(data)
+        batch = load_batch()
+        if batch is None:
+            return 1
+        if a.shard is not None and not (a.shards >= 1 and 0 <= a.shard < a.shards):
+            print(f"BŁĄD: --shard {a.shard} poza 0..{a.shards - 1}", file=sys.stderr)
+            return 2
+        select = None
+        if a.shard is not None:
+            select = {i for i, k in enumerate(assign_shards(sentences_of(batch), a.shards)) if k == a.shard}
         t0 = time.time()
-        mp, vp = ensure_models(a.models)
-        engine = Engine(mp, vp, voice)
+        engine = None
+        if not a.merge:
+            mp, vp = ensure_models(a.models)
+            engine = Engine(mp, vp, voice)
         load_s = time.time() - t0
         dl = float(os.environ.get("EG_AUDIO_DEADLINE_SECONDS") or 0)
         try:
             data, meta, stats = build_batch(batch, a.book, a.batch, engine, voice, a.cache,
-                                            deadline=(time.time() + dl) if dl > 0 else None)
-        except DeadlineReached as e:
+                                            deadline=(time.time() + dl) if dl > 0 else None, select=select)
+        except (DeadlineReached, MissingSentences) as e:
             print(f"WZNOWIENIE: {e}", file=sys.stderr)
             return 3
+        if select is not None:
+            stats["model_load_s"] = round(load_s, 1)
+            stats["shard"] = [a.shard, a.shards]
+            out.mkdir(parents=True, exist_ok=True)
+            (out / f"report-{a.batch:03d}-s{a.shard}.json").write_text(json.dumps(stats, ensure_ascii=False, indent=1),
+                                                                        encoding="utf-8")
+            print(json.dumps(stats, ensure_ascii=False, indent=1))
+            return 0
         errs = validate_meta(meta, batch)
         if errs:
             print("BŁĄD: metadane niezgodne z kontraktem: " + "; ".join(errs[:5]), file=sys.stderr)

@@ -1,0 +1,307 @@
+name: audio-batch
+
+# Audio Kokoro JEDNEGO batcha (wywoływane z audio.yml; KONTRAKT-AUDIO 04.12.2026 bez zmian).
+#  guard : strażnik (tekst ready, audio nie ready) -> status processing -> plan: N shardów wg długości tekstu
+#  shard : N jobów równolegle; każdy syntetyzuje SWOJE zdania (podział LPT po długości, deterministyczny) do cache zdań
+#          i wysyła cache jako artefakt runu
+#  merge : zbiera cache wszystkich shardów, składa bNNN.mp3 i metadane BEZ modelu (te same bajty co synteza w jednym
+#          jobie: zdania są kodowane niezależnie), weryfikuje wycinki, potem asset -> audio/NNN.json -> manifest ready.
+# Kod: pipeline/eg_pipeline/audio_build.py (plan / build --shard / build --merge / publish).
+
+on:
+  workflow_call:
+    inputs:
+      book:
+        type: string
+        required: true
+      batch:
+        type: number
+        required: true
+      voice:
+        type: string
+        required: true
+      force:
+        type: boolean
+        required: false
+        default: false
+      target_branch:
+        type: string
+        required: false
+        default: 'books'
+
+permissions:
+  contents: read
+
+env:
+  NUM: ${{ inputs.book }}
+  BATCH: ${{ inputs.batch }}
+  EG_VOICE: ${{ inputs.voice }}
+  TARGET_BRANCH: ${{ inputs.target_branch }}
+  FORCE: ${{ inputs.force }}
+  GH_TOKEN: ${{ github.token }}
+  REPO: ${{ github.repository }}
+  EG_AUDIO_MODELS: ~/.cache/eg-kokoro
+  EG_AUDIO_CACHE: ~/.cache/eg-audio/sent
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    outputs:
+      skip: ${{ steps.guard.outputs.skip }}
+      shards: ${{ steps.plan.outputs.shards }}
+    defaults:
+      run:
+        working-directory: pipeline
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Strażnik: tekst batcha musi być ready; audio ready (bez force) -> shardy i scalanie pominięte (0 min syntezy)
+      - name: Audio do zrobienia? (strażnik)
+        id: guard
+        run: |
+          args=(check --book "$NUM" --batch "$BATCH")
+          [ "$FORCE" = "true" ] && args+=(--force)
+          python3 -m eg_pipeline.audio_build "${args[@]}"
+
+      - name: Status audio -> processing
+        if: steps.guard.outputs.skip != 'true'
+        run: python3 -m eg_pipeline.audio_build status --book "$NUM" --batches "$BATCH" --to processing
+
+      # N = ceil(znaki / EG_AUDIO_SHARD_CHARS), najwyżej EG_AUDIO_MAX_SHARDS (zmienne repo; domyślnie 5000 / 6)
+      - name: Plan shardów
+        if: steps.guard.outputs.skip != 'true'
+        id: plan
+        env:
+          EG_AUDIO_SHARD_CHARS: ${{ vars.EG_AUDIO_SHARD_CHARS }}
+          EG_AUDIO_MAX_SHARDS: ${{ vars.EG_AUDIO_MAX_SHARDS }}
+        run: python3 -m eg_pipeline.audio_build plan --book "$NUM" --batch "$BATCH"
+
+  shard:
+    needs: guard
+    if: needs.guard.outputs.skip != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    name: shard ${{ matrix.shard }}
+    strategy:
+      fail-fast: true
+      matrix:
+        shard: ${{ fromJSON(needs.guard.outputs.shards) }}
+    defaults:
+      run:
+        working-directory: pipeline
+    env:
+      SHARD: ${{ matrix.shard }}
+      SHARDS: ${{ strategy.job-total }}
+      # zapas na zapis cache przed timeout-minutes (60 min); po przekroczeniu kod 3 = „do wznowienia”
+      EG_AUDIO_DEADLINE_SECONDS: ${{ vars.EG_AUDIO_DEADLINE_SECONDS || '3000' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+
+      - name: Cache środowiska audio
+        id: venv-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.venv-eg-audio
+          key: venv-audio-${{ runner.os }}-py3.13-${{ hashFiles('pipeline/requirements-audio.txt') }}
+
+      - name: Zależności audio (tylko gdy brak w cache)
+        if: steps.venv-cache.outputs.cache-hit != 'true'
+        run: |
+          python -m venv ~/.venv-eg-audio
+          ~/.venv-eg-audio/bin/python -m pip install --upgrade pip
+          ~/.venv-eg-audio/bin/pip install -r requirements-audio.txt
+
+      - name: Aktywuj środowisko
+        run: echo "$HOME/.venv-eg-audio/bin" >> "$GITHUB_PATH"
+
+      # klucz = wersja modelu i głosów (adresy i sha256 w audio_build.py: MODEL / VOICES)
+      - name: Cache modelu Kokoro i głosów
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/eg-kokoro
+          key: kokoro-v1.0-timestamped-fp32-dd4401a9-voices-v1.0
+
+      - name: Model i głosy (pobranie przy braku w cache, zawsze kontrola sha256)
+        run: python -m eg_pipeline.audio_build models
+
+      # bez `apt-get update`, gdy indeks obrazu wystarcza (oszczędza 15–50 s na job); inaczej z update
+      - name: ffmpeg z libmp3lame
+        run: |
+          if command -v ffmpeg >/dev/null && ffmpeg -hide_banner -encoders 2>/dev/null | grep -q libmp3lame; then
+            ffmpeg -hide_banner -version | head -1
+          else
+            sudo apt-get install -y -q --no-install-recommends ffmpeg \
+              || { sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends ffmpeg; }
+          fi
+
+      - name: Przywróć cache gotowych zdań
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/eg-audio/sent
+          key: audio-sent-${{ inputs.book }}-b${{ inputs.batch }}-${{ inputs.voice }}-s${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            audio-sent-${{ inputs.book }}-b${{ inputs.batch }}-${{ inputs.voice }}-
+
+      - name: Synteza shardu
+        id: build
+        run: |
+          set -euo pipefail
+          rc=0
+          python -m eg_pipeline.audio_build build --book "$NUM" --batch "$BATCH" --shard "$SHARD" --shards "$SHARDS" --out out/audio || rc=$?
+          if [ "$rc" -eq 3 ]; then
+            echo "::warning title=Audio do wznowienia::Limit czasu shardu $SHARD: gotowe zdania są w cache; uruchom audio.yml ponownie dla książki $NUM, batch $BATCH."
+            exit 0
+          fi
+          exit "$rc"
+
+      - name: Zapisz cache gotowych zdań (także po błędzie)
+        if: always()
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/eg-audio/sent
+          key: audio-sent-${{ inputs.book }}-b${{ inputs.batch }}-${{ inputs.voice }}-s${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Zdania shardu dla scalania (artefakt runu)
+        if: success()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: audio-sent-${{ inputs.book }}-b${{ inputs.batch }}-s${{ matrix.shard }}
+          path: ~/.cache/eg-audio/sent
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+
+  merge:
+    needs: [guard, shard]
+    if: always() && needs.guard.result == 'success' && needs.guard.outputs.skip != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    name: scalanie i publikacja
+    # release + asset (gh release upload) i zapis metadanych/manifestu na gałąź (Contents API)
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: pipeline
+    steps:
+      # checkout zawsze: przy nieudanym/anulowanym shardzie potrzebny jest kod do zapisu statusu (failed/pending)
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        if: needs.shard.result == 'success'
+        with:
+          python-version: '3.13'
+
+      - name: Cache środowiska audio
+        if: needs.shard.result == 'success'
+        id: venv-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.venv-eg-audio
+          key: venv-audio-${{ runner.os }}-py3.13-${{ hashFiles('pipeline/requirements-audio.txt') }}
+
+      # scalanie potrzebuje tylko numpy (opóźnienie kodera, weryfikacja wycinków) — bez onnxruntime i modelu
+      - name: Zależności scalania (tylko gdy brak w cache)
+        if: needs.shard.result == 'success' && steps.venv-cache.outputs.cache-hit != 'true'
+        run: |
+          python -m venv ~/.venv-eg-audio
+          ~/.venv-eg-audio/bin/pip install "$(grep -E '^numpy==' requirements-audio.txt)"
+
+      - name: Aktywuj środowisko
+        if: needs.shard.result == 'success'
+        run: echo "$HOME/.venv-eg-audio/bin" >> "$GITHUB_PATH"
+
+      - name: ffmpeg z libmp3lame
+        if: needs.shard.result == 'success'
+        run: |
+          if command -v ffmpeg >/dev/null && ffmpeg -hide_banner -encoders 2>/dev/null | grep -q libmp3lame; then
+            ffmpeg -hide_banner -version | head -1
+          else
+            sudo apt-get install -y -q --no-install-recommends ffmpeg \
+              || { sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends ffmpeg; }
+          fi
+
+      - name: Zdania wszystkich shardów
+        if: needs.shard.result == 'success'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: audio-sent-${{ inputs.book }}-b${{ inputs.batch }}-s*
+          path: ~/.cache/eg-audio/sent
+          merge-multiple: true
+
+      - name: Scalanie (bez modelu) i weryfikacja wycinków
+        if: needs.shard.result == 'success'
+        id: build
+        run: |
+          set -euo pipefail
+          rc=0
+          python -m eg_pipeline.audio_build build --book "$NUM" --batch "$BATCH" --merge --out out/audio --verify || rc=$?
+          if [ "$rc" -eq 3 ]; then
+            echo "incomplete=true" >> "$GITHUB_OUTPUT"
+            echo "::warning title=Audio do wznowienia::Nie wszystkie zdania gotowe (limit czasu shardu); uruchom audio.yml ponownie dla książki $NUM, batch $BATCH."
+            exit 0
+          fi
+          exit "$rc"
+
+      - name: Plik audio do release audio-g<num>
+        if: success() && needs.shard.result == 'success' && steps.build.outputs.incomplete != 'true'
+        env:
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          tag="audio-g$NUM"
+          asset="out/audio/b$(printf '%03d' "$BATCH").mp3"
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            # NIE draft (Worker szuka przez /releases/tags/{tag}); prerelease OK. Równoległe joby: drugi create się nie uda, bo release już jest — wtedy wystarczy, że istnieje
+            gh release create "$tag" --target "$SHA" --prerelease --latest=false --title "Audio: książka $NUM" \
+              --notes "Audio Kokoro (MP3 32 kbps mono 24 kHz) dla batchy książki $NUM; metadane: gałąź books, books/$NUM/audio/NNN.json." \
+              || gh release view "$tag" >/dev/null
+          fi
+          for attempt in 1 2 3; do
+            gh release upload "$tag" "$asset" --clobber && break
+            [ "$attempt" -eq 3 ] && exit 1
+            sleep $((attempt * 5))
+          done
+          echo "wysłano $asset ($(stat -c %s "$asset") B) do $tag"
+
+      - name: Metadane i status audio -> ready
+        if: success() && needs.shard.result == 'success' && steps.build.outputs.incomplete != 'true'
+        run: python3 -m eg_pipeline.audio_build publish --book "$NUM" --batch "$BATCH" --out out/audio
+
+      - name: Status audio -> failed (błąd)
+        if: failure() || needs.shard.result == 'failure'
+        run: python3 -m eg_pipeline.audio_build status --book "$NUM" --batches "$BATCH" --to failed --only-from processing || true
+
+      - name: Status audio -> pending (anulowanie / do wznowienia)
+        if: cancelled() || needs.shard.result == 'cancelled' || steps.build.outputs.incomplete == 'true'
+        run: python3 -m eg_pipeline.audio_build status --book "$NUM" --batches "$BATCH" --to pending --only-from processing || true
+
+      - name: Podsumowanie
+        if: always() && needs.shard.result == 'success'
+        run: |
+          f="out/audio/report-$(printf '%03d' "$BATCH").json"
+          [ -f "$f" ] || exit 0
+          python3 - "$f" <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json, os, sys
+          r = json.load(open(sys.argv[1]))
+          print(f"### Audio: książka {os.environ['NUM']}, batch {os.environ['BATCH']} ({r.get('sentences')} zdań, scalone z shardów)\n")
+          print("- audio:", r.get("audio_s"), "s | z cache shardów:", r.get("cached"),
+                "| bajty:", r.get("bytes"), "| words null:", r.get("words_null"))
+          v = r.get("verify") or {}
+          print("- wycinki dekodowane osobno:", v.get("slices_ok"), "/", v.get("slices"), "| opóźnienie kodera:",
+                r.get("encoder_delay_samples"), "próbek")
+          PY
