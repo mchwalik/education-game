@@ -122,6 +122,7 @@ jobs:
       # najdłuższe czekanie na tekst okna (audio-from-en); pomiar 04.12: EN gotowy ok. 42 s po starcie runu book.yml
       TEXT_WAIT_S: ${{ vars.EG_AUDIO_TEXT_WAIT || '300' }}
       EG_AUDIO_CACHE: ~/.cache/eg-audio/sent
+      EG_PHONON_TIMING: ${{ vars.EG_PHONON_TIMING || 'ctc-int8' }}  # jak w audio-batch.yml
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -200,7 +201,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.EG_AUDIO_MODELS }}
-          key: ${{ env.EG_TTS_ENGINE == 'phonon-31m' && 'phonon-31m-en-q8-8f7a37c9-easton-w2v2fp32-a19f851b' || 'kokoro-v1.0-timestamped-fp32-dd4401a9-voices-v1.0' }}
+          key: ${{ env.EG_TTS_ENGINE == 'phonon-31m' && format('phonon-31m-en-q8-8f7a37c9-easton-w2v2fp32-a19f851b-{0}', env.EG_PHONON_TIMING) || 'kokoro-v1.0-timestamped-fp32-dd4401a9-voices-v1.0' }}
 
       - name: Model i głosy (pobranie przy braku w cache, zawsze kontrola sha256)
         if: steps.t.outputs.skip == 'false'

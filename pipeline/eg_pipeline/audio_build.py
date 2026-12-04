@@ -25,8 +25,9 @@ Polecenia (workflow `.github/workflows/audio.yml`):
     python3 -m eg_pipeline.audio_build quick-target --book 45 --batches 3-6 --from-sid g45:c03:s0120  # szybki start
     python -m eg_pipeline.audio_build build   --book 45 --batch 3 --out out/audio [--batch-file f.json] [--verify]
     python3 -m eg_pipeline.audio_build publish --book 45 --batch 3 --out out/audio  # audio/NNN.json + manifest ready
-Zmienne: EG_TTS_ENGINE (phonon-31m | kokoro; domyślnie phonon-31m), EG_VOICE (domyślnie Easton / af_heart), EG_AUDIO_MODELS, EG_AUDIO_CACHE,
-EG_AUDIO_DEADLINE_SECONDS, GH_TOKEN, REPO, TARGET_BRANCH.
+Zmienne: EG_TTS_ENGINE (phonon-31m | kokoro; domyślnie phonon-31m), EG_PHONON_TIMING (ctc | ctc-int8: wariant wyrównania
+Phonona), EG_VOICE (domyślnie Easton / af_heart), EG_AUDIO_MODELS, EG_AUDIO_CACHE, EG_AUDIO_DEADLINE_SECONDS, GH_TOKEN, REPO,
+TARGET_BRANCH.
 
 Silnik produkcyjny (domyślny od 04.12.2026, wcześniej Kokoro; Kokoro nadal dostępny: EG_TTS_ENGINE=kokoro): Phonon 31m EN q8 (Gradium, Apache-2.0, pip `ptts`), głos Easton,
 1 wątek (na 2 vCPU najszybciej), stałe ziarno (`PHONON_SEED`) -> powtarzalny wynik i stabilny cache zdań. Runtime nie zwraca
@@ -96,7 +97,8 @@ VOICES = {
 }
 
 # Phonon 31m EN (Gradium, Apache-2.0): pliki z HF przypięte do rewizji, sha256 sprawdzane po pobraniu; głosy z katalogu
-# gradium/phonon-voices (osadzenia safetensors). Wyrównanie: forced_align.FA_MODEL.
+# gradium/phonon-voices (osadzenia safetensors). Wyrównanie: forced_align.FA_MODEL (+ plik pochodny wariantu `ctc-int8`,
+# EG_PHONON_TIMING, forced_align.TIMING_MODES).
 PHONON_REV = "8f7a37c94a4c58b04c8287300c53f11d2e208eae"
 PHONON_VOICES_REV = "da6c9ec0d47be8df5c87c730a3aa97187f3229c3"
 PHONON = {
@@ -522,8 +524,31 @@ def ensure_models(d: Path | None = None, verify: bool = True, engine: str | None
     d.mkdir(parents=True, exist_ok=True)
     if engine == "phonon-31m":
         paths = [_fetch(spec, d / rel, verify) for spec, rel in phonon_specs()]
-        return d / "phonon-31m-en", paths[-1]
+        return d / "phonon-31m-en", ensure_timing_model(d, paths[-1], verify)
     return _fetch(MODEL, d / MODEL["file"], verify), _fetch(VOICES, d / VOICES["file"], verify)
+
+
+def ensure_timing_model(d: Path, fp32: Path, verify: bool = True) -> Path:
+    """Plik modelu wyrównania dla wariantu EG_PHONON_TIMING: `ctc` = pobrany fp32; `ctc-int8` = plik pochodny
+    (kwantyzacja MatMul liczona raz z fp32, ~5–10 s, potem z cache modeli; sha256 sprawdzane)."""
+    from .forced_align import quantize_int8, timing_model
+
+    spec = timing_model()
+    if "from" not in spec:
+        return fp32
+    p = d / spec["file"]
+    if not p.exists():
+        t0 = time.time()
+        tmp = p.with_name(p.name + ".part.onnx")
+        quantize_int8(fp32, tmp)
+        tmp.replace(p)
+        log(f"[audio] {spec['file']}: kwantyzacja z {fp32.name} ({time.time() - t0:.1f} s)")
+    if verify:
+        got = _sha256(p)
+        if got != spec["sha256"]:
+            p.unlink(missing_ok=True)
+            raise RuntimeError(f"{spec['file']}: sha256 {got} ≠ {spec['sha256']} (inna wersja onnx/onnxruntime?)")
+    return p
 
 
 # --- silnik -------------------------------------------------------------------------------------------------------------
@@ -765,10 +790,10 @@ def sentences_of(batch: dict) -> list[dict]:
 def sentence_key(sentence: dict, voice: str, engine: str = "kokoro") -> str:
     tokens = [t.get("t") for t in sentence.get("tokens") or []]
     if engine == "phonon-31m":
-        from .forced_align import FA_MODEL
+        from .forced_align import timing_model
 
         raw = json.dumps({"v": AUDIO_VERSION, "engine": engine, "model": PHONON["id"], "voice": voice, "seed": PHONON_SEED,
-                          "temp": PHONON_TEMPERATURE, "text_v": PHONON_TEXT_VERSION, "fa": FA_MODEL["id"], "fa_v": PHONON_FA_VERSION,
+                          "temp": PHONON_TEMPERATURE, "text_v": PHONON_TEXT_VERSION, "fa": timing_model()["id"], "fa_v": PHONON_FA_VERSION,
                           "enc": FFMPEG_ENCODE, "tail": TAIL_SILENCE_S, "text": sentence["text"], "tokens": tokens},
                          ensure_ascii=False, sort_keys=True)
         return hashlib.sha256(raw.encode()).hexdigest()
@@ -844,7 +869,9 @@ def build_batch(batch: dict, num: int | str, n: int, engine, voice: str, cache_d
     t0 = time.time()
     stats = {"sentences": len(sents), "cached": 0, "synth_s": 0.0, "audio_s": 0.0, "words_null": 0, "low_ratio": []}
     if phonon:
-        stats.update({"engine": engine_id, "align_cpu_s": 0.0, "wait_s": 0.0, "retries": 0, "asr_low": []})
+        from .forced_align import timing_mode
+
+        stats.update({"engine": engine_id, "timing": timing_mode(), "align_cpu_s": 0.0, "wait_s": 0.0, "retries": 0, "asr_low": []})
     pending: dict[str, object] = {}
     # Kokoro: kodowanie MP3 w wątku równolegle z syntezą następnego zdania; Phonon: wyrównanie + kodowanie w procesie
     # pomocniczym silnika (engine.pool)
@@ -965,10 +992,10 @@ def build_batch(batch: dict, num: int | str, n: int, engine, voice: str, cache_d
             "sentences": out_sents, "created": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "encoder_delay": round(dsec, 6), "engine": {"model": MODEL["id"], "speed": SPEED, "audio_version": AUDIO_VERSION}}
     if phonon:
-        from .forced_align import FA_MODEL
+        from .forced_align import timing_model
 
         meta["engine"] = {"name": engine_id, "model": PHONON["id"], "seed": PHONON_SEED, "temperature": PHONON_TEMPERATURE,
-                          "align": FA_MODEL["id"], "align_version": PHONON_FA_VERSION, "text_version": PHONON_TEXT_VERSION, "audio_version": AUDIO_VERSION}
+                          "align": timing_model()["id"], "align_version": PHONON_FA_VERSION, "text_version": PHONON_TEXT_VERSION, "audio_version": AUDIO_VERSION}
     if window is not None:
         meta["partial"] = True  # rozszerzenie kontraktu (szybki start): brak pola / false = plik pełny
         stats["sentences"] = len(use)

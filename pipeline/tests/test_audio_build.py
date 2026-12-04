@@ -430,6 +430,9 @@ def test_audio_workflow():
     # cache: modele po wersji, zdania (restore + save always, klucz per shard), artefakt dla scalania
     keys = [str(st.get("with", {}).get("key", "")) for st in shard["steps"]]
     assert any("kokoro-v1.0-timestamped-fp32-" in k and "phonon-31m-en-q8-" in k for k in keys)  # klucz wg silnika
+    # wariant wyrównania Phonona: w kluczu cache modeli i na poziomie workflow (shardy i scalanie = te same klucze zdań)
+    assert any("phonon-31m-en-q8-" in k and "env.EG_PHONON_TIMING" in k for k in keys)
+    assert "vars.EG_PHONON_TIMING" in str(bw["env"]["EG_PHONON_TIMING"])
     assert sum(1 for k in keys if k.startswith("audio-sent-") and "matrix.shard" in k) == 2
     assert any("upload-artifact" in st.get("uses", "") for st in shard["steps"])
     # scalanie: bez modelu, kolejność asset -> meta -> manifest, statusy failed/pending

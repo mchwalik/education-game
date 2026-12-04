@@ -10,6 +10,10 @@ forced_align`, tu w numpy). Czas wyrazu = od pierwszej do ostatniej ramki jego l
 Transkrypt buduje wywołujący: jeden wpis na token zdania (lista może mieć puste wpisy — interpunkcja; te tokeny nie
 dostają czasu i `audio_build.word_times` daje im odcinek zerowy na granicy sąsiadów). Liczba tokenów się nie zmienia.
 
+Warianty (EG_PHONON_TIMING, `timing_mode`): `ctc` = model fp32; `ctc-int8` (domyślny) = ten sam model z MatMul w int8
+(plik pochodny, `quantize_int8`) — czasy identyczne, ~40% mniej CPU. Czasy z uwagi Phonona (`attn`, jak blixt/phonon)
+niedostępne: runtime `ptts` nie wystawia wag uwagi.
+
 Użycie:
     al = Aligner(model_path)                    # sesja ORT ładowana raz
     spans = al.align(audio_24k, ["MISSUS", "RACHEL", ""])   # [(start_s, end_s) | None] na wpis
@@ -22,7 +26,7 @@ import unicodedata
 
 FA_SAMPLE_RATE = 16000
 FA_FRAME_S = 0.02  # krok ramek wav2vec2 (320 próbek przy 16 kHz)
-FA_MODEL = {  # fp32: na CPU 2× szybszy od int8 (zmierzone 04.12.2026: 145 vs 281 ms CPU na sekundę nagrania, 1 wątek)
+FA_MODEL = {  # fp32 (wariant `ctc`); źródło wariantu `ctc-int8`
     "id": "wav2vec2-base-960h-onnx-fp32@a19f851b",
     "file": "wav2vec2-base-960h-fp32.onnx",
     "url": "https://huggingface.co/Xenova/wav2vec2-base-960h/resolve/a19f851b3d42865797e410752b4c570c871e4825/"
@@ -30,6 +34,50 @@ FA_MODEL = {  # fp32: na CPU 2× szybszy od int8 (zmierzone 04.12.2026: 145 vs 2
     "sha256": "e46614273f03ff4b87923a965e417fa72004825522cb007c9c25633b8475490d",
     "bytes": 377887594,
 }
+# Wariant `ctc-int8` (04.12.2026): ten sam model z mnożeniami macierzy (MatMul, transformer) w int8 — kwantyzacja
+# dynamiczna onnxruntime, wagi QInt8 per kanał z reduce_range (7 bitów: bez nasycenia akumulatora int16 na CPU bez VNNI,
+# np. AMD EPYC 7763 / AVX2; bez reduce_range czasy rozjeżdżały się tam o 180 ms). Splot ekstraktora cech zostaje fp32
+# (gotowy eksport int8 z HF kwantyzuje też sploty i jest na CPU 1,8× WOLNIEJSZY od fp32). Plik pochodny liczony raz z fp32
+# przy `audio_build models` (onnx + onnxruntime przypięte w requirements -> te same bajty, sha256 sprawdzane).
+# Zmierzone (batch 5 książki 45, Phonon/Easton, 1 wątek): koszt modelu 147 -> 88 ms CPU na sekundę nagrania (EPYC 9V74),
+# czasy wyrazów identyczne jak fp32 (mediana i p90 różnicy 0 ms; względem natywnych czasów Kokoro 17/47 ms start).
+FA_MODEL_INT8 = {
+    "id": "wav2vec2-base-960h-onnx-mm-int8rr@a19f851b",
+    "file": "wav2vec2-base-960h-mm-int8rr.onnx",
+    "from": FA_MODEL["file"],
+    "quant": {"op_types_to_quantize": ["MatMul"], "weight_type": "QInt8", "per_channel": True, "reduce_range": True},
+    "sha256": "c9567efbe9c1b350c00a89a4cc9afa8456e83f0a632847ac176db66d8dee9a4a",
+}
+# Źródło czasów wyrazów Phonona (EG_PHONON_TIMING). `attn` (uwaga modelu jak w runtime przeglądarkowym blixt/phonon) nie
+# jest dostępne: `ptts` nie wystawia wag uwagi (zob. docs w raporcie z 04.12.2026).
+TIMING_MODES = {"ctc": FA_MODEL, "ctc-int8": FA_MODEL_INT8}
+TIMING_DEFAULT = "ctc-int8"
+
+
+def timing_mode(raw: str | None = None) -> str:
+    """Wariant wyrównania: argument > EG_PHONON_TIMING > TIMING_DEFAULT. Nieznana nazwa -> ValueError."""
+    import os
+
+    m = (raw if raw is not None else os.environ.get("EG_PHONON_TIMING", "")).strip().lower() or TIMING_DEFAULT
+    if m not in TIMING_MODES:
+        raise ValueError(f"EG_PHONON_TIMING={m!r}: dostępne {', '.join(TIMING_MODES)}")
+    return m
+
+
+def timing_model(raw: str | None = None) -> dict:
+    """Spec modelu wyrównania dla wariantu (id trafia do klucza cache zdań)."""
+    return TIMING_MODES[timing_mode(raw)]
+
+
+def quantize_int8(src, dst) -> None:
+    """Plik wariantu `ctc-int8` z modelu fp32 (onnxruntime.quantization; wymaga pakietu onnx)."""
+    from onnxruntime.quantization import QuantType, quantize_dynamic
+
+    q = dict(FA_MODEL_INT8["quant"])
+    q["weight_type"] = getattr(QuantType, q["weight_type"])
+    quantize_dynamic(str(src), str(dst), **q)
+
+
 # Kalibracja względem natywnych czasów Kokoro (książka 45, batch 5: 249 zdań, 3547 wyrazów): ścieżka CTC zaczyna i kończy
 # wyraz wcześniej (mediana -30 / -54 ms). Przesunięcie + `tighten` (cisza) -> mediana błędu 17 ms (start) / 22 ms (koniec),
 # p90 47 / 63 ms; bez korekty 34 / 54 ms (p90 68 / 103 ms).

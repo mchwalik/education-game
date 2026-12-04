@@ -59,6 +59,10 @@ env:
   EG_TTS_ENGINE: ${{ inputs.engine || 'phonon-31m' }}
   EG_AUDIO_MODELS: ${{ (inputs.engine || 'phonon-31m') == 'phonon-31m' && '~/.cache/eg-phonon' || '~/.cache/eg-kokoro' }}
   EG_AUDIO_CACHE: ~/.cache/eg-audio/sent
+  # Phonon: źródło czasów wyrazów (forced_align.TIMING_MODES: ctc = wav2vec2 fp32, ctc-int8 = ten sam model z MatMul int8,
+  # te same czasy, ~40% mniej CPU wyrównania); zmienna repo EG_PHONON_TIMING, domyślnie forced_align.TIMING_DEFAULT.
+  # Na poziomie workflow: shardy i scalanie muszą liczyć te same klucze cache zdań.
+  EG_PHONON_TIMING: ${{ vars.EG_PHONON_TIMING || 'ctc-int8' }}
 
 jobs:
   guard:
@@ -143,12 +147,13 @@ jobs:
       - name: Aktywuj środowisko
         run: echo "$HOME/.venv-eg-audio/bin" >> "$GITHUB_PATH"
 
-      # klucz = wersja modelu i głosów (adresy i sha256 w audio_build.py: MODEL / VOICES; Phonon: PHONON + FA_MODEL)
+      # klucz = wersja modelu i głosów (adresy i sha256 w audio_build.py: MODEL / VOICES; Phonon: PHONON + FA_MODEL
+      # + wariant wyrównania — plik pochodny ctc-int8 powstaje w kroku `models` i zostaje w cache)
       - name: Cache modelu TTS i głosów
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.EG_AUDIO_MODELS }}
-          key: ${{ (inputs.engine || 'phonon-31m') == 'phonon-31m' && 'phonon-31m-en-q8-8f7a37c9-easton-w2v2fp32-a19f851b' || 'kokoro-v1.0-timestamped-fp32-dd4401a9-voices-v1.0' }}
+          key: ${{ (inputs.engine || 'phonon-31m') == 'phonon-31m' && format('phonon-31m-en-q8-8f7a37c9-easton-w2v2fp32-a19f851b-{0}', env.EG_PHONON_TIMING) || 'kokoro-v1.0-timestamped-fp32-dd4401a9-voices-v1.0' }}
 
       - name: Model i głosy (pobranie przy braku w cache, zawsze kontrola sha256)
         run: python -m eg_pipeline.audio_build models

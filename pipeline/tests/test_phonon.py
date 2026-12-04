@@ -73,3 +73,68 @@ def test_engine_voice_release(monkeypatch):
     s = {"text": "Mrs. Rachel.", "tokens": toks("Mrs.", "Rachel.")}
     k1, k2 = ab.sentence_key(s, "af_heart"), ab.sentence_key(s, "Easton", "phonon-31m")
     assert k1 != k2 and k1 == ab.sentence_key(s, "af_heart", "kokoro")
+
+
+def test_timing_mode(monkeypatch):
+    monkeypatch.delenv("EG_PHONON_TIMING", raising=False)
+    assert fa.timing_mode() == fa.TIMING_DEFAULT == "ctc-int8"
+    assert fa.timing_mode("CTC") == "ctc" and fa.timing_model("ctc") is fa.FA_MODEL
+    monkeypatch.setenv("EG_PHONON_TIMING", "ctc")
+    assert fa.timing_mode() == "ctc"
+    with pytest.raises(ValueError):
+        fa.timing_mode("attn")  # ptts nie wystawia uwagi modelu
+    assert fa.FA_MODEL_INT8["from"] == fa.FA_MODEL["file"] and fa.FA_MODEL_INT8["quant"]["reduce_range"] is True
+
+
+def test_sentence_key_depends_on_timing(monkeypatch):
+    s = {"text": "Mrs. Rachel.", "tokens": toks("Mrs.", "Rachel.")}
+    monkeypatch.setenv("EG_PHONON_TIMING", "ctc")
+    k_fp32 = ab.sentence_key(s, "Easton", "phonon-31m")
+    k_kok = ab.sentence_key(s, "af_heart", "kokoro")
+    monkeypatch.setenv("EG_PHONON_TIMING", "ctc-int8")
+    assert ab.sentence_key(s, "Easton", "phonon-31m") != k_fp32
+    assert ab.sentence_key(s, "af_heart", "kokoro") == k_kok  # Kokoro bez zmian
+
+
+def test_ensure_timing_model(monkeypatch, tmp_path):
+    fp32 = tmp_path / fa.FA_MODEL["file"]
+    fp32.write_bytes(b"fp32")
+    monkeypatch.setenv("EG_PHONON_TIMING", "ctc")
+    assert ab.ensure_timing_model(tmp_path, fp32) == fp32
+    calls = []
+
+    def fake_quant(src, dst):
+        calls.append((src, dst))
+        open(dst, "wb").write(b"int8")
+
+    monkeypatch.setattr(fa, "quantize_int8", fake_quant)
+    monkeypatch.setenv("EG_PHONON_TIMING", "ctc-int8")
+    p = ab.ensure_timing_model(tmp_path, fp32, verify=False)
+    assert p == tmp_path / fa.FA_MODEL_INT8["file"] and p.read_bytes() == b"int8" and len(calls) == 1
+    assert not list(tmp_path.glob("*.part*"))
+    ab.ensure_timing_model(tmp_path, fp32, verify=False)
+    assert len(calls) == 1  # plik pochodny z cache — bez ponownej kwantyzacji
+    with pytest.raises(RuntimeError, match="sha256"):
+        ab.ensure_timing_model(tmp_path, fp32, verify=True)  # zły plik -> usunięty
+    assert not p.exists()
+
+
+def _fp32_model():
+    import os
+    from pathlib import Path
+
+    d = Path(os.environ.get("EG_AUDIO_MODELS") or Path.home() / ".cache" / "eg-phonon").expanduser()
+    p = d / fa.FA_MODEL["file"]
+    return p if p.exists() and p.stat().st_size == fa.FA_MODEL["bytes"] else None
+
+
+@pytest.mark.skipif(_fp32_model() is None, reason="brak modelu wav2vec2 fp32 w EG_AUDIO_MODELS")
+def test_real_int8_matches_fp32(tmp_path, monkeypatch):
+    pytest.importorskip("onnx")
+    monkeypatch.setenv("EG_PHONON_TIMING", "ctc-int8")
+    p = ab.ensure_timing_model(tmp_path, _fp32_model(), verify=True)  # te same bajty co na runnerach (sha256)
+    rng = np.random.default_rng(0)
+    t = np.arange(24000 * 2) / 24000
+    x = (0.3 * np.sin(2 * np.pi * 220 * t) * (1 + np.sin(2 * np.pi * 3 * t)) + 0.01 * rng.standard_normal(len(t))).astype(np.float32)
+    a, b = fa.Aligner(_fp32_model()).logprobs(x), fa.Aligner(p).logprobs(x)
+    assert a.shape == b.shape and (a.argmax(1) == b.argmax(1)).mean() > 0.95
