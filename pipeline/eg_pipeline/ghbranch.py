@@ -135,6 +135,20 @@ class GitHubBranch:
             self._backoff(attempt)
         raise RuntimeError(f"PUT {path}: konflikty po {attempts} próbach")
 
+    def delete_file(self, path: str, message: str, attempts: int = 4) -> bool:
+        """Usunięcie pliku (np. częściowego batchNNN.partial.json po zapisaniu pełnego). Brak pliku = nic do zrobienia."""
+        for attempt in range(attempts):
+            cur, sha = self.get(path)
+            if cur is None:
+                return False
+            st, body = self._call("DELETE", self._url(path), {"message": message, "sha": sha, "branch": self.branch})
+            if st in (200, 204):
+                return True
+            if st not in CONFLICT:
+                raise RuntimeError(f"DELETE {path}: HTTP {st} {body[:200]!r}")
+            self._backoff(attempt)
+        raise RuntimeError(f"DELETE {path}: konflikty po {attempts} próbach")
+
     def update_json(self, path: str, fn: Callable[[dict | None], dict | None], message: str, attempts: int = 12) -> dict | None:
         """Odczyt-zmiana-zapis z kontrolą sha. `fn(bieżący lub None)` zwraca nowy dokument albo None (= nic do zapisu)."""
         self.ensure_branch()

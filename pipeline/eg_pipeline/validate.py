@@ -94,3 +94,8 @@ def validate_batch_manifest(manifest: dict) -> tuple[str, list[str]]:
 def validate_batch_file(doc: dict, manifest: dict | None = None) -> tuple[str, list[str]]:
     """Plik batches/NNN.json: każdy fragment rozdziału jak paczka rozdziału + zgodność z wpisem batcha w manifeście."""
     return _contract_call("validate_batch_file", doc, manifest)
+
+
+def validate_batch_partial(doc: dict, manifest: dict | None = None) -> tuple[str, list[str]]:
+    """Plik batches/NNN.partial.json (szybkie okno tekstu, od 04.12.2026): koperta batcha + `partial`, zdania okna."""
+    return _contract_call("validate_batch_partial", doc, manifest)

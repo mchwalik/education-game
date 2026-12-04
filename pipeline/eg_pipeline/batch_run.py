@@ -20,8 +20,8 @@ from pathlib import Path
 
 from . import SCHEMA_VERSION, __version__
 from .annotate import annotate_sentences, load_spacy
-from .batches import (FIRST_SENTENCES, TAIL_EXTRA, TARGET_SENTENCES, TOLERANCE, batch_filename, batch_ranges, check_plan, games_for_batch, games_split,
-                      paragraph_units, parse_batches, plan_batches, set_status, with_batches)
+from .batches import (FIRST_SENTENCES, TAIL_EXTRA, TARGET_SENTENCES, TEXT_WINDOW, TOLERANCE, batch_filename, batch_partial_filename, batch_ranges,
+                      check_plan, games_for_batch, games_split, paragraph_units, parse_batches, plan_batches, set_status, with_batches)
 from .cache import ResponseCache
 from .clean import clean_book
 from .config import LLMConfig
@@ -34,7 +34,7 @@ from .package import build_chapter_package, build_manifest, dumps, sha256_hex
 from .prompts import prompt_version
 from .segment import StanzaSegmenter, load_segment_cache, save_segment_cache, segment_chapter
 from .timing import StageTimer
-from .validate import validate_batch_file, validate_batch_manifest
+from .validate import validate_batch_file, validate_batch_manifest, validate_batch_partial
 from .verify import CANON
 
 
@@ -150,6 +150,49 @@ def _plan_only(b: dict) -> dict:
     return {k: b[k] for k in ("n", "first_sid", "last_sid", "sentences", "chapters")}
 
 
+def _window_writer(n: int, book_num: int, book_id: str, clean, client, prompt_version: str, manifest_ref, out_dir: Path, sink,
+                   report: dict, t_all: float, log):
+    """Callback `on_window` dla enrich_wave: paczki fragmentów okna -> batches/NNN.partial.json (lokalnie i na gałęzi).
+    Wywoływany w wątku okna; każdy błąd tylko w logu i raporcie (pełny batch idzie dalej normalnie)."""
+
+    def write(parts) -> None:
+        t0 = time.perf_counter()
+        report.update({"batch": n, "written": False})
+        try:
+            pkgs = []
+            for ch, sents, st in parts:
+                pkgs.append(build_chapter_package(
+                    gutenberg_id=book_num, chapter_no=ch, chapter_title=clean.chapters[ch - 1].title, text_hash=clean.text_hash,
+                    sentences=sents, state=st, model_name=client.model_name, model_version=client.model_version,
+                    prompt_version=prompt_version))
+            sids = [s["sentence_id"] for p in pkgs for s in p["sentences"]]
+            doc = {"schema_version": SCHEMA_VERSION, "book_id": book_id, "text_hash": clean.text_hash, "batch": n,
+                   "partial": {"from_sid": sids[0], "last_sid": sids[-1], "sentences": len(sids)}, "chapters": pkgs}
+            st_, errs = validate_batch_partial(doc, manifest_ref())
+            report.update({"from_sid": sids[0], "last_sid": sids[-1], "sentences": len(sids), "validation": st_})
+            if st_ == "błędy":
+                report["errors"] = errs[:5]
+                log(f"[window] plik częściowy niezgodny z kontraktem — pominięto: {'; '.join(errs[:3])}"[:400])
+                return
+            data = dumps(doc)
+            (out_dir / "batches" / batch_partial_filename(n)).write_bytes(data)
+            report["bytes"] = len(data)
+            report["built_s"] = round(time.perf_counter() - t_all, 3)
+            if sink is not None:
+                sink.put_file(book_path(book_num, "batches", batch_partial_filename(n)), data,
+                              f"książka {book_num}: batch {n} — szybkie okno {len(sids)} zdań od {sids[0]} (plik częściowy)")
+            report["written"] = True
+            report["ready_s"] = round(time.perf_counter() - t_all, 3)
+            report["write_s"] = round(time.perf_counter() - t0, 3)
+            log(f"[window] batch {n}: plik częściowy {batch_partial_filename(n)} ({len(sids)} zdań, {len(data)} B) gotowy "
+                f"po {report['ready_s']} s od startu pipeline'u")
+        except Exception as e:  # noqa: BLE001
+            report["error"] = f"{type(e).__name__}: {e}"[:300]
+            log(f"[window] błąd zapisu pliku częściowego: {report['error']}")
+
+    return write
+
+
 def run_batches(
     book_num: int,
     *,
@@ -170,6 +213,8 @@ def run_batches(
     target: int = TARGET_SENTENCES,
     first: int = FIRST_SENTENCES,
     preload_models: bool = True,
+    from_sid: str | None = None,
+    window: int | None = None,
 ):
     from .pipeline import CanonicalMismatch, RunIncomplete, RunResult, _source_dict, job_id_from_env
 
@@ -187,6 +232,7 @@ def run_batches(
     wanted: list[int] = []
     sizes: dict[int, int] = {}
     batch_timing: dict[str, float] = {}
+    window_report: dict = {}  # szybkie okno tekstu (from_sid): kiedy plik częściowy był gotowy
     client = cache = lexicon = None
     cache_path = Path(cache_dir) if cache_dir else out_dir / "llm-cache"
     lexicon_path = Path(cfg.lexicon_path) if cfg.lexicon_path else out_dir / "lexicon.json"
@@ -387,8 +433,23 @@ def run_batches(
                     sents = annotate_sentences(frecs, book_num, nlp)
                 jobs.append(ChapterJob(ch, sents, BookState(), {s.sentence_id: s for s in sents},
                                        lead=lead if k == 0 else None, games=g))
+            # Szybkie okno (od 04.12.2026, text-speedup): przeskok czytelnika do batcha bez tekstu — `from_sid` w tym batchu ->
+            # porcja `window` zdań od tego miejsca idzie osobnym, małym zapytaniem (obok reszty), a zaraz po odpowiedzi
+            # zapisujemy plik częściowy batches/NNN.partial.json (te same pola co plik batcha + `partial`; pełny plik bez zmian).
+            win_ids: set[str] | None = None
+            on_win = None
+            all_sids = [s.sentence_id for job in jobs for s in job.sents]
+            if from_sid and from_sid in all_sids and cfg.enrich_mode == "lite":
+                k0 = all_sids.index(from_sid)
+                size = max(1, int(window or TEXT_WINDOW))
+                win_ids = set(all_sids[k0 : k0 + size])
+                on_win = _window_writer(n, book_num, book_id, clean, client, PROMPT_VERSION, lambda: local_manifest, out_dir, sink,
+                                        window_report, t_all, log)
+                log(f"[window] batch {n}: szybkie okno {len(win_ids)} zdań od {from_sid}")
+            elif from_sid and n == wanted[0] and from_sid not in all_sids:
+                log(f"[window] {from_sid} nie należy do batcha {n} — bez szybkiego okna")
             with timer.stage("enrich"):
-                enrich_wave(jobs, client, cfg, cache, nlp, lexicon)
+                enrich_wave(jobs, client, cfg, cache, nlp, lexicon, window=win_ids, on_window=on_win)
             if lexicon is not None:
                 lexicon.save(lexicon_path)
             parts = []
@@ -430,6 +491,13 @@ def run_batches(
                         sink.update_json(book_path(book_num, "meta", "lexicon.json"), lambda cur: merge_lexicon(cur, lexicon.to_dict()),
                                          f"książka {book_num}, batch {n}: słownik glos")
             sync([n], "ready", None, f"książka {book_num}: batch {n} ready")
+            if window_report.get("batch") == n and window_report.get("written") and sink is not None:
+                try:  # plik częściowy nie jest już potrzebny (pełny batch ready); błąd tylko w logu
+                    with timer.stage("upload", n):
+                        sink.delete_file(book_path(book_num, "batches", batch_partial_filename(n)),
+                                         f"książka {book_num}: batch {n} — usunięto plik częściowy (pełny batch ready)")
+                except Exception as e:  # noqa: BLE001
+                    log(f"[window] nie udało się usunąć pliku częściowego: {e}"[:300])
             done.append(n)
             sentence_done += len(recs)
             batch_timing[str(n)] = round(time.perf_counter() - t0, 3)
@@ -448,6 +516,7 @@ def run_batches(
             "timing": {**timer.as_dict(), "per_batch_s": batch_timing, "wall_total_s": round(time.perf_counter() - t_all, 3)},
             "llm": client.usage.report(cfg, client.mode, mock),
             "budget": {"limit_tokens": cfg.token_budget, "used_tokens": client.usage.total},
+            **({"window": window_report} if window_report else {}),
             "model": {"name": client.model_name, "version": client.model_version},
             "prompt_version": PROMPT_VERSION, "enrich_mode": cfg.enrich_mode, "warnings": warnings,
             "schema_validation": {"status": "ok", "errors": []},

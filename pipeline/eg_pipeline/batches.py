@@ -31,6 +31,15 @@ def batch_filename(n: int) -> str:
     return f"{n:03d}.json"
 
 
+def batch_partial_filename(n: int) -> str:
+    """Plik częściowy batcha (szybkie okno tekstu od miejsca czytelnika, od 04.12.2026): batches/NNN.partial.json.
+    Osobna ścieżka = pełny plik batches/NNN.json i jego kontrakt bez zmian; plik częściowy znika po zapisaniu pełnego."""
+    return f"{n:03d}.partial.json"
+
+
+TEXT_WINDOW = 12  # domyślna liczba zdań szybkiego okna (EG_TEXT_WINDOW); = sentences_per_request -> jedna porcja zdań
+
+
 @dataclass(frozen=True)
 class Unit:
     """Akapit: rozdział, numer akapitu w rozdziale, liczba zdań, pierwsze i ostatnie sentence_id."""

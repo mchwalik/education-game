@@ -6,10 +6,15 @@ Wynik modelu jest ZAWSZE walidowany i scalany tym samym kodem — atrapa odpowia
 
 from __future__ import annotations
 
+import copy
 import json
+import os
 import random
 import re
 import sys
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 
 from .annotate import ASentence, AToken
@@ -23,8 +28,10 @@ from .validators import REGISTRY, ValidationContext, default_fit_scorer
 from .validators import apply as apply_validator
 
 try:  # prawdziwy moduł wyrównania (gałąź feat/align, W6a); do czasu scalenia — atrapa o tej samej sygnaturze
+    from . import align as _align_mod
     from .align import align_ctx
 except ImportError:  # pragma: no cover - zależy od stanu gałęzi
+    _align_mod = None
     from ._align_stub import align_ctx
 
 CONTENT_UPOS = set(LEMMA_POS)
@@ -407,15 +414,18 @@ def _before_map(sents: list[ASentence], lead: list[str] | None = None) -> dict[s
 
 def build_sentence_requests(sents: list[ASentence], chapter: int, cfg: LLMConfig,
                             chunks_out: dict | None = None, befores: dict | None = None,
-                            lead: list[str] | None = None) -> tuple[list[LLMRequest], dict]:
+                            lead: list[str] | None = None, bmap: dict | None = None, id_prefix: str = "",
+                            first_index: int = 0) -> tuple[list[LLMRequest], dict]:
+    """`bmap` (opcjonalnie): gotowa mapa kontekstu z CAŁEGO fragmentu — gdy `sents` to tylko jego część (szybkie okno od
+    miejsca czytelnika i reszta), kontekst `context_before` pierwszej porcji jest ten sam co w pełnym fragmencie."""
     n = max(1, cfg.sentences_per_request)
     chunks = [sents[i : i + n] for i in range(0, len(sents), n)]
-    bmap = _before_map(sents, lead)
+    bmap = bmap if bmap is not None else _before_map(sents, lead)
     if befores is not None:
         befores.update(bmap)
     requests, parsers = [], {}
     for ci, chunk in enumerate(chunks):
-        cid = f"s-c{chapter:02d}-{ci:04d}"
+        cid = f"s-c{chapter:02d}-{id_prefix}{first_index + ci:04d}"
         lite = cfg.enrich_mode == "lite"
         requests.append(_sentence_request(cid, chunk, cfg.max_tokens, bmap[chunk[0].sentence_id], lite))
         parsers[cid] = _parse_sentences_lite(chunk) if lite else _parse_sentences(chunk)
@@ -816,16 +826,111 @@ class ChapterJob:
     games: int | None = None
 
 
+def _window_split(jobs: list["ChapterJob"], window: set[str]) -> list[tuple[list[ASentence], list[ASentence], list[ASentence]]]:
+    """Dla każdego fragmentu: (zdania przed oknem, zdania okna, zdania po oknie) — okno = ciągły zakres zdań od miejsca czytelnika."""
+    out = []
+    for job in jobs:
+        idx = [i for i, s in enumerate(job.sents) if s.sentence_id in window]
+        if not idx:
+            out.append((list(job.sents), [], []))
+            continue
+        a, b = idx[0], idx[-1] + 1
+        out.append((job.sents[:a], job.sents[a:b], job.sents[b:]))
+    return out
+
+
+def _align_workers() -> int:
+    try:
+        return max(0, int(os.environ.get("EG_ALIGN_WORKERS") or 2))
+    except ValueError:
+        return 2
+
+
+def _install_align_prefetch(llm: LLMClient, parsers: dict, chunks: dict, skip: set | None = None,
+                            gate: threading.Event | None = None):
+    """Hak on_response: odpowiedź porcji zdań (tryb lite) -> ctx słów liczony od razu w puli wątków tła (align), równolegle
+    z czekaniem na pozostałe odpowiedzi. Zwraca funkcję sprzątającą. Tylko z prawdziwym `align_ctx` (testy z atrapą align
+    i EG_ALIGN_WORKERS=0 -> bez zmian w zachowaniu)."""
+    workers = _align_workers()
+    if not workers or _align_mod is None or align_ctx is not _align_mod.align_ctx or not hasattr(llm, "complete"):
+        return lambda: None
+    ex = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="eg-align")
+    prev = getattr(llm, "on_response", None)
+    held: list = []  # zlecenia wstrzymane do otwarcia `gate` (szybkie okno ma pierwszeństwo do CPU: runner ma 2 rdzenie)
+    hold_lock = threading.Lock()
+
+    def submit(args) -> None:
+        if gate is not None and not gate.is_set():
+            with hold_lock:
+                if not gate.is_set():
+                    held.append(args)
+                    return
+        _align_mod.prefetch_ctx(ex, *args)
+
+    def flush() -> None:
+        while True:
+            gate.wait()
+            with hold_lock:
+                todo, held[:] = list(held), []
+            for args in todo:
+                _align_mod.prefetch_ctx(ex, *args)
+            return
+
+    if gate is not None:
+        threading.Thread(target=flush, name="eg-align-gate", daemon=True).start()
+
+    def hook(rq: LLMRequest, r: LLMResponse) -> None:
+        if prev is not None:
+            prev(rq, r)
+        if rq.stage != "enrich_sentences" or r.error or not r.text or (skip and rq.custom_id in skip):
+            return  # porcje szybkiego okna liczy od razu wątek okna (bez kolejki za resztą batcha)
+        parse, chunk = parsers.get(rq.custom_id), chunks.get(rq.custom_id)
+        if parse is None or chunk is None:
+            return
+        try:
+            got = parse(rq, parse_json_text(r.text))
+        except _PARSE_ERRORS:
+            return  # zła odpowiedź: run_json i tak ją odrzuci/ponowi
+        for s in chunk:
+            e = got.get(s.sentence_id)
+            if e:
+                submit(([_core(t.t) for t in s.tokens], e["pl"], [is_content(t) for t in s.tokens]))
+
+    try:
+        llm.on_response = hook  # type: ignore[attr-defined]
+    except AttributeError:
+        ex.shutdown(wait=False)
+        return lambda: None
+
+    def done() -> None:
+        if gate is not None:
+            gate.set()
+        try:
+            llm.on_response = prev  # type: ignore[attr-defined]
+        except AttributeError:
+            pass
+        ex.shutdown(wait=True)
+
+    return done
+
+
 def enrich_wave(jobs: list[ChapterJob], llm: LLMClient, cfg: LLMConfig, cache: ResponseCache | None = None, nlp=None,
-                lexicon: Lexicon | None = None) -> None:
+                lexicon: Lexicon | None = None, window: set[str] | None = None, on_window=None) -> None:
     """Fala = kilka rozdziałów naraz: żądania zdań I gier wszystkich rozdziałów idą w JEDNYM wywołaniu (w trybie batch: jedna
     partia zamiast ≥2 kolejnych na rozdział). Żądanie gier nie zależy od odpowiedzi zdań, więc można je wysłać razem.
     Wyniki są stosowane per rozdział: najpierw zdania (gl/ctx), potem gry — jak w `enrich_chapter`.
     Tryb lite: w tym samym wywołaniu idą też żądania słownika (glosy lematów nieznanych jeszcze w `lexicon` — z całej fali,
-    każdy lemat raz); po odpowiedzi słownik jest uzupełniany, a dopiero potem stosowane są zdania (gl ze słownika)."""
+    każdy lemat raz); po odpowiedzi słownik jest uzupełniany, a dopiero potem stosowane są zdania (gl ze słownika).
+
+    Szybkie okno (od 04.12.2026, text-speedup; tylko tryb lite): `window` = identyfikatory ciągłego zakresu zdań od miejsca
+    czytelnika. Ich porcja zdań i glosy ich nowych lematów idą OSOBNYM, małym wywołaniem w wątku obok (wysłanym jako pierwsze),
+    a po odpowiedzi `on_window([(rozdział, zdania okna, stan)])` dostaje gotowe zdania okna (pl, frazy, gl, ctx) na KOPIACH —
+    wywołujący zapisuje z nich plik częściowy. Reszta batcha (pozostałe porcje, słownik, gry) idzie równolegle jak dotąd; wynik
+    końcowy składa się z odpowiedzi obu wywołań (okno nie jest wysyłane drugi raz). Te same prompty i model."""
     lite = cfg.enrich_mode == "lite"
     if lite and lexicon is None:
         lexicon = Lexicon()
+    use_window = bool(lite and window and on_window is not None and any(s.sentence_id in window for j in jobs for s in j.sents))
     requests: list[LLMRequest] = []
     parsers: dict = {}
     chunks: dict = {}
@@ -833,43 +938,139 @@ def enrich_wave(jobs: list[ChapterJob], llm: LLMClient, cfg: LLMConfig, cache: R
     lex_chunks: dict = {}
     rejected: dict = {}  # glosy odrzucone przez clean_gloss (U009) — naprawiane jednym dodatkowym żądaniem po fali
     plans = []
+    wreqs: list[LLMRequest] = []  # szybkie okno: porcje zdań okna + słownik ich nowych lematów
+    wlreqs: list[LLMRequest] = []
+    wsplits = _window_split(jobs, window or set()) if use_window else []
+    wkeys: set = set()
+    items_w: list = []
     if lite:
         items = lexicon_items([s for job in jobs for s in job.sents], lexicon)
-        lreqs, lparsers = build_lexicon_requests(items, f"c{jobs[0].chapter:02d}" if jobs else "c00", cfg, lex_chunks, rejected)
+        if use_window:
+            items_w = lexicon_items([s for _p, w, _q in wsplits for s in w], lexicon)
+            wkeys = {lex_key(a, b) for a, b, _ex in items_w}
+            items_rest = [it for it in items if lex_key(it[0], it[1]) not in wkeys]
+            wlreqs, wlparsers = build_lexicon_requests(items_w, f"w{jobs[0].chapter:02d}", cfg, lex_chunks, None)
+            parsers.update(wlparsers)
+            wreqs += wlreqs
+            lreqs, lparsers = build_lexicon_requests(items_rest, f"c{jobs[0].chapter:02d}" if jobs else "c00", cfg, lex_chunks, rejected)
+        else:
+            lreqs, lparsers = build_lexicon_requests(items, f"c{jobs[0].chapter:02d}" if jobs else "c00", cfg, lex_chunks, rejected)
         requests += lreqs
         parsers.update(lparsers)
-    for job in jobs:
-        sreqs, sparsers = build_sentence_requests(job.sents, job.chapter, cfg, chunks, befores, job.lead)
+    wjobs = []  # (job, porcje okna)
+    for k, job in enumerate(jobs):
+        if use_window:
+            pre, win, post = wsplits[k]
+            bmap = _before_map(job.sents, job.lead)
+            sreqs, sparsers = build_sentence_requests(pre, job.chapter, cfg, chunks, befores, bmap=bmap) if pre else ([], {})
+            wq, wp = build_sentence_requests(win, job.chapter, cfg, chunks, befores, bmap=bmap, id_prefix="w") if win else ([], {})
+            nq, npar = build_sentence_requests(post, job.chapter, cfg, chunks, befores, bmap=bmap,
+                                               first_index=len(sreqs)) if post else ([], {})
+            parsers.update(sparsers)
+            parsers.update(wp)
+            parsers.update(npar)
+            wreqs += wq
+            requests += sreqs + nq
+            if win:
+                wjobs.append((job, win, wq))
+            ordered = sreqs + wq + nq  # kolejność tekstu (frazy dostają indeksy w kolejności zdań)
+        else:
+            ordered, sparsers = build_sentence_requests(job.sents, job.chapter, cfg, chunks, befores, job.lead)
+            parsers.update(sparsers)
+            requests += ordered
         built = build_games_request(job.sents, job.chapter, cfg, job.games)
-        requests += sreqs
-        parsers.update(sparsers)
         if built:
             grq, gparse, cands = built
             requests.append(grq)
             parsers[grq.custom_id] = gparse
-        plans.append((job, sreqs, built))
+        plans.append((job, ordered, built))
     split = make_splitter(chunks, cfg, befores)
     if lite:
         split = make_lexicon_splitter(lex_chunks, split, rejected)
-    results = run_json(llm, requests, lambda rq, data: parsers[rq.custom_id](rq, data), cache=cache, split=split)
-    if lite:
-        model = getattr(llm, "model_version", "") or getattr(llm, "model_name", "")
-        for cid in lreqs:
-            for key, g in results[cid.custom_id].items():
-                lexicon.add(key, g, model, PROMPT_VERSION_LITE, replace=True)
-        rejected = {k: g for k, g in rejected.items() if k not in lexicon or lexicon.stale(k)}
-        if rejected:
-            fixed, warns = repair_lexicon(llm, cfg, items, rejected, f"c{jobs[0].chapter:02d}", cache)
-            for key, (g, unsure) in fixed.items():
-                lexicon.add(key, g, model, PROMPT_VERSION_LITE, replace=True, checked=unsure)
-            if jobs:
-                jobs[0].state.warnings.extend(
-                    [f"lexicon: {len(rejected)} glos w złej formie dla części mowy -> naprawa: {', '.join(sorted(rejected)[:10])}"] + warns)
-    for job, sreqs, built in plans:
+    model = getattr(llm, "model_version", "") or getattr(llm, "model_name", "")
+    gate = threading.Event() if use_window else None
+    cleanup = _install_align_prefetch(llm, parsers, chunks, {rq.custom_id for rq in wreqs}, gate) if lite else (lambda: None)
+    try:
+        win_out: dict = {}
+        th = None
+        if use_window:
+            rejected_w: dict = {}
+            wsplit = make_lexicon_splitter(lex_chunks, make_splitter(chunks, cfg, befores), rejected_w)
+            for rq in wlreqs:  # parser słownika okna zbiera odrzucone glosy do osobnego słownika (naprawa w wątku okna)
+                parsers[rq.custom_id] = _parse_lexicon(lex_chunks[rq.custom_id], rejected_w)
+
+            def window_work() -> None:
+                t0 = time.perf_counter()
+                try:
+                    res = run_json(llm, wreqs, lambda rq, data: parsers[rq.custom_id](rq, data), cache=cache, split=wsplit)
+                    win_out["results"] = res
+                    win_out["llm_s"] = round(time.perf_counter() - t0, 3)
+                    for rq in wlreqs:
+                        for key, g in res[rq.custom_id].items():
+                            lexicon.add(key, g, model, PROMPT_VERSION_LITE, replace=True)
+                    # plik częściowy NAJPIERW (glosy odrzucone przez clean_gloss są w nim puste — zwykle 0–4 lematy na batch);
+                    # naprawa glos (jedno dodatkowe żądanie) dopiero potem — trafia do pełnego batcha
+                    parts = []
+                    for job, win, wq in wjobs:
+                        wcopy = copy.deepcopy(win)  # okno na kopiach: wynik końcowy stosuje te same odpowiedzi do oryginałów
+                        st = BookState()
+                        apply_sentence_results_lite(wcopy, wq, res, st, lexicon)
+                        parts.append((job.chapter, wcopy, st))
+                    win_out["apply_s"] = round(time.perf_counter() - t0, 3)
+                    gate.set()  # okno policzone: align reszty batcha rusza z wstrzymanej kolejki
+                    try:
+                        on_window(parts)
+                    except Exception as e:  # noqa: BLE001
+                        print(f"[window] błąd zapisu okna: {type(e).__name__}: {e}"[:300], file=sys.stderr, flush=True)
+                    rej = {k: g for k, g in rejected_w.items() if k not in lexicon or lexicon.stale(k)}
+                    if rej:
+                        fixed, warns = repair_lexicon(llm, cfg, items_w, rej, f"w{jobs[0].chapter:02d}", cache)
+                        for key, (g, unsure) in fixed.items():
+                            lexicon.add(key, g, model, PROMPT_VERSION_LITE, replace=True, checked=unsure)
+                        win_out["warnings"] = [f"lexicon (okno): {len(rej)} glos w złej formie dla części mowy -> naprawa: "
+                                               f"{', '.join(sorted(rej)[:10])}"] + warns
+                    print(f"[window] odpowiedzi okna po {win_out['llm_s']} s, okno gotowe po {win_out['apply_s']} s", file=sys.stderr,
+                          flush=True)
+                except Exception as e:  # noqa: BLE001 — okno to przyspieszenie: błąd nie psuje batcha (reszta i tak liczy okno)
+                    gate.set()
+                    win_out["error"] = e
+                    print(f"[window] błąd szybkiego okna: {type(e).__name__}: {e}"[:300], file=sys.stderr, flush=True)
+
+            th = threading.Thread(target=window_work, name="eg-window", daemon=True)
+            th.start()
+        results = run_json(llm, requests, lambda rq, data: parsers[rq.custom_id](rq, data), cache=cache, split=split)
+        if th is not None:
+            th.join()
+            if "results" not in win_out:
+                if isinstance(win_out.get("error"), (StopWithPartial,)):
+                    raise win_out["error"]
+                # okno nie dostało odpowiedzi: ostatnia próba w głównym wątku (z cache — zapłacone odpowiedzi nie idą drugi raz)
+                win_out["results"] = run_json(llm, wreqs, lambda rq, data: parsers[rq.custom_id](rq, data), cache=cache, split=split)
+                for rq in wlreqs:
+                    for key, g in win_out["results"][rq.custom_id].items():
+                        lexicon.add(key, g, model, PROMPT_VERSION_LITE, replace=True)
+            results.update(win_out["results"])
+            if jobs and win_out.get("warnings"):
+                jobs[0].state.warnings.extend(win_out["warnings"])
         if lite:
-            apply_sentence_results_lite(job.sents, sreqs, results, job.state, lexicon)
-        else:
-            apply_sentence_results(job.sents, sreqs, results, job.state)
-        if built:
-            grq, _p, cands = built
-            apply_games(results[grq.custom_id], cands, job.chapter, job.state, job.by_id, nlp)
+            for cid in lreqs:
+                for key, g in results[cid.custom_id].items():
+                    lexicon.add(key, g, model, PROMPT_VERSION_LITE, replace=True)
+            rejected = {k: g for k, g in rejected.items() if k not in lexicon or lexicon.stale(k)}
+            if rejected:
+                fixed, warns = repair_lexicon(llm, cfg, items, rejected, f"c{jobs[0].chapter:02d}", cache)
+                for key, (g, unsure) in fixed.items():
+                    lexicon.add(key, g, model, PROMPT_VERSION_LITE, replace=True, checked=unsure)
+                if jobs:
+                    jobs[0].state.warnings.extend(
+                        [f"lexicon: {len(rejected)} glos w złej formie dla części mowy -> naprawa: {', '.join(sorted(rejected)[:10])}"] + warns)
+        for job, sreqs, built in plans:
+            if lite:
+                apply_sentence_results_lite(job.sents, sreqs, results, job.state, lexicon)
+            else:
+                apply_sentence_results(job.sents, sreqs, results, job.state)
+            if built:
+                grq, _p, cands = built
+                apply_games(results[grq.custom_id], cands, job.chapter, job.state, job.by_id, nlp)
+    finally:
+        cleanup()

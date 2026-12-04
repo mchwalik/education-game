@@ -458,6 +458,46 @@ def validate_batch_file(doc: Any, manifest: dict[str, Any] | None = None) -> tup
     return errors, issues
 
 
+def validate_batch_partial(doc: Any, manifest: dict[str, Any] | None = None) -> tuple[list[str], list[Issue]]:
+    """Plik częściowy batches/NNN.partial.json (szybkie okno tekstu od miejsca czytelnika, od 04.12.2026): koperta pliku batcha
+    + pole `partial` {from_sid, last_sid, sentences}; fragmenty jak w pliku batcha, ale tylko zdania okna (ciągły zakres
+    wewnątrz batcha, od `from_sid`). Bez pola `partial` dokument jest zwykłym plikiem batcha z podzbiorem zdań."""
+    if not isinstance(doc, dict) or set(doc) != {"schema_version", "book_id", "text_hash", "batch", "partial", "chapters"}:
+        return ["<root>: pola: dokładnie schema_version, book_id, text_hash, batch, partial, chapters"], []
+    p = doc["partial"]
+    errors: list[str] = []
+    if not isinstance(p, dict) or set(p) != {"from_sid", "last_sid", "sentences"} or not isinstance(p.get("sentences"), int) \
+            or p["sentences"] < 1 or not all(isinstance(p.get(k), str) for k in ("from_sid", "last_sid")):
+        return ["/partial: dokładnie {from_sid: str, last_sid: str, sentences: int ≥ 1}"], []
+    body = {k: v for k, v in doc.items() if k != "partial"}
+    errors, issues = validate_batch_file(body, None)
+    if errors:
+        return errors, issues
+    sids = [s["sentence_id"] for f in doc["chapters"] for s in f["sentences"]]
+    if not sids or sids[0] != p["from_sid"] or sids[-1] != p["last_sid"] or len(sids) != p["sentences"]:
+        issues.append({"code": "batch_partial", "path": "/partial", "message": "from_sid/last_sid/sentences ≠ zdania pliku"})
+    if manifest is not None:
+        if manifest.get("book", {}).get("book_id") != doc["book_id"] or manifest.get("book", {}).get("text_hash") != doc["text_hash"]:
+            issues.append({"code": "batch_partial", "path": "/text_hash", "message": "book_id/text_hash ≠ manifest"})
+        entry = next((b for b in manifest.get("batches") or [] if b.get("n") == doc["batch"]), None)
+        if entry is None:
+            issues.append({"code": "batch_partial", "path": "/batch", "message": "brak batcha w manifeście"})
+        elif not set(f["chapter"]["n"] for f in doc["chapters"]) <= set(entry["chapters"]):
+            issues.append({"code": "batch_partial", "path": "/chapters", "message": "rozdziały okna spoza batches[].chapters"})
+        elif sids and not (_sid_key(entry["first_sid"]) <= _sid_key(sids[0]) and _sid_key(sids[-1]) <= _sid_key(entry["last_sid"])):
+            issues.append({"code": "batch_partial", "path": "/chapters", "message": f"zdania okna poza zakresem batcha ({entry['first_sid']}..{entry['last_sid']})"})
+    return errors, issues
+
+
+def _sid_key(sid: str) -> tuple[int, int]:
+    """g45:c03:s0120 -> (3, 120) — porządek zdań w książce."""
+    try:
+        _g, c, s = sid.split(":")
+        return int(c[1:]), int(s[1:])
+    except (ValueError, AttributeError):
+        return (-1, -1)
+
+
 # --------------------------------------------------------------------------------------------
 # JSON Patch (podzbiór: add / replace / remove) i test fixtures
 # --------------------------------------------------------------------------------------------

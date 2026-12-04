@@ -29,6 +29,20 @@ from typing import Any, Callable, Protocol
 from .config import MOCK_MODEL_NAME, MODEL_PLACEHOLDER, LLMConfig
 
 CUSTOM_ID_RE = re.compile(r"^[a-zA-Z0-9_-]{1,64}$")
+_T_ORIGIN = time.perf_counter()  # punkt zero czasów w `Usage.timings` (start procesu)
+
+
+def _notify(client: Any, rq: "LLMRequest", r: "LLMResponse") -> None:
+    """Hak `client.on_response(rq, r)` (od 04.12.2026): wywoływany zaraz po KAŻDEJ odpowiedzi, zanim skończy się całe wywołanie
+    `complete` — np. wyrównanie słów (align) liczy się w tle już w czasie oczekiwania na pozostałe odpowiedzi. Błąd haka
+    nigdy nie psuje przebiegu (wynik i tak przechodzi zwykłą ścieżką)."""
+    cb = getattr(client, "on_response", None)
+    if cb is None:
+        return
+    try:
+        cb(rq, r)
+    except Exception as e:  # noqa: BLE001
+        print(f"[llm] on_response {rq.custom_id}: {type(e).__name__}: {e}"[:200], file=sys.stderr, flush=True)
 
 
 class LLMError(RuntimeError):
@@ -297,6 +311,8 @@ class Usage:
     truncated_output_tokens: int = 0  # tokeny wyjścia uciętych odpowiedzi — zapłacone i wyrzucone (żądanie idzie do podziału)
     truncated: list[dict] = field(default_factory=list)  # szczegóły pierwszych TRUNCATED_LIST_MAX ucięć
     raw_samples: list[dict] = field(default_factory=list)  # pierwsze RAW_SAMPLES_MAX surowe odpowiedzi (diagnostyka)
+    # od 04.12.2026 (text-speedup): czas każdego żądania (zegar ścienny wysłanie -> odpowiedź), do pomiaru ścieżki krytycznej
+    timings: list[dict] = field(default_factory=list)
     _raw_lock: threading.Lock = field(default_factory=threading.Lock, repr=False, compare=False)
 
     def note_raw(self, custom_id: str, stage: str, message: Any) -> None:
@@ -307,6 +323,15 @@ class Usage:
                 self.raw_samples.append(raw_sample(custom_id, stage, message))
             except Exception as e:  # noqa: BLE001 — diagnostyka nigdy nie psuje przebiegu
                 self.raw_samples.append({"custom_id": custom_id, "stage": stage, "error": f"{type(e).__name__}: {e}"[:300]})
+
+    def note_timing(self, rq: "LLMRequest", r: "LLMResponse", t0: float, t1: float) -> None:
+        """Czas jednego żądania (perf_counter początku i końca). Log w jednej linii + wpis do raportu (`llm.timings`)."""
+        rec = {"custom_id": rq.custom_id, "stage": rq.stage, "s": round(t1 - t0, 2), "t0": round(t0 - _T_ORIGIN, 2),
+               "t1": round(t1 - _T_ORIGIN, 2), "out": r.output_tokens, "in": r.input_tokens, "error": bool(r.error)}
+        with self._raw_lock:
+            self.timings.append(rec)
+        err = "" if not r.error else (", limit max_tokens" if _is_truncated(r) else f", błąd: {str(r.error)[:80]}")
+        print(f"[llm] {rq.custom_id} {rq.stage}: {rec['s']} s, out {r.output_tokens} tok{err}", file=sys.stderr, flush=True)
 
     def add(self, r: LLMResponse, stage: str, rq: LLMRequest | None = None, model: str = "") -> None:
         self.requests += 1
@@ -385,6 +410,10 @@ class Usage:
             "estimated_cost": cost,
             "cost_note": note,
         }
+        if self.timings:
+            secs = sorted(x["s"] for x in self.timings)
+            rep["request_seconds"] = {"count": len(secs), "min": secs[0], "median": secs[len(secs) // 2], "max": secs[-1]}
+            rep["timings"] = sorted(self.timings, key=lambda x: x["t0"])
         if cost is not None:
             rep["cost_unit"] = "waluta cen z konfiguracji (EG_PRICE_*)"
         return rep
@@ -452,6 +481,11 @@ class AnthropicSyncClient:
         self.settings_tag = settings_tag(cfg)
         self.usage = Usage(settings=self.settings_tag)
         self.deadline: float | None = None  # time.monotonic() końca przebiegu (ustawia pipeline)
+        # od 04.12.2026: blokada i rezerwa budżetu wspólne dla klienta — dwa wywołania `complete` mogą iść naraz z różnych wątków
+        # (szybkie okno tekstu od miejsca czytelnika równolegle z resztą batcha)
+        self._lock = threading.Lock()
+        self._reserved = [0]
+        self.on_response: Callable[[LLMRequest, LLMResponse], None] | None = None
 
     RETRY_ERRORS = ("RateLimitError", "OverloadedError", "InternalServerError", "APIConnectionError", "APITimeoutError")
 
@@ -493,8 +527,8 @@ class AnthropicSyncClient:
         więc równoległość nie pozwala go przekroczyć. Limit czasu / budżet: nowych żądań nie wysyłamy, czekamy na
         wysłane i zgłaszamy przerwanie z kompletem gotowych odpowiedzi (partial)."""
         budget = require_budget(self.cfg)
-        lock = threading.Lock()
-        reserved = [0]
+        lock = self._lock
+        reserved = self._reserved
         stop: list[Exception] = []
         results: dict[int, LLMResponse] = {}
 
@@ -512,11 +546,15 @@ class AnthropicSyncClient:
                         used=self.usage.total, estimate=est, budget=budget, requests=1, custom_id=rq.custom_id))
                     return
                 reserved[0] += est
+            t0 = time.perf_counter()
             r = self._call(rq)
+            t1 = time.perf_counter()
             with lock:
                 reserved[0] -= est
                 self.usage.add(r, rq.stage, rq, self.model_version or self.cfg.model)
                 results[i] = r
+            self.usage.note_timing(rq, r, t0, t1)
+            _notify(self, rq, r)
 
         with ThreadPoolExecutor(max_workers=n) as ex:
             list(ex.map(lambda p: one(*p), enumerate(requests)))
@@ -534,6 +572,7 @@ class AnthropicSyncClient:
             if self.deadline is not None and time.monotonic() > self.deadline:
                 raise DeadlineReached("limit czasu przebiegu — przerwano przed kolejnym żądaniem (wznów przebieg)", partial)
             _check_budget(self.usage, self.cfg, [rq], partial)
+            t0 = time.perf_counter()
             try:
                 msg = self._client.messages.create(
                     model=self.cfg.model,
@@ -549,8 +588,12 @@ class AnthropicSyncClient:
                 r = LLMResponse(rq.custom_id, text, err, **_usage_of(msg))
             except Exception as e:  # noqa: BLE001 — błąd API nie zatrzymuje całego rozdziału od razu
                 r = LLMResponse(rq.custom_id, None, f"{type(e).__name__}: {e}")
-            self.usage.add(r, rq.stage, rq, self.model_version or self.cfg.model)
+            t1 = time.perf_counter()
+            with self._lock:
+                self.usage.add(r, rq.stage, rq, self.model_version or self.cfg.model)
+            self.usage.note_timing(rq, r, t0, t1)
             out.append(r)
+            _notify(self, rq, r)
         return out
 
 
@@ -702,6 +745,8 @@ class MockLLM:
 
     def __init__(self) -> None:
         self.usage = Usage()
+        self._lock = threading.Lock()
+        self.on_response: Callable[[LLMRequest, LLMResponse], None] | None = None
 
     def complete(self, requests: list[LLMRequest]) -> list[LLMResponse]:
         from .mock_data import mock_answer
@@ -710,8 +755,10 @@ class MockLLM:
         for rq in requests:
             payload = json.loads(rq.user)
             r = LLMResponse(rq.custom_id, json.dumps(mock_answer(payload), ensure_ascii=False))
-            self.usage.add(r, rq.stage, rq, self.model_name)
+            with self._lock:  # atrapa też bywa wołana z dwóch wątków (szybkie okno + reszta batcha)
+                self.usage.add(r, rq.stage, rq, self.model_name)
             out.append(r)
+            _notify(self, rq, r)
         return out
 
 
