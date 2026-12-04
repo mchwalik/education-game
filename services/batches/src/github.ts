@@ -133,11 +133,12 @@ export async function dispatchAudio(
   doFetch: Fetcher,
   bookNum: string,
   range: string,
+  fromSid?: string,
 ): Promise<DispatchResult> {
-  return dispatchWorkflow(cfg, token, doFetch, cfg.audioWorkflow, {
-    book: bookNum,
-    batches: range,
-  });
+  // from_sid (szybki start): audio.yml najpierw nagrywa kilka zdań od miejsca czytelnika (meta partial)
+  const inputs: Record<string, string> = { book: bookNum, batches: range };
+  if (fromSid) inputs.from_sid = fromSid;
+  return dispatchWorkflow(cfg, token, doFetch, cfg.audioWorkflow, inputs);
 }
 
 async function dispatchWorkflow(

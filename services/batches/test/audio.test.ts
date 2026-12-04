@@ -280,7 +280,12 @@ describe('zlecanie audio', () => {
     // batch 1 (gotowy tekstowo, bez audio) uzupełnia audio.yml
     const a = dispatchesOf(t, 'audio.yml');
     expect(a.map((c) => c.body)).toEqual([
-      { ref: 'main', inputs: { book: t.book, batches: '1' }, return_run_details: true },
+      // szybki start: czytelnik jest w batchu 1 (tekst gotowy) -> from_sid
+      {
+        ref: 'main',
+        inputs: { book: t.book, batches: '1', from_sid: `g${t.book}:c01:s0010` },
+        return_run_details: true,
+      },
     ]);
   });
 
@@ -316,7 +321,7 @@ describe('zlecanie audio', () => {
     expect(j1.audio).toMatchObject({ requested: [2, 4], deferred: [5], limited: 'daily_audio' });
     expect(dispatchesOf(t, 'audio.yml').map((c) => (c.body as { inputs: unknown }).inputs)).toEqual(
       [
-        { book: t.book, batches: '2' },
+        { book: t.book, batches: '2', from_sid: `g${t.book}:c02:s0010` }, // batch czytelnika: szybki start
         { book: t.book, batches: '4' },
       ],
     );

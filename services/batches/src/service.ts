@@ -338,7 +338,9 @@ export class Service {
     const r = await this.dispatchPending(num, k, p, token, false);
     if (this.cfg.audioEnabled) {
       await this.checkAudioRuns(num, batches).catch(() => undefined);
-      r.audio = await this.dispatchAudioBackfill(num, batches, k, token, r);
+      // szybki start tylko, gdy czytelnik jest w batchu z gotowym tekstem (k = kSid)
+      const fromSid = sid && k === kSid ? String(sentenceId) : undefined;
+      r.audio = await this.dispatchAudioBackfill(num, batches, k, token, r, fromSid);
     }
     const runInfo = chk.retried.length ? { retried: chk.retried } : {};
     return k < kSid ? { ...r, ...runInfo, k_reported: kSid } : { ...r, ...runInfo };
@@ -440,6 +442,7 @@ export class Service {
     k: number,
     token: string,
     text: ProgressResult,
+    fromSid?: string,
   ): Promise<AudioProgress> {
     const out: AudioProgress = text.audio ?? emptyAudio();
     const now = this.deps.now();
@@ -455,7 +458,15 @@ export class Service {
     });
     const settle: AudioSettleItem[] = [];
     for (const range of ar.ranges) {
-      const d = await dispatchAudio(this.cfg, token, this.deps.fetch, num, range);
+      const withReader = fromSid !== undefined && expandRange(range).includes(k);
+      const d = await dispatchAudio(
+        this.cfg,
+        token,
+        this.deps.fetch,
+        num,
+        range,
+        withReader ? fromSid : undefined,
+      );
       settle.push({ range, batches: expandRange(range), ok: d.ok, runId: d.runId, via: 'audio' });
       if (d.ok) {
         out.runs.push({ range, run_id: d.runId });
