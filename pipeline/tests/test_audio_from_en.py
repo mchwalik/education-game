@@ -213,3 +213,13 @@ def test_workflows_audio_from_en():
     names = [st.get("name", "") for st in quick["steps"]]
     # model i biblioteki MP3 przed syntezą (czekanie na tekst dopiero w kroku syntezy, po załadowaniu modelu)
     assert names.index("Model i głosy (pobranie przy braku w cache, zawsze kontrola sha256)") < names.index("Synteza okna od miejsca czytelnika")
+    # etap 1: pierwsze zdania (EG_AUDIO_QUICK_FIRST, domyślnie 2) publikowane przed resztą okna; etap 2 z tekstu etapu 1
+    first = quick["steps"][names.index("Szybki start — pierwsze zdania (etap 1)")]
+    assert names.index("Szybki start — pierwsze zdania (etap 1)") < names.index("Synteza okna od miejsca czytelnika")
+    assert "steps.t.outputs.text == 'wait'" in first["if"] and "EG_AUDIO_QUICK_FIRST" in first["env"]["QUICK_FIRST"]
+    for k in ("--text-wait", "partial-ok", "gh release upload", "publish --book", "--partial", "restore=true"):
+        assert k in first["run"], k
+    st2 = quick["steps"][names.index("Synteza okna od miejsca czytelnika")]
+    assert "steps.first.outputs.stop != 'true'" in st2["if"] and "--batch-file" in st2["run"]
+    restore = quick["steps"][names.index("Przywróć pełny plik w release")]
+    assert "steps.first.outputs.restore == 'true'" in restore["if"]
