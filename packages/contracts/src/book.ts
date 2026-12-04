@@ -261,7 +261,9 @@ export const ManifestBatch = obj({
   }),
   status: BatchStatus,
   audio: opt(BatchAudioStatus),
-  audio_bytes: opt(int({ minimum: 0, description: 'Bajty pliku `b<NNN>.mp3` (gdy `audio` = `ready`).' })),
+  audio_bytes: opt(
+    int({ minimum: 0, description: 'Bajty pliku `b<NNN>.mp3` (gdy `audio` = `ready`).' }),
+  ),
 });
 
 export const BookManifest = obj(
