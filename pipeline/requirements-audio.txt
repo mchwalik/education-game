@@ -1,0 +1,10 @@
+# Osobne, lekkie środowisko audio (workflow audio.yml, ~/.venv-eg-audio) — bez torcha i reszty pipeline'u tekstu.
+# Zweryfikowane 04.12.2026 (Python 3.13, 2 rdzenie): kokoro-onnx 0.6.1 (MIT) + onnxruntime 1.32.0 (MIT);
+# phonemizer 3.6.0 i espeakng-loader 0.2.4 (biblioteka espeak-ng w kole, GPL-3.0) — narzędzie w CI, nie dystrybuowane.
+# Model (Kokoro-82M v1.0 fp32, eksport timestamped, Apache-2.0) i głosy pobiera `python -m eg_pipeline.audio_build models`
+# (adresy i sha256 w audio_build.py), cache Actions po wersji modelu.
+kokoro-onnx==0.6.1
+onnxruntime==1.32.0
+phonemizer==3.6.0
+espeakng-loader==0.2.4
+numpy==2.5.3

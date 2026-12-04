@@ -1,0 +1,843 @@
+"""Audio Kokoro dla batchy książki (KONTRAKT-AUDIO, 04.12.2026).
+
+Jednostka = zdanie z `books/<num>/batches/NNN.json`. Tekst do syntezy = pole `text` zdania (aplikacja czyta ten sam tekst:
+czytanie.html `speechText()` = tokeny złączone jak `text`, bez `_`, `--` -> pauza). Normalizacje tylko po stronie syntezy
+(`speech_text`): `_kursywa_` -> `kursywa`, `--` -> „ — ”, skróty typu „Mrs.” bez kropki (inaczej Kokoro robi po nich pauzę
+jak po końcu zdania), homograf `read` w narracji -> ɹˈɛd.
+
+Silnik: kokoro-onnx (MIT) z modelem Kokoro-82M v1.0 fp32 w eksporcie *timestamped* (onnx-community, Apache-2.0): te same wagi
+co `kokoro-v1.0.onnx` (identyczny przebieg fali, sprawdzone 04.12.2026), plus wyjście `durations` = liczba ramek na fonem.
+Timingi wyrazów: fonemy zdania (espeak całego zdania — naturalna prozodia) dopasowane do fonemów pojedynczych wyrazów
+(`difflib`, bez akcentów) -> każdy fonem ma indeks tokenu `ti` -> czas wyrazu = od pierwszego do ostatniego fonemu.
+Każdy token zdania dostaje [ti, start, end]; gdy dopasowanie jest słabe, `words: null`.
+
+Kodowanie: każde zdanie osobno, MP3 CBR 32 kbps, mono, 24 kHz (MPEG-2 Layer III: ramka 576 próbek = 96 B, bez paddingu),
+bez ID3/Xing, bez rezerwuaru bitów -> każdy wycinek b0..b1 dekoduje się samodzielnie; plik batcha = konkatenacja bajtów zdań.
+Opóźnienie kodera+dekodera (LAME 576 + 529 = 1105 próbek przy dekodowaniu bez nagłówka LAME) jest mierzone na starcie
+(`measure_encoder_delay`), zapisywane w `encoder_delay` i dodane do czasów wyrazów; `dur` = ramki × 576 / 24000 (dokładnie
+tyle próbek daje dekoder, więc w trybie ciągłym zdanie i zaczyna się w sumie `dur` poprzednich).
+
+Polecenia (workflow `.github/workflows/audio.yml`):
+    python3 -m eg_pipeline.audio_build check  --book 45 --batch 3 [--force]     # strażnik (bez zależności spoza stdlib)
+    python3 -m eg_pipeline.audio_build status --book 45 --batches 3 --to processing [--only-from pending,failed]
+    python -m eg_pipeline.audio_build models  [--dir ~/.cache/eg-kokoro]          # pobranie + sha256
+    python -m eg_pipeline.audio_build build   --book 45 --batch 3 --out out/audio [--batch-file f.json] [--verify]
+    python3 -m eg_pipeline.audio_build publish --book 45 --batch 3 --out out/audio  # audio/NNN.json + manifest ready
+Zmienne: EG_VOICE (domyślnie af_heart), EG_AUDIO_MODELS, EG_AUDIO_CACHE, EG_AUDIO_DEADLINE_SECONDS, GH_TOKEN, REPO, TARGET_BRANCH.
+"""
+
+from __future__ import annotations
+
+import argparse
+import difflib
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+
+from .batches import batch_filename, parse_batches
+
+# --- stałe kontraktu ----------------------------------------------------------------------------------------------------
+SAMPLE_RATE = 24000
+BITRATE = 32000
+FRAME_SAMPLES = 576  # MPEG-2 Layer III
+FRAME_BYTES = 72 * BITRATE // SAMPLE_RATE  # 96 B, bez bitu paddingu (72 × 32000 / 24000 jest całkowite)
+DEFAULT_VOICE = "af_heart"
+SPEED = 1.0
+TAIL_SILENCE_S = 0.30  # pauza po zdaniu (tryb ciągły brzmi jak lektor; wycinek pojedynczego zdania nie kończy się ucięciem)
+AUDIO_STATUSES = ("pending", "processing", "ready", "failed")
+# Wersja normalizacji tekstu, słownika homografów, dopasowania wyrazów i ustawień kodera: zmiana -> nowe klucze cache zdań.
+AUDIO_VERSION = 2
+
+MODEL = {
+    "id": "kokoro-82m-v1.0-timestamped-fp32@dd4401a9",
+    "file": "kokoro-v1.0-timestamped-fp32.onnx",
+    "url": "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX-timestamped/resolve/"
+           "dd4401a9add81ac692d20e240d22ec9dda82cc29/onnx/model.onnx",
+    "sha256": "651ea8291843a92276a4a003581a215cb07d15e47dde6fcfb1b768f9a1682054",
+    "bytes": 325532171,
+}
+VOICES = {
+    "id": "voices-v1.0",
+    "file": "voices-v1.0.bin",
+    "url": "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin",
+    "sha256": "bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d",
+    "bytes": 28214398,
+}
+
+FFMPEG_ENCODE = ["-c:a", "libmp3lame", "-b:a", "32k", "-ar", str(SAMPLE_RATE), "-ac", "1", "-reservoir", "0",
+                 "-write_xing", "0", "-id3v2_version", "0", "-write_id3v1", "0", "-f", "mp3"]
+
+
+def log(msg: str) -> None:
+    print(msg, file=sys.stderr, flush=True)
+
+
+def asset_name(n: int) -> str:
+    return f"b{n:03d}.mp3"
+
+
+def release_tag(num: int | str) -> str:
+    return f"audio-g{num}"
+
+
+def meta_path(num: int | str, n: int) -> str:
+    return f"books/{num}/audio/{batch_filename(n)}"
+
+
+# --- normalizacja tekstu ------------------------------------------------------------------------------------------------
+ABBREVIATIONS = {"mr", "mrs", "messrs", "dr", "st", "mme", "mlle", "prof", "rev", "capt", "col", "gen", "jr", "sr", "lt", "sgt"}
+_ABBR_RE = re.compile(r"\b(" + "|".join(sorted(ABBREVIATIONS, key=len, reverse=True)) + r")\.", re.IGNORECASE)
+_PUNCT_EDGE = re.compile(r"^[^\w']+|[^\w']+$")
+
+
+def speech_text(text: str) -> str:
+    """Tekst zdania -> tekst do syntezy (jak speechText() aplikacji + kropki skrótów)."""
+    s = text.replace("_", "").replace("--", " — ")
+    s = _ABBR_RE.sub(lambda m: m.group(1), s)
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def token_word(tok: dict) -> str:
+    """Wyraz tokenu do fonemizacji pojedynczej (bez interpunkcji na brzegach, bez `_`)."""
+    w = str(tok.get("t", "")).replace("_", "")
+    w = _PUNCT_EDGE.sub("", w).strip("'")
+    return w
+
+
+# --- homografy ----------------------------------------------------------------------------------------------------------
+# Wymowy w alfabecie fonemów Kokoro (espeak en-us + akcent). Reguła: `read` jako czasownik w narracji (książki są w czasie
+# przeszłym) = ɹˈɛd, chyba że stoi po słowie wymuszającym bezokolicznik/teraźniejszość (to, will, can, do, ...).
+_PRESENT_TRIGGERS = {"to", "will", "would", "shall", "should", "can", "could", "may", "might", "must", "do", "does", "don't",
+                     "doesn't", "i'll", "you'll", "we'll", "they'll", "he'll", "she'll", "let", "let's", "cannot", "can't",
+                     "won't", "wouldn't", "couldn't", "shouldn't", "mustn't", "i", "you", "we", "they"}
+HOMOGRAPH_PAST = {"read": "ɹˈɛd"}
+
+
+def homograph_overrides(tokens: list[dict]) -> dict[int, str]:
+    """{indeks tokenu: fonemy} dla wyrazów, których wymowę espeak zgaduje źle."""
+    out: dict[int, str] = {}
+    for i, t in enumerate(tokens):
+        w = token_word(t).lower()
+        if w not in HOMOGRAPH_PAST or (t.get("upos") not in (None, "VERB", "AUX")):
+            continue
+        prev = [token_word(tokens[j]).lower() for j in range(max(0, i - 2), i)]
+        if prev and prev[-1] in _PRESENT_TRIGGERS:
+            continue
+        if len(prev) == 2 and prev[-2] in ("to", "will", "would", "can", "could", "must") and prev[-1] in ("not", "never", "always"):
+            continue
+        out[i] = HOMOGRAPH_PAST[w]
+    return out
+
+
+# --- dopasowanie fonemów zdania do tokenów ------------------------------------------------------------------------------
+STRESS = "ˈˌ"
+PUNCT = set(";:,.!?¡¿—…\"«»“”()[]-–'’ ")
+
+
+def _is_phone(c: str) -> bool:
+    return c not in PUNCT and c not in STRESS and not c.isspace()
+
+
+def label_phonemes(sentence_ph: str, word_ph: list[str]) -> tuple[list[int | None], float]:
+    """Etykieta (indeks tokenu) dla każdego znaku fonemów zdania; interpunkcja/spacje = None.
+
+    Fonemy całego zdania (espeak skleja wyrazy: „was a” -> wʌzɐ, zmienia słabe formy) porównujemy z konkatenacją fonemów
+    pojedynczych wyrazów, bez akcentów. Zwraca też podobieństwo (0..1) jako miarę jakości dopasowania.
+    """
+    a_chars: list[str] = []
+    a_lab: list[int] = []
+    for wi, ph in enumerate(word_ph):
+        for c in ph:
+            if _is_phone(c):
+                a_chars.append(c)
+                a_lab.append(wi)
+    b_idx = [i for i, c in enumerate(sentence_ph) if _is_phone(c)]
+    b_chars = [sentence_ph[i] for i in b_idx]
+    labels: list[int | None] = [None] * len(sentence_ph)
+    if not a_chars or not b_chars:
+        return labels, 0.0
+    sm = difflib.SequenceMatcher(None, a_chars, b_chars, autojunk=False)
+    blab: list[int | None] = [None] * len(b_chars)
+    for op, i1, i2, j1, j2 in sm.get_opcodes():
+        if op in ("equal", "replace"):
+            for j in range(j1, j2):
+                i = i1 + (j - j1) * (i2 - i1) // (j2 - j1)
+                blab[j] = a_lab[min(i, i2 - 1)]
+        # insert: fonem bez odpowiednika w wyrazach -> etykieta sąsiada (niżej); delete: nic do zrobienia
+    last = None
+    for j in range(len(blab)):  # wstawki -> poprzedni wyraz; początek -> następny
+        if blab[j] is None:
+            blab[j] = last
+        else:
+            last = blab[j] = max(blab[j], last) if last is not None else blab[j]  # monotoniczność
+    nxt = None
+    for j in range(len(blab) - 1, -1, -1):
+        if blab[j] is None:
+            blab[j] = nxt
+        else:
+            nxt = blab[j]
+    for j, i in enumerate(b_idx):
+        labels[i] = blab[j]
+    for i in range(len(sentence_ph) - 2, -1, -1):  # akcent należy do wyrazu następnego fonemu
+        if sentence_ph[i] in STRESS and labels[i + 1] is not None:
+            labels[i] = labels[i + 1]
+    return labels, sm.ratio()
+
+
+def apply_overrides(sentence_ph: str, labels: list[int | None], overrides: dict[int, str]) -> tuple[str, list[int | None]]:
+    """Podmienia fonemy wskazanych tokenów (homografy); interpunkcja i spacje zostają."""
+    if not overrides:
+        return sentence_ph, labels
+    out_c: list[str] = []
+    out_l: list[int | None] = []
+    done: set[int] = set()
+    for c, lab in zip(sentence_ph, labels):
+        if lab in overrides and (_is_phone(c) or c in STRESS):
+            if lab not in done:
+                done.add(lab)
+                out_c.extend(overrides[lab])
+                out_l.extend([lab] * len(overrides[lab]))
+            continue
+        out_c.append(c)
+        out_l.append(lab)
+    return "".join(out_c), out_l
+
+
+def match_timings(chars: str, timed: list[tuple[str, float, float]]) -> list[tuple[float, float] | None]:
+    """Czas każdego znaku `chars` z listy (fonem, start, koniec) syntezatora — ta lista to podciąg `chars` (kokoro-onnx
+    gubi tylko spacje na granicach okien i znaki spoza słownika)."""
+    out: list[tuple[float, float] | None] = [None] * len(chars)
+    i = 0
+    for ph, s, e in timed:
+        j = i
+        while j < len(chars) and chars[j] != ph:
+            j += 1
+        if j == len(chars):
+            continue  # fonem bez pary (nie powinno się zdarzyć) — pomijamy, nie przesuwamy wskaźnika
+        out[j] = (s, e)
+        i = j + 1
+    return out
+
+
+def word_times(labels: list[int | None], times: list[tuple[float, float] | None], n_tokens: int,
+               ) -> tuple[list[list[float]], int]:
+    """[[ti, start, end]] dla KAŻDEGO tokenu (sekundy od początku audio syntezy) + liczba tokenów bez własnych fonemów
+    (np. czysta interpunkcja albo wyraz wchłonięty przez sąsiada: dostają odcinek zerowy na granicy sąsiadów)."""
+    span: list[list[float] | None] = [None] * n_tokens
+    for lab, t in zip(labels, times):
+        if lab is None or t is None or not (0 <= lab < n_tokens):
+            continue
+        cur = span[lab]
+        if cur is None:
+            span[lab] = [t[0], t[1]]
+        else:
+            cur[0] = min(cur[0], t[0])
+            cur[1] = max(cur[1], t[1])
+    missing = sum(1 for s in span if s is None)
+    out: list[list[float]] = []
+    prev_end = 0.0
+    for ti in range(n_tokens):
+        s = span[ti]
+        if s is None:
+            nxt = next((span[k][0] for k in range(ti + 1, n_tokens) if span[k] is not None), None)
+            at = prev_end if nxt is None else min(prev_end, nxt)
+            s = [at, at]
+        s = [max(s[0], 0.0), max(s[1], s[0])]
+        out.append([ti, s[0], s[1]])
+        prev_end = s[1]
+    return out, missing
+
+
+# --- MP3 ----------------------------------------------------------------------------------------------------------------
+def ffmpeg_bin() -> str:
+    b = shutil.which("ffmpeg")
+    if not b:
+        raise RuntimeError("brak ffmpeg w PATH (apt-get install ffmpeg)")
+    return b
+
+
+def encode_mp3(samples) -> bytes:
+    """float32 mono 24 kHz -> MP3 CBR 32k (bez ID3/Xing/rezerwuaru). Długość = wielokrotność ramki 96 B."""
+    import numpy as np
+
+    pcm = np.ascontiguousarray(samples, dtype="<f4").tobytes()
+    p = subprocess.run([ffmpeg_bin(), "-hide_banner", "-loglevel", "error", "-f", "f32le", "-ar", str(SAMPLE_RATE), "-ac", "1",
+                        "-i", "pipe:0", *FFMPEG_ENCODE, "pipe:1"], input=pcm, capture_output=True, check=False)
+    if p.returncode != 0:
+        raise RuntimeError(f"ffmpeg (kodowanie): {p.stderr.decode(errors='replace')[-400:]}")
+    check_frames(p.stdout)
+    return p.stdout
+
+
+def decode_mp3(data: bytes):
+    """MP3 -> float32 mono 24 kHz (ffmpeg, bez przycinania opóźnienia — tak jak dekoder bez nagłówka LAME)."""
+    import numpy as np
+
+    p = subprocess.run([ffmpeg_bin(), "-hide_banner", "-loglevel", "error", "-f", "mp3", "-i", "pipe:0", "-f", "f32le", "-ac", "1",
+                        "-ar", str(SAMPLE_RATE), "pipe:1"], input=data, capture_output=True, check=False)
+    if p.returncode != 0:
+        raise RuntimeError(f"ffmpeg (dekodowanie): {p.stderr.decode(errors='replace')[-400:]}")
+    return np.frombuffer(p.stdout, dtype="<f4")
+
+
+def check_frames(data: bytes) -> int:
+    """Sprawdza, że dane to same ramki MPEG-2 Layer III 32 kbps 24 kHz mono po 96 B, bez rezerwuaru
+    (main_data_begin = 0 w każdej ramce). Zwraca liczbę ramek."""
+    if not data or len(data) % FRAME_BYTES:
+        raise ValueError(f"MP3: długość {len(data)} B nie jest wielokrotnością ramki {FRAME_BYTES} B")
+    for off in range(0, len(data), FRAME_BYTES):
+        h = data[off:off + 4]
+        # 0xFFF3 = sync + MPEG-2 + Layer III + bez CRC; 0x44 = 32 kbps (indeks 4) + 24 kHz (indeks 1) + bez paddingu
+        if h[0] != 0xFF or h[1] != 0xF3 or h[2] != 0x44 or (h[3] >> 6) != 3:
+            raise ValueError(f"MP3: nieoczekiwany nagłówek ramki w bajcie {off}: {h.hex()}")
+        if data[off + 4] != 0:  # MPEG-2 mono: pierwsze 8 bitów side info = main_data_begin
+            raise ValueError(f"MP3: ramka w bajcie {off} korzysta z rezerwuaru bitów")
+    return len(data) // FRAME_BYTES
+
+
+def frames_duration(nbytes: int) -> float:
+    return nbytes // FRAME_BYTES * FRAME_SAMPLES / SAMPLE_RATE
+
+
+def measure_encoder_delay() -> int:
+    """Opóźnienie (próbki) między wejściem kodera a wyjściem dekodera ffmpeg: impuls w znanym miejscu."""
+    import numpy as np
+
+    x = np.zeros(SAMPLE_RATE // 4, dtype=np.float32)
+    pos = 1000
+    x[pos] = 0.9
+    y = decode_mp3(encode_mp3(x))
+    return int(np.argmax(np.abs(y))) - pos
+
+
+# --- modele -------------------------------------------------------------------------------------------------------------
+def models_dir() -> Path:
+    return Path(os.environ.get("EG_AUDIO_MODELS") or Path.home() / ".cache" / "eg-kokoro").expanduser()
+
+
+def _sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def ensure_models(d: Path | None = None, verify: bool = True) -> tuple[Path, Path]:
+    d = Path(d).expanduser() if d else models_dir()
+    d.mkdir(parents=True, exist_ok=True)
+    paths = []
+    for spec in (MODEL, VOICES):
+        p = d / spec["file"]
+        if not p.exists() or p.stat().st_size != spec["bytes"]:
+            log(f"[audio] pobieram {spec['file']} ({spec['bytes'] / 1e6:.0f} MB)")
+            tmp = p.with_suffix(p.suffix + ".part")
+            for attempt in range(4):
+                try:
+                    req = urllib.request.Request(spec["url"], headers={"User-Agent": "eg-pipeline"})
+                    with urllib.request.urlopen(req, timeout=120) as r, open(tmp, "wb") as fh:
+                        shutil.copyfileobj(r, fh, 1 << 20)
+                    break
+                except OSError as e:
+                    if attempt == 3:
+                        raise RuntimeError(f"pobieranie {spec['url']}: {e}") from e
+                    time.sleep(3 + 5 * attempt)
+            tmp.replace(p)
+        if verify:
+            got = _sha256(p)
+            if got != spec["sha256"]:
+                p.unlink(missing_ok=True)
+                raise RuntimeError(f"{spec['file']}: sha256 {got} ≠ {spec['sha256']}")
+        paths.append(p)
+    return paths[0], paths[1]
+
+
+# --- silnik -------------------------------------------------------------------------------------------------------------
+class Engine:
+    """Proces rezydentny: model ładowany raz na job."""
+
+    def __init__(self, model_path: Path, voices_path: Path, voice: str = DEFAULT_VOICE) -> None:
+        from kokoro_onnx import Kokoro
+
+        self.k = Kokoro(str(model_path), str(voices_path))
+        outs = [o.name for o in self.k.sess.get_outputs()]
+        if len(outs) < 2:
+            raise RuntimeError(f"model bez wyjścia durations (wyjścia: {outs}) — potrzebny eksport timestamped")
+        self.k.has_timings = True  # kokoro-onnx szuka wyjścia „duration”; eksport onnx-community nazywa je „durations”
+        if voice not in self.k.voices:
+            raise ValueError(f"nieznany głos {voice!r}")
+        self.voice = voice
+        self.vocab = self.k.tokenizer.vocab
+
+    def phonemize_sentence(self, text: str) -> str:
+        return " ".join(self.k.tokenizer.phonemize(text, "en-us").split())
+
+    def phonemize_words(self, words: list[str]) -> list[str]:
+        """Fonemy pojedynczych wyrazów, jedno wywołanie espeak; puste wejście -> ''."""
+        import phonemizer
+        from kokoro_onnx.tokenizer import _espeak_lock
+
+        idx = [i for i, w in enumerate(words) if w]
+        out = [""] * len(words)
+        if not idx:
+            return out
+        with _espeak_lock:
+            res = phonemizer.phonemize([words[i] for i in idx], "en-us", preserve_punctuation=False, with_stress=True)
+        if len(res) != len(idx):  # phonemizer pomija wejścia dające pusty wynik — wtedy wyraz po wyrazie
+            with _espeak_lock:
+                res = [phonemizer.phonemize(words[i], "en-us", preserve_punctuation=False, with_stress=True) for i in idx]
+        for i, r in zip(idx, res):
+            out[i] = "".join(c for c in r if c in self.vocab).strip()
+        return out
+
+    def synth(self, phonemes: str):
+        audio, sr, timings = self.k.create_timed(phonemes, self.voice, speed=SPEED, is_phonemes=True)
+        if sr != SAMPLE_RATE:
+            raise RuntimeError(f"Kokoro: częstotliwość {sr} ≠ {SAMPLE_RATE}")
+        return audio, [(t.phoneme, t.start, t.end) for t in timings]
+
+
+SNAP_FIRST_S = 0.12
+QUIET_DB = -35.0  # ramka 10 ms ciszej niż szczyt zdania o tyle = cisza (przycinanie brzegów wyrazów)
+
+
+def tighten(words: list[list[float]], audio, sr: int = SAMPLE_RATE, frame_s: float = 0.01) -> list[list[float]]:
+    """Zwęża [start, end] wyrazów do części głośnej: czas fonemu ostatniego przed interpunkcją obejmuje też pauzę, którą
+    Kokoro/kokoro-onnx dokłada po znaku — bez tego podświetlenie i wycięcie wyrazu ciągnęłyby się przez ciszę.
+    Tylko zwęża (nigdy nie poszerza); wyraz bez głośnych ramek zostaje bez zmian."""
+    import numpy as np
+
+    f = max(1, int(frame_s * sr))
+    n = len(audio) // f
+    if n == 0:
+        return words
+    rms = np.sqrt((np.asarray(audio[: n * f], dtype=np.float32).reshape(n, f) ** 2).mean(1))
+    loud = rms > float(rms.max()) * 10 ** (QUIET_DB / 20)
+    out = []
+    for ti, a, b in words:
+        i0, i1 = int(a / frame_s), min(n, int(np.ceil(b / frame_s)))
+        idx = np.nonzero(loud[i0:i1])[0]
+        if len(idx) and b > a:
+            na, nb = max(a, (i0 + idx[0]) * frame_s), min(b, (i0 + idx[-1] + 1) * frame_s)
+            if nb > na:
+                a, b = na, nb
+        out.append([ti, a, b])
+    # początek mowy: czasy z `durations` bywają o kilkadziesiąt ms spóźnione względem pierwszego głośnego dźwięku —
+    # pierwszy wyraz zaczynamy od początku mowy (gdy jest nie dalej niż SNAP_FIRST_S przed nim)
+    first = next((w for w in out if w[2] > w[1]), None)
+    if first is not None and loud.any():
+        onset = int(np.argmax(loud)) * frame_s
+        if onset < first[1] and first[1] - onset <= SNAP_FIRST_S:
+            first[1] = onset
+    return out
+
+
+@dataclass
+class SentenceAudio:
+    mp3: bytes
+    words: list[list[float]] | None  # czasy od początku audio syntezy (bez opóźnienia kodera)
+    phonemes: str = ""
+    quality: dict = field(default_factory=dict)
+
+
+MIN_RATIO = 0.55  # podobieństwo fonemów zdania i wyrazów poniżej -> words: null
+MAX_MISSING = 0.2  # odsetek tokenów bez własnych fonemów powyżej -> words: null
+
+
+def synth_sentence(engine: Engine, sentence: dict) -> tuple[object, list[list[float]] | None, str, dict]:
+    import numpy as np
+
+    tokens = sentence.get("tokens") or []
+    ph = engine.phonemize_sentence(speech_text(sentence["text"]))
+    if not ph:
+        raise RuntimeError(f"{sentence.get('sentence_id')}: brak fonemów")
+    wph = engine.phonemize_words([token_word(t) for t in tokens])
+    labels, ratio = label_phonemes(ph, wph)
+    ph2, labels2 = apply_overrides(ph, labels, homograph_overrides(tokens))
+    audio, timed = engine.synth(ph2)
+    times = match_timings(ph2, timed)
+    words, missing = word_times(labels2, times, len(tokens))
+    content = sum(1 for w in wph if w)
+    q = {"ratio": round(ratio, 3), "missing": missing, "tokens": len(tokens)}
+    if not tokens or ratio < MIN_RATIO or missing > max(1, MAX_MISSING * max(content, 1)):
+        words = None
+    else:
+        words = tighten(words, audio)
+    audio = np.concatenate([np.asarray(audio, dtype=np.float32), np.zeros(int(TAIL_SILENCE_S * SAMPLE_RATE), dtype=np.float32)])
+    return audio, words, ph2, q
+
+
+# --- batch --------------------------------------------------------------------------------------------------------------
+def sentences_of(batch: dict) -> list[dict]:
+    return [s for ch in batch.get("chapters") or [] for s in ch.get("sentences") or []]
+
+
+def sentence_key(sentence: dict, voice: str) -> str:
+    tokens = [t.get("t") for t in sentence.get("tokens") or []]
+    raw = json.dumps({"v": AUDIO_VERSION, "model": MODEL["id"], "voices": VOICES["id"], "voice": voice, "speed": SPEED,
+                      "enc": FFMPEG_ENCODE, "tail": TAIL_SILENCE_S, "text": sentence["text"], "tokens": tokens,
+                      "upos": [t.get("upos") for t in sentence.get("tokens") or []]}, ensure_ascii=False, sort_keys=True)
+    return hashlib.sha256(raw.encode()).hexdigest()
+
+
+def cache_root() -> Path:
+    return Path(os.environ.get("EG_AUDIO_CACHE") or Path.home() / ".cache" / "eg-audio" / "sent").expanduser()
+
+
+class DeadlineReached(Exception):
+    pass
+
+
+def build_batch(batch: dict, num: int | str, n: int, engine: Engine | None, voice: str, cache_dir: Path | None = None,
+                delay_samples: int | None = None, deadline: float | None = None) -> tuple[bytes, dict, dict]:
+    """Zwraca (bajty pliku bNNN.mp3, metadane audio/NNN.json, raport). Zdania z cache nie są syntetyzowane ponownie.
+    `deadline` (time.time()) — po jego przekroczeniu DeadlineReached (gotowe zdania zostają w cache)."""
+    cache_dir = (Path(cache_dir).expanduser() if cache_dir else cache_root()) / voice
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    sents = sentences_of(batch)
+    if not sents:
+        raise ValueError("batch bez zdań")
+    delay = measure_encoder_delay() if delay_samples is None else delay_samples
+    t0 = time.time()
+    stats = {"sentences": len(sents), "cached": 0, "synth_s": 0.0, "audio_s": 0.0, "words_null": 0, "low_ratio": []}
+    pending: dict[str, object] = {}
+    pool = ThreadPoolExecutor(max_workers=1)  # kodowanie ffmpeg równolegle z syntezą następnego zdania
+
+    def store(key: str, audio, words, ph, q):
+        mp3 = encode_mp3(audio)
+        (cache_dir / f"{key}.json").write_text(json.dumps({"words": words, "phonemes": ph, "q": q}, ensure_ascii=False))
+        tmp = cache_dir / f"{key}.mp3.part"
+        tmp.write_bytes(mp3)
+        tmp.replace(cache_dir / f"{key}.mp3")
+
+    try:
+        keys = []
+        for s in sents:
+            key = sentence_key(s, voice)
+            keys.append(key)
+            if (cache_dir / f"{key}.mp3").exists() and (cache_dir / f"{key}.json").exists():
+                stats["cached"] += 1
+                continue
+            if deadline and time.time() > deadline:
+                raise DeadlineReached(f"limit czasu: gotowe {len(keys) - 1}/{len(sents)} zdań (zapisane w cache)")
+            if engine is None:
+                raise RuntimeError("brak silnika, a zdanie nie jest w cache")
+            a = time.time()
+            audio, words, ph, q = synth_sentence(engine, s)
+            stats["synth_s"] += time.time() - a
+            pending[key] = pool.submit(store, key, audio, words, ph, q)
+            if len(pending) > 2:
+                for k in list(pending)[:-2]:
+                    pending.pop(k).result()
+        for f in pending.values():
+            f.result()
+    finally:
+        pool.shutdown(wait=True)
+
+    parts: list[bytes] = []
+    out_sents: list[dict] = []
+    pos = 0
+    dsec = delay / SAMPLE_RATE
+    for s, key in zip(sents, keys):
+        mp3 = (cache_dir / f"{key}.mp3").read_bytes()
+        info = json.loads((cache_dir / f"{key}.json").read_text())
+        check_frames(mp3)
+        dur = frames_duration(len(mp3))
+        words = info.get("words")
+        if words is not None:
+            words = [[int(w[0]), round(min(w[1] + dsec, dur), 3), round(min(w[2] + dsec, dur), 3)] for w in words]
+        else:
+            stats["words_null"] += 1
+        q = info.get("q") or {}
+        if q.get("ratio", 1) < 0.8:
+            stats["low_ratio"].append([s["sentence_id"], q.get("ratio")])
+        out_sents.append({"sid": s["sentence_id"], "b0": pos, "b1": pos + len(mp3), "dur": round(dur, 3), "words": words})
+        parts.append(mp3)
+        pos += len(mp3)
+        stats["audio_s"] += dur
+    data = b"".join(parts)
+    meta = {"v": 1, "book": str(num), "n": int(n), "voice": voice, "format": "mp3", "bitrate": BITRATE,
+            "sample_rate": SAMPLE_RATE, "bytes": len(data), "asset": asset_name(n), "release": release_tag(num),
+            "sentences": out_sents, "created": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "encoder_delay": round(dsec, 6), "engine": {"model": MODEL["id"], "speed": SPEED, "audio_version": AUDIO_VERSION}}
+    stats["synth_s"] = round(stats["synth_s"], 1)
+    stats["audio_s"] = round(stats["audio_s"], 1)
+    stats["wall_s"] = round(time.time() - t0, 1)
+    stats["bytes"] = len(data)
+    stats["encoder_delay_samples"] = delay
+    return data, meta, stats
+
+
+# --- walidacja metadanych i pliku ---------------------------------------------------------------------------------------
+META_KEYS = {"v", "book", "n", "voice", "format", "bitrate", "sample_rate", "bytes", "asset", "release", "sentences", "created"}
+SID_RE = re.compile(r"^g[1-9][0-9]*:c[0-9]{2,}:s[0-9]{4,}$")
+
+
+def validate_meta(meta: dict, batch: dict | None = None) -> list[str]:
+    """Zgodność z KONTRAKTEM-AUDIO (pola wymagane; dodatkowe: encoder_delay, engine). Pusta lista = OK."""
+    err: list[str] = []
+    miss = META_KEYS - set(meta)
+    if miss:
+        err.append(f"brak pól: {sorted(miss)}")
+        return err
+    if meta["v"] != 1 or meta["format"] != "mp3" or meta["bitrate"] != BITRATE or meta["sample_rate"] != SAMPLE_RATE:
+        err.append("v/format/bitrate/sample_rate niezgodne z kontraktem")
+    if not isinstance(meta["book"], str) or not meta["book"].isdigit():
+        err.append("book: numer jako tekst")
+    if meta["asset"] != asset_name(meta["n"]) or meta["release"] != release_tag(meta["book"]):
+        err.append("asset/release niezgodne z n/book")
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", str(meta["created"])):
+        err.append("created: ISO 8601 UTC")
+    pos = 0
+    toks = {s["sentence_id"]: len(s.get("tokens") or []) for s in sentences_of(batch)} if batch else None
+    if toks is not None and [s.get("sid") for s in meta["sentences"]] != list(toks):
+        err.append("sentences: inna lista/kolejność sid niż w batchu")
+    for i, s in enumerate(meta["sentences"]):
+        p = f"sentences[{i}]"
+        if set(s) != {"sid", "b0", "b1", "dur", "words"}:
+            err.append(f"{p}: pola sid,b0,b1,dur,words")
+            continue
+        if not SID_RE.match(str(s["sid"])):
+            err.append(f"{p}.sid")
+        if s["b0"] != pos or s["b1"] <= s["b0"] or (s["b1"] - s["b0"]) % FRAME_BYTES:
+            err.append(f"{p}: b0/b1 nieciągłe albo nie na granicy ramki")
+        pos = s["b1"]
+        if abs(s["dur"] - frames_duration(s["b1"] - s["b0"])) > 0.0011:
+            err.append(f"{p}.dur ≠ ramki × 576 / 24000")
+        w = s["words"]
+        if w is None:
+            continue
+        if toks is not None and len(w) != toks.get(s["sid"], -1):
+            err.append(f"{p}.words: {len(w)} wpisów ≠ {toks.get(s['sid'])} tokenów")
+        last = 0.0
+        for k, e in enumerate(w):
+            if not (isinstance(e, list) and len(e) == 3 and e[0] == k and 0 <= e[1] <= e[2] <= s["dur"] + 1e-6):
+                err.append(f"{p}.words[{k}]: [ti, start, end] w granicach zdania")
+                break
+            if e[1] + 1e-6 < last - 0.05:
+                err.append(f"{p}.words[{k}]: czasy cofają się")
+                break
+            last = max(last, e[1])
+    if pos != meta["bytes"]:
+        err.append(f"bytes {meta['bytes']} ≠ suma wycinków {pos}")
+    return err
+
+
+PRE_ONSET_TOLERANCE_S = 0.06  # głośna mowa wcześniej niż tyle przed pierwszym wyrazem = błąd czasów
+
+
+def verify_audio(data: bytes, meta: dict) -> dict:
+    """Każdy wycinek b0..b1 dekodowany SAMODZIELNIE (ffmpeg): liczba próbek = ramki × 576, niecisza, mowa po opóźnieniu."""
+    import numpy as np
+
+    check_frames(data)
+    bad: list[str] = []
+    peaks = []
+    for s in meta["sentences"]:
+        y = decode_mp3(data[s["b0"]:s["b1"]])
+        exp = (s["b1"] - s["b0"]) // FRAME_BYTES * FRAME_SAMPLES
+        if len(y) != exp:
+            bad.append(f"{s['sid']}: {len(y)} próbek ≠ {exp}")
+            continue
+        peak = float(np.abs(y).max()) if len(y) else 0.0
+        peaks.append(peak)
+        if peak < 0.02:
+            bad.append(f"{s['sid']}: cisza")
+        if s["words"]:
+            first = s["words"][0][1]
+            pre = y[: int(max(first - PRE_ONSET_TOLERANCE_S, 0) * SAMPLE_RATE)]
+            if len(pre) and float(np.abs(pre).max()) > 0.5 * peak:
+                bad.append(f"{s['sid']}: głośny dźwięk przed pierwszym wyrazem")
+    whole = decode_mp3(data)
+    return {"slices_ok": len(meta["sentences"]) - len(bad), "slices": len(meta["sentences"]), "errors": bad,
+            "whole_s": round(len(whole) / SAMPLE_RATE, 3), "sum_dur_s": round(sum(s["dur"] for s in meta["sentences"]), 3),
+            "min_peak": round(min(peaks), 3) if peaks else None}
+
+
+# --- manifest (status audio) --------------------------------------------------------------------------------------------
+def audio_updater(ns: list[int], to: str, only_from: tuple[str, ...] | None = None, nbytes: int | None = None,
+                  text_hash: str | None = None):
+    """Funkcja dla GitHubBranch.update_json: pole `audio` (+ `audio_bytes` przy ready) wskazanych batchy.
+    Brak pola = pending. None = nic do zapisu."""
+    if to not in AUDIO_STATUSES:
+        raise ValueError(f"nieznany status audio: {to}")
+
+    def fn(m: dict | None) -> dict | None:
+        if not m or not m.get("batches"):
+            return None
+        if text_hash and m.get("book", {}).get("text_hash") != text_hash:
+            return None
+        changed = False
+        for b in m["batches"]:
+            if b.get("n") not in ns or (only_from is not None and b.get("audio", "pending") not in only_from):
+                continue
+            before = (b.get("audio"), b.get("audio_bytes"))
+            b["audio"] = to
+            if to == "ready" and nbytes is not None:
+                b["audio_bytes"] = int(nbytes)
+            elif to != "ready":
+                b.pop("audio_bytes", None)
+            changed |= before != (b.get("audio"), b.get("audio_bytes"))
+        return m if changed else None
+    return fn
+
+
+def _gh_output(**kw: str) -> None:
+    out = os.environ.get("GITHUB_OUTPUT")
+    if out:
+        with open(out, "a", encoding="utf-8") as fh:
+            for k, v in kw.items():
+                fh.write(f"{k}={v}\n")
+
+
+def cmd_check(br, num: int, n: int, force: bool) -> int:
+    """skip=true, gdy: batch nie ma jeszcze tekstu (status ≠ ready) albo audio już ready (bez --force)."""
+    try:
+        m, _ = br.get_json(f"books/{num}/manifest.json")
+    except (RuntimeError, ValueError) as e:
+        log(f"[audio] check: {e} — przetwarzam")
+        _gh_output(skip="false", reason="error")
+        return 0
+    b = next((x for x in (m or {}).get("batches") or [] if x.get("n") == n), None)
+    if b is None or b.get("status") != "ready":
+        reason = "brak batcha w manifeście" if b is None else f"tekst batcha: {b.get('status')}"
+        print(f"[audio] książka {num} batch {n}: {reason} — pomijam (audio dopiero po tekście)")
+        _gh_output(skip="true", reason="text-not-ready")
+        return 0
+    if b.get("audio") == "ready" and not force:
+        print(f"[audio] książka {num} batch {n}: audio już ready — pomijam (bez kosztu)")
+        _gh_output(skip="true", reason="audio-ready")
+        return 0
+    print(f"[audio] książka {num} batch {n}: do zrobienia (audio: {b.get('audio', 'pending')})")
+    _gh_output(skip="false", reason="todo", text_hash=str((m.get("book") or {}).get("text_hash", "")))
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(prog="eg_pipeline.audio_build", description="Audio Kokoro dla batchy (KONTRAKT-AUDIO)")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    c = sub.add_parser("check", help="strażnik: skip=true|false do GITHUB_OUTPUT")
+    c.add_argument("--book", type=int, required=True)
+    c.add_argument("--batch", type=int, required=True)
+    c.add_argument("--force", action="store_true")
+    s = sub.add_parser("status", help="pole audio w manifeście na gałęzi")
+    s.add_argument("--book", type=int, required=True)
+    s.add_argument("--batches", required=True)
+    s.add_argument("--to", required=True, choices=AUDIO_STATUSES)
+    s.add_argument("--only-from", default="")
+    mo = sub.add_parser("models", help="pobierz model i głosy (sha256)")
+    mo.add_argument("--dir", type=Path)
+    b = sub.add_parser("build", help="synteza + MP3 + metadane (lokalnie, bez uploadu)")
+    b.add_argument("--book", type=int, required=True)
+    b.add_argument("--batch", type=int, required=True)
+    b.add_argument("--out", type=Path, default=Path("out/audio"))
+    b.add_argument("--batch-file", type=Path, help="lokalny batches/NNN.json (domyślnie z gałęzi przez Contents API)")
+    b.add_argument("--voice", default="")
+    b.add_argument("--models", type=Path)
+    b.add_argument("--cache", type=Path)
+    b.add_argument("--verify", action="store_true", help="dekoduj każdy wycinek osobno i sprawdź")
+    pu = sub.add_parser("publish", help="audio/NNN.json na gałąź + manifest audio=ready")
+    pu.add_argument("--book", type=int, required=True)
+    pu.add_argument("--batch", type=int, required=True)
+    pu.add_argument("--out", type=Path, default=Path("out/audio"))
+    a = p.parse_args(argv)
+
+    if a.cmd == "models":
+        mp, vp = ensure_models(a.dir)
+        print(f"[audio] modele OK: {mp} ({mp.stat().st_size} B), {vp} ({vp.stat().st_size} B)")
+        return 0
+
+    from .ghbranch import GitHubBranch, book_path
+
+    if a.cmd == "check":
+        return cmd_check(GitHubBranch.from_env(), a.book, a.batch, a.force)
+
+    if a.cmd == "status":
+        br = GitHubBranch.from_env()
+        path = book_path(a.book, "manifest.json")
+        cur, _ = br.get_json(path)
+        if not cur or not cur.get("batches"):
+            print(f"[audio] {path}: brak manifestu z batchami — nic do zmiany")
+            return 0
+        ns = parse_batches(a.batches, len(cur["batches"]))
+        only = tuple(x for x in a.only_from.split(",") if x) or None
+        br.update_json(path, audio_updater(ns, a.to, only), f"książka {a.book}: audio batchy {a.batches} -> {a.to}")
+        print(f"[audio] {path}: audio batchy {ns} -> {a.to}")
+        return 0
+
+    out: Path = a.out
+    if a.cmd == "build":
+        voice = a.voice or os.environ.get("EG_VOICE") or DEFAULT_VOICE
+        if not re.fullmatch(r"[a-z]{2}_[a-z]+", voice):
+            print(f"BŁĄD: niepoprawny głos {voice!r}", file=sys.stderr)
+            return 2
+        if a.batch_file:
+            batch = json.loads(a.batch_file.read_text(encoding="utf-8"))
+        else:
+            data, _ = GitHubBranch.from_env().get(book_path(a.book, "batches", batch_filename(a.batch)))
+            if data is None:
+                print(f"BŁĄD: brak books/{a.book}/batches/{batch_filename(a.batch)} na gałęzi", file=sys.stderr)
+                return 1
+            batch = json.loads(data)
+        t0 = time.time()
+        mp, vp = ensure_models(a.models)
+        engine = Engine(mp, vp, voice)
+        load_s = time.time() - t0
+        dl = float(os.environ.get("EG_AUDIO_DEADLINE_SECONDS") or 0)
+        try:
+            data, meta, stats = build_batch(batch, a.book, a.batch, engine, voice, a.cache,
+                                            deadline=(time.time() + dl) if dl > 0 else None)
+        except DeadlineReached as e:
+            print(f"WZNOWIENIE: {e}", file=sys.stderr)
+            return 3
+        errs = validate_meta(meta, batch)
+        if errs:
+            print("BŁĄD: metadane niezgodne z kontraktem: " + "; ".join(errs[:5]), file=sys.stderr)
+            return 1
+        out.mkdir(parents=True, exist_ok=True)
+        (out / asset_name(a.batch)).write_bytes(data)
+        (out / batch_filename(a.batch)).write_text(json.dumps(meta, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+        stats["model_load_s"] = round(load_s, 1)
+        if a.verify:
+            stats["verify"] = verify_audio(data, meta)
+            if stats["verify"]["errors"]:
+                print(json.dumps(stats, ensure_ascii=False, indent=1))
+                print("BŁĄD: weryfikacja wycinków: " + "; ".join(stats["verify"]["errors"][:5]), file=sys.stderr)
+                return 1
+        (out / f"report-{a.batch:03d}.json").write_text(json.dumps(stats, ensure_ascii=False, indent=1), encoding="utf-8")
+        print(json.dumps(stats, ensure_ascii=False, indent=1))
+        return 0
+
+    if a.cmd == "publish":
+        meta = json.loads((out / batch_filename(a.batch)).read_text(encoding="utf-8"))
+        if meta.get("n") != a.batch or meta.get("book") != str(a.book):
+            print("BŁĄD: metadane z innego batcha/książki", file=sys.stderr)
+            return 2
+        asset = out / asset_name(a.batch)
+        if not asset.exists() or asset.stat().st_size != meta["bytes"]:
+            print(f"BŁĄD: {asset} nie ma {meta['bytes']} B (meta.bytes) — Worker oznaczyłby audio jako nieaktualne", file=sys.stderr)
+            return 1
+        # kolejność (uzgodniona z Workerem): asset w release (krok workflow) -> audio/NNN.json -> manifest audio=ready
+        br = GitHubBranch.from_env()
+        br.put_file(meta_path(a.book, a.batch), json.dumps(meta, ensure_ascii=False, separators=(",", ":")).encode("utf-8"),
+                    f"książka {a.book}: audio batcha {a.batch} ({meta['bytes']} B)")
+        br.update_json(book_path(a.book, "manifest.json"), audio_updater([a.batch], "ready", nbytes=meta["bytes"]),
+                       f"książka {a.book}: audio batcha {a.batch} -> ready")
+        print(f"[audio] {meta_path(a.book, a.batch)} zapisane; manifest: audio batcha {a.batch} = ready ({meta['bytes']} B)")
+        return 0
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

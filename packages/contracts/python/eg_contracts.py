@@ -343,6 +343,12 @@ def _sid_key(sid: Any) -> tuple[int, int] | None:
     return (p[1], p[2]) if p else None
 
 
+BATCH_CORE_FIELDS = frozenset({"n", "first_sid", "last_sid", "sentences", "chapters", "status"})
+# audio Kokoro (KONTRAKT-AUDIO 04.12.2026): status nagrania batcha + rozmiar pliku; pola opcjonalne
+BATCH_AUDIO_FIELDS = frozenset({"audio", "audio_bytes"})
+BATCH_AUDIO_STATUSES = ("pending", "processing", "ready", "failed")
+
+
 def check_batch_manifest(m: dict[str, Any]) -> list[Issue]:
     """Reguły pól batchy: numeracja 1..N, rosnące i rozłączne zakresy zdań, statusy, liczniki i progress_pct."""
     issues: list[Issue] = []
@@ -361,9 +367,13 @@ def check_batch_manifest(m: dict[str, Any]) -> list[Issue]:
     chapter_ns = {c["n"] for c in m.get("chapters", []) if isinstance(c, dict)}
     for i, b in enumerate(bs):
         p = f"/batches/{i}"
-        if not isinstance(b, dict) or set(b) != {"n", "first_sid", "last_sid", "sentences", "chapters", "status"}:
-            add(p, "pola batcha: dokładnie n, first_sid, last_sid, sentences, chapters, status")
+        if not isinstance(b, dict) or not BATCH_CORE_FIELDS <= set(b) or not set(b) <= BATCH_CORE_FIELDS | BATCH_AUDIO_FIELDS:
+            add(p, "pola batcha: n, first_sid, last_sid, sentences, chapters, status (+ opcjonalnie audio, audio_bytes)")
             continue
+        if "audio" in b and b["audio"] not in BATCH_AUDIO_STATUSES:
+            add(f"{p}/audio", f"audio ∈ {BATCH_AUDIO_STATUSES}")
+        if "audio_bytes" in b and (not isinstance(b["audio_bytes"], int) or isinstance(b["audio_bytes"], bool) or b["audio_bytes"] < 0):
+            add(f"{p}/audio_bytes", "liczba bajtów ≥ 0")
         if b["n"] != i + 1:
             add(f"{p}/n", f"oczekiwano {i + 1}")
         a, z = _sid_key(b["first_sid"]), _sid_key(b["last_sid"])
