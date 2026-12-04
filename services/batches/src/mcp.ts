@@ -66,7 +66,8 @@ export const TOOLS = [
     title: 'Pobierz batch',
     description:
       'Zwraca plik batcha NNN.json jako tekst, w kawałkach: pole chunk + next_offset (null = koniec). ' +
-      'Aplikacja skleja kawałki i parsuje JSON.',
+      'Aplikacja skleja kawałki i parsuje JSON. partial=true: plik częściowy NNN.partial.json (okno zdań od miejsca ' +
+      'czytelnika po przeskoku; partial.en_only = sam angielski, bez tłumaczeń) albo błąd batch_partial_not_found.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -76,6 +77,11 @@ export const TOOLS = [
           type: 'integer',
           minimum: 0,
           description: 'Początek kawałka (znaki); domyślnie 0.',
+        },
+        partial: {
+          type: 'boolean',
+          description:
+            'true = plik częściowy NNN.partial.json (okno po przeskoku); domyślnie false.',
         },
       },
       required: ['book', 'n'],
@@ -315,7 +321,10 @@ async function callTool(name: string, args: Record<string, unknown>, svc: Servic
       return toolOk({ book_id: `gutenberg:${num}`, etag: m.etag, manifest, worker });
     }
     case 'book_batch': {
-      const b = await svc.batchText(num, args.n);
+      if (args.partial !== undefined && typeof args.partial !== 'boolean')
+        throw new ServiceError('bad_partial', 400, 'partial: true albo false.');
+      const part = args.partial === true;
+      const b = await svc.batchText(num, args.n, part);
       const off = args.offset === undefined ? 0 : args.offset;
       if (typeof off !== 'number' || !Number.isInteger(off) || off < 0 || off > b.body.length) {
         throw new ServiceError('bad_offset', 400, 'Niepoprawny offset.');
@@ -324,6 +333,7 @@ async function callTool(name: string, args: Record<string, unknown>, svc: Servic
       return toolOk({
         book_id: `gutenberg:${num}`,
         batch: args.n as number,
+        ...(part ? { partial: true } : {}),
         etag: b.etag,
         offset: off,
         next_offset: end < b.body.length ? end : null,

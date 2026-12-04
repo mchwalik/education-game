@@ -17,6 +17,8 @@ export default tseslint.config(
       '**/public/misaki/**',
       'docs/mockup/**',
       'pipeline/**',
+      // pliki artefaktu claude.ai (dokładne kopie publikowanych plików, własne testy Playwright w artifact-kokoro/test)
+      'artifact-kokoro/**',
     ],
   },
   js.configs.recommended,

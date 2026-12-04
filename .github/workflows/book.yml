@@ -644,6 +644,24 @@ jobs:
   # Audio TTS (silnik domyślny audio.yml: Phonon 31m) dla batchy z tego przebiegu (KONTRAKT-AUDIO 04.12.2026): reusable workflow audio.yml, po całej macierzy
   # `build`. Strażnik w audio.yml pomija batche bez gotowego tekstu (błąd buildu) i batche z audio już ready, więc
   # `always()` jest bezpieczne; błąd audio nie zmienia statusu tekstu (osobne pole `audio` w manifeście).
+  # audio-from-en (04.12.2026): przeskok czytelnika (from_sid) — szybki start audio (8 zdań od miejsca czytelnika)
+  # RÓWNOLEGLE z `build`, zależny tylko od `params`: przygotowuje środowisko i model, czeka na plik częściowy z samym
+  # angielskim (build zapisuje go zaraz po segmentacji i anotacji, przed zapytaniami do modelu językowego) i syntetyzuje
+  # okno — pierwszy dźwięk bez czekania na tłumaczenie i pełny batch. sentence_id i tokeny = te same co w pełnym NNN.json.
+  audio_quick:
+    needs: params
+    if: needs.params.outputs.mode == 'batches' && needs.params.outputs.audio == 'true' && (github.event.client_payload.from_sid || inputs.from_sid || '') != ''
+    permissions:
+      contents: write
+    uses: ./.github/workflows/audio.yml
+    with:
+      book: ${{ needs.params.outputs.num }}
+      batches: ${{ join(fromJSON(needs.params.outputs.chapters), ',') }}
+      target_branch: ${{ needs.params.outputs.target }}
+      from_sid: ${{ github.event.client_payload.from_sid || inputs.from_sid || '' }}
+      wait_text: true
+      quick_only: true
+
   audio:
     needs: [params, build]
     if: always() && needs.params.result == 'success' && needs.params.outputs.mode == 'batches' && needs.params.outputs.audio == 'true'
@@ -654,5 +672,5 @@ jobs:
       book: ${{ needs.params.outputs.num }}
       batches: ${{ join(fromJSON(needs.params.outputs.chapters), ',') }}
       target_branch: ${{ needs.params.outputs.target }}
-      # przeskok czytelnika (Worker, 04.12.2026): od razu kilka zdań od jego miejsca (job quick w audio.yml)
-      from_sid: ${{ github.event.client_payload.from_sid || inputs.from_sid || '' }}
+      # przeskok czytelnika: szybki start robi już `audio_quick` (równolegle z tekstem) — tu tylko pełne batche
+      from_sid: ''

@@ -1,0 +1,59 @@
+<!doctype html><html><head><meta charset="utf-8"><title>EG.audio test</title>
+<script>
+/* Atrapa konektora „Education game batches” zachowująca się jak Worker (services/batches/src/service.ts):
+   book_audio sprawdza rozmiar assetu z meta.bytes (audio_stale), zwraca total i etag assetu. */
+(function(){
+  var SENT = 10, CLIP = 30000;
+  function clip(i){ var u = new Uint8Array(CLIP); for(var j = 0; j < CLIP; j++) u[j] = (i * 37 + (j % 251)) & 255; return u; }
+  function file(from, to){                       // sklejone klipy zdań from..to (1-based, włącznie) + meta.sentences
+    var n = to - from + 1, u = new Uint8Array(n * CLIP), ss = [];
+    for(var i = from; i <= to; i++){
+      var off = (i - from) * CLIP; u.set(clip(i), off);
+      ss.push({sid: 'g45:c1:s' + i, b0: off, b1: off + CLIP, dur: 1.25, words: [[0, 0.1, 0.4]]});
+    }
+    return {u: u, ss: ss};
+  }
+  var S = window.__srv = {
+    calls: [], clip: clip, audio: 'processing', meta: null, asset: null, assetEtag: '', hold: false, held: [],
+    setPartial: function(fromSid, k){ var f = file(fromSid, Math.min(SENT, fromSid + k - 1));
+      S.asset = f.u; S.assetEtag = 'W/p' + fromSid;
+      S.meta = {v: 1, book: '45', n: 1, voice: 'af', format: 'mp3', bitrate: 32, sample_rate: 24000, bytes: f.u.length,
+                asset: 'b001.mp3', release: 'audio-g45', sentences: f.ss, created: '2026-12-04T10:00:0' + fromSid + 'Z',
+                encoder_delay: 0.046, partial: true}; },
+    fullAsset: function(){ var f = file(1, SENT); S.asset = f.u; S.assetEtag = 'W/full'; S.fullSs = f.ss; },
+    fullMeta: function(){ S.meta = {v: 1, book: '45', n: 1, voice: 'af', format: 'mp3', bitrate: 32, sample_rate: 24000,
+                bytes: S.asset.length, asset: 'b001.mp3', release: 'audio-g45', sentences: S.fullSs,
+                created: '2026-12-04T10:30:00Z', encoder_delay: 0.046}; },
+    count: function(t){ return S.calls.filter(function(c){ return c === t; }).length; }
+  };
+  function b64(u){ var s = ''; for(var i = 0; i < u.length; i += 8192) s += String.fromCharCode.apply(null, u.subarray(i, i + 8192)); return btoa(s); }
+  function err(code){ return {isError: true, error: code, message: code}; }
+  function call(server, tool, input){
+    S.calls.push(tool);
+    if(tool === 'book_manifest') return {manifest: {book: {num: 45}, batches: [{n: 1, status: 'ready', first_sid: 'g45:c1:s1',
+      last_sid: 'g45:c1:s' + SENT, audio: S.audio}]}, worker: {failed: []}};
+    if(tool === 'book_status') return {requests: []};
+    if(tool === 'book_audio_meta') return S.meta ? JSON.parse(JSON.stringify(S.meta)) : err('audio_not_ready');
+    if(tool === 'book_audio'){
+      if(!S.meta || !S.asset) return err('audio_not_ready');
+      if(S.asset.length !== S.meta.bytes) return err('audio_stale');
+      var from = input.from, to = Math.min(input.to, from + 196608, S.asset.length);
+      var out = {book: '45', n: 1, from: from, to: to, total: S.asset.length, data_b64: b64(S.asset.subarray(from, to)), etag: S.assetEtag};
+      if(S.hold && !S.meta.partial) return new Promise(function(res){ S.held.push(function(){ res(out); }); });
+      return out;
+    }
+    return err('unknown_tool');
+  }
+  var mcp = {callTool: function(s, t, i){ return Promise.resolve().then(function(){ return call(s, t, i); }); }};
+  window.claude = {use: function(name){ return name === 'mcp' ? mcp : null; }};
+  // bajty ostatnio odtwarzanego Bloba (sprawdzenie, czy nie zmieszano wersji pliku)
+  var orig = URL.createObjectURL.bind(URL);
+  URL.createObjectURL = function(b){ window.__lastBlob = b; return orig(b); };
+  // sterowanie widocznością karty z testu
+  window.__hidden = false;
+  Object.defineProperty(document, 'hidden', {configurable: true, get: function(){ return window.__hidden; }});
+  Object.defineProperty(document, 'visibilityState', {configurable: true, get: function(){ return window.__hidden ? 'hidden' : 'visible'; }});
+})();
+</script>
+<script src="eg-core.js"></script>
+</head><body><button id="b">play</button></body></html>

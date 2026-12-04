@@ -466,9 +466,13 @@ def validate_batch_partial(doc: Any, manifest: dict[str, Any] | None = None) -> 
         return ["<root>: pola: dokładnie schema_version, book_id, text_hash, batch, partial, chapters"], []
     p = doc["partial"]
     errors: list[str] = []
-    if not isinstance(p, dict) or set(p) != {"from_sid", "last_sid", "sentences"} or not isinstance(p.get("sentences"), int) \
+    # en_only (od 04.12.2026, audio-from-en): opcjonalnie `true` = sam angielski zaraz po segmentacji (pl = "", bez fraz
+    # i gier) — dla szybkiego startu audio; ten sam plik nadpisuje potem okno z tłumaczeniem (bez en_only)
+    keys = {"from_sid", "last_sid", "sentences"}
+    if not isinstance(p, dict) or not (set(p) == keys or (set(p) == keys | {"en_only"} and p.get("en_only") is True)) \
+            or not isinstance(p.get("sentences"), int) \
             or p["sentences"] < 1 or not all(isinstance(p.get(k), str) for k in ("from_sid", "last_sid")):
-        return ["/partial: dokładnie {from_sid: str, last_sid: str, sentences: int ≥ 1}"], []
+        return ["/partial: dokładnie {from_sid: str, last_sid: str, sentences: int ≥ 1[, en_only: true]}"], []
     body = {k: v for k, v in doc.items() if k != "partial"}
     errors, issues = validate_batch_file(body, None)
     if errors:
@@ -476,6 +480,8 @@ def validate_batch_partial(doc: Any, manifest: dict[str, Any] | None = None) -> 
     sids = [s["sentence_id"] for f in doc["chapters"] for s in f["sentences"]]
     if not sids or sids[0] != p["from_sid"] or sids[-1] != p["last_sid"] or len(sids) != p["sentences"]:
         issues.append({"code": "batch_partial", "path": "/partial", "message": "from_sid/last_sid/sentences ≠ zdania pliku"})
+    if p.get("en_only") and any(s.get("pl") != "" for f in doc["chapters"] for s in f["sentences"]):
+        issues.append({"code": "batch_partial", "path": "/partial/en_only", "message": "en_only: zdania z tłumaczeniem (pl ≠ \"\")"})
     if manifest is not None:
         if manifest.get("book", {}).get("book_id") != doc["book_id"] or manifest.get("book", {}).get("text_hash") != doc["text_hash"]:
             issues.append({"code": "batch_partial", "path": "/text_hash", "message": "book_id/text_hash ≠ manifest"})

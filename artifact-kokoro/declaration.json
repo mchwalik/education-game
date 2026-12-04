@@ -1,0 +1,19 @@
+{
+  "_opis": "Przygotowana (NIEopublikowana) deklaracja capabilities artefaktu 350bfd7a-ff2a-493c-9b44-fcc24877d647. Zmiana względem 1796375045-504b: mcp.servers[0].tools += book_audio_meta, book_audio. Wywołanie: declare_capabilities(slug, base_version=<wersja live>, capabilities=<pole capabilities>) — to samo publikuje nową wersję (treść bez zmian); dopiero potem publish_files z kodem (base_version = wersja zwrócona przez declare_capabilities).",
+  "capabilities": {
+    "assets": {},
+    "db": {},
+    "dictation": {},
+    "mcp": {
+      "servers": [
+        {
+          "server": "Education game batches",
+          "tools": ["book_manifest", "book_batch", "book_progress", "book_add", "book_search", "book_status", "book_audio_meta", "book_audio"]
+        }
+      ]
+    },
+    "tts": {},
+    "user": {}
+  },
+  "_wariant_bez_tts": "Kod z out/ nie używa już capability tts. Można ją usunąć w tym samym wywołaniu (usunąć klucz \"tts\") albo w osobnym kroku po publikacji kodu — zalecane osobno, po potwierdzeniu, że audio Kokoro działa na telefonie."
+}

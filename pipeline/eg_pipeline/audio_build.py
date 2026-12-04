@@ -1157,9 +1157,11 @@ def quick_params(raw_book: str, raw_voice: str, raw_target: str) -> tuple[str, s
     return num, voice, target
 
 
-def cmd_quick_target(br, num: int, raw_batches: str, from_sid: str, force: bool) -> int:
+def cmd_quick_target(br, num: int, raw_batches: str, from_sid: str, force: bool, wait_text: bool = False) -> int:
     """Szybki start: batch zlecenia, do którego należy `from_sid` (first_sid..last_sid z manifestu, 1 zapytanie),
-    i strażnik jak `check` (tekst ready, audio nie ready). Do GITHUB_OUTPUT: batch=N, skip=true|false."""
+    i strażnik jak `check` (tekst ready, audio nie ready). Do GITHUB_OUTPUT: batch=N, skip=true|false, text=ready|wait.
+    `wait_text` (audio-from-en, wywołanie z book.yml równolegle z tekstem): batch bez gotowego tekstu NIE jest pomijany —
+    synteza czeka na plik częściowy z samym angielskim (audio_text.wait_for_text)."""
     from .batches import _sid_order
 
     try:
@@ -1188,7 +1190,7 @@ def cmd_quick_target(br, num: int, raw_batches: str, from_sid: str, force: bool)
             print(f"[audio] szybki start: {from_sid} jest w batchu {n}, spoza zlecenia {raw_batches} — pomijam")
             _gh_output(skip="true", reason="not-in-range", batch=str(n))
             return 0
-        if b.get("status") != "ready":
+        if b.get("status") != "ready" and not wait_text:
             print(f"[audio] szybki start: tekst batcha {n}: {b.get('status')} — pomijam")
             _gh_output(skip="true", reason="text-not-ready", batch=str(n))
             return 0
@@ -1196,8 +1198,10 @@ def cmd_quick_target(br, num: int, raw_batches: str, from_sid: str, force: bool)
             print(f"[audio] szybki start: audio batcha {n} już ready — pomijam")
             _gh_output(skip="true", reason="audio-ready", batch=str(n))
             return 0
-        print(f"[audio] szybki start: {from_sid} -> batch {n}")
-        _gh_output(skip="false", reason="todo", batch=str(n))
+        # audio-from-en: tekst batcha jeszcze w drodze -> synteza z pliku częściowego EN (build --text-wait), bez tłumaczenia
+        text = "ready" if b.get("status") == "ready" else "wait"
+        print(f"[audio] szybki start: {from_sid} -> batch {n} (tekst: {b.get('status')})")
+        _gh_output(skip="false", reason="todo", batch=str(n), text=text)
         return 0
     print(f"[audio] szybki start: {from_sid} nie należy do żadnego batcha — pomijam")
     _gh_output(skip="true", reason="sid-not-found")
@@ -1234,6 +1238,8 @@ def main(argv: list[str] | None = None) -> int:
     b.add_argument("--window-from", default="", help="szybki start: sid zdania czytelnika (z --window K)")
     b.add_argument("--window", type=int, default=0, help="szybki start: liczba zdań od --window-from")
     b.add_argument("--merge", action="store_true", help="złóż plik i metadane z cache (bez modelu); brak zdań -> kod 3")
+    b.add_argument("--text-wait", type=float, default=0, help="audio-from-en (z --window-from): model najpierw, potem czekaj "
+                   "najwyżej S s na tekst okna (NNN.partial.json, także sam angielski, albo NNN.json) zamiast czytać NNN.json")
     pl = sub.add_parser("plan", help="liczba shardów batcha -> shards=[0..N-1] do GITHUB_OUTPUT")
     pl.add_argument("--book", type=int, required=True)
     pl.add_argument("--batch", type=int, required=True)
@@ -1258,6 +1264,7 @@ def main(argv: list[str] | None = None) -> int:
     qt.add_argument("--voice", default="")
     qt.add_argument("--target", default="")
     qt.add_argument("--force", action="store_true")
+    qt.add_argument("--wait-text", action="store_true", help="audio-from-en: batch bez gotowego tekstu -> text=wait (nie pomijaj)")
     a = p.parse_args(argv)
 
     if a.cmd == "mp3libs":
@@ -1284,7 +1291,7 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         _gh_output(num=num, voice=voice, target=target)
         br = GitHubBranch(os.environ.get("REPO", ""), target, os.environ.get("GH_TOKEN", ""), None)
-        return cmd_quick_target(br, int(num), a.batches, a.from_sid, a.force)
+        return cmd_quick_target(br, int(num), a.batches, a.from_sid, a.force, a.wait_text)
 
     if a.cmd == "check":
         return cmd_check(GitHubBranch.from_env(), a.book, a.batch, a.force)
@@ -1331,7 +1338,29 @@ def main(argv: list[str] | None = None) -> int:
         if not voice_valid(voice, eng):
             print(f"BŁĄD: niepoprawny głos {voice!r}", file=sys.stderr)
             return 2
-        batch = load_batch()
+
+        def make_engine():
+            """Silnik syntezy (jedno miejsce wyboru silnika — szybki start z angielskiego działa z każdym)."""
+            mp, vp = ensure_models(a.models, engine=eng)
+            return PhononEngine(mp, vp, voice) if eng == "phonon-31m" else Engine(mp, vp, voice)
+
+        early = None
+        if a.text_wait > 0 and a.window_from and not a.batch_file and not a.merge:
+            # audio-from-en: model ładuje się w czasie, gdy tekst okna jest jeszcze liczony (book.yml, job build)
+            from .audio_text import wait_for_text
+
+            t_load = time.time()
+            early = (make_engine(), time.time() - t_load)
+            batch, kind, waited = wait_for_text(GitHubBranch.from_env(), a.book, a.batch, a.window_from, a.text_wait)
+            _gh_output(text=kind, text_wait_s=str(waited))
+            if batch is None:
+                print(f"[audio] szybki start: brak tekstu okna po {waited} s — pominięty")
+                _gh_output(window="false")
+                return 0
+            out.mkdir(parents=True, exist_ok=True)
+            (out / f"text-{a.batch:03d}.json").write_text(json.dumps(batch, ensure_ascii=False), encoding="utf-8")
+        else:
+            batch = load_batch()
         if batch is None:
             return 1
         if a.shard is not None and not (a.shards >= 1 and 0 <= a.shard < a.shards):
@@ -1348,10 +1377,12 @@ def main(argv: list[str] | None = None) -> int:
             select = {i for i, k in enumerate(assign_shards(sentences_of(batch), a.shards)) if k == a.shard}
         t0 = time.time()
         engine = None
-        if not a.merge:
-            mp, vp = ensure_models(a.models, engine=eng)
-            engine = PhononEngine(mp, vp, voice) if eng == "phonon-31m" else Engine(mp, vp, voice)
-        load_s = time.time() - t0
+        if early is not None:
+            engine, load_s = early
+        else:
+            if not a.merge:
+                engine = make_engine()
+            load_s = time.time() - t0
         dl = float(os.environ.get("EG_AUDIO_DEADLINE_SECONDS") or 0)
         try:
             data, meta, stats = build_batch(batch, a.book, a.batch, engine, voice, a.cache,

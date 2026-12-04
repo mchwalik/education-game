@@ -1,0 +1,77 @@
+<!doctype html><html><head><meta charset="utf-8"><title>EG przeskok test</title>
+<script>
+/* Atrapa konektora dla przeskoku czytelnika (audio-from-en, 04.12.2026): batche 1–2 gotowe (rozdział 1), 3–5 pending,
+   batch 6 (rozdział 3) „processing” — book_batch {partial:true} oddaje plik częściowy (najpierw sam angielski, potem
+   z tłumaczeniem), book_audio_meta — meta partial szybkiego startu (8 zdań od miejsca czytelnika). */
+(function(){
+  var CLIP = 2000;
+  function sid(c, s){ return 'g45:c0' + c + ':s' + String(s).padStart(4, '0'); }
+  function sent(c, s, pl){ return {sentence_id: sid(c, s), chapter: c, para: 1, text: 'Sentence ' + s + '.', pl: pl,
+    tokens: [{t: 'Sentence', sep: ' ', k: 'sentence', lem: 'sentence', upos: 'NOUN', func: false}, {t: String(s) + '.', sep: '', k: '', lem: String(s), upos: 'NUM', func: true}]}; }
+  function frag(c, a, z, pl){ var ss = []; for(var i = a; i <= z; i++) ss.push(sent(c, i, pl ? 'Zdanie ' + i + '.' : ''));
+    return {schema_version: '2.0', book_id: 'gutenberg:45', text_hash: 'h', chapter: {n: c, title: 'Ch ' + c, sentence_count: ss.length},
+            sentences: ss, phrases: [], lexicon: {}, games: {}}; }
+  function clip(i){ var u = new Uint8Array(CLIP); for(var j = 0; j < CLIP; j++) u[j] = (i * 31 + j) & 255; return u; }
+  var S = window.__srv = {
+    calls: [], args: [], status6: 'processing', partial: null, audio6: '', meta: null, asset: null,
+    setPartial: function(kind){        // 'en' | 'pl' | null
+      if(!kind){ S.partial = null; return; }
+      var f = frag(3, 100, 111, kind === 'pl');
+      S.partial = {schema_version: '2.0', book_id: 'gutenberg:45', text_hash: 'h', batch: 6,
+        partial: kind === 'en' ? {from_sid: sid(3, 100), last_sid: sid(3, 111), sentences: 12, en_only: true}
+                               : {from_sid: sid(3, 100), last_sid: sid(3, 111), sentences: 12}, chapters: [f]};
+    },
+    setAudioPartial: function(){
+      var ss = [], u = new Uint8Array(8 * CLIP);
+      for(var i = 0; i < 8; i++){ u.set(clip(100 + i), i * CLIP); ss.push({sid: sid(3, 100 + i), b0: i * CLIP, b1: (i + 1) * CLIP, dur: 0.5, words: [[0, 0, 0.2], [1, 0.2, 0.4]]}); }
+      S.asset = u;
+      S.meta = {v: 1, book: '45', n: 6, voice: 'af_heart', format: 'mp3', bitrate: 32, sample_rate: 24000, bytes: u.length,
+                asset: 'b006.mp3', release: 'audio-g45', sentences: ss, created: '2026-12-04T12:00:00Z', partial: true};
+    },
+    count: function(t){ return S.calls.filter(function(c){ return c === t; }).length; },
+    sid: sid, clip: clip
+  };
+  function manifest(){
+    var b = [
+      {n: 1, status: 'ready', first_sid: sid(1, 1), last_sid: sid(1, 20), sentences: 20, chapters: [1]},
+      {n: 2, status: 'ready', first_sid: sid(1, 21), last_sid: sid(1, 40), sentences: 20, chapters: [1]},
+      {n: 3, status: 'pending', first_sid: sid(2, 1), last_sid: sid(2, 40), sentences: 40, chapters: [2]},
+      {n: 4, status: 'pending', first_sid: sid(2, 41), last_sid: sid(3, 49), sentences: 49, chapters: [2, 3]},
+      {n: 5, status: 'pending', first_sid: sid(3, 50), last_sid: sid(3, 99), sentences: 50, chapters: [3]},
+      {n: 6, status: S.status6, first_sid: sid(3, 100), last_sid: sid(3, 150), sentences: 51, chapters: [3]}
+    ];
+    if(S.audio6) b[5].audio = S.audio6;
+    return {schema_version: '2.0', book: {book_id: 'gutenberg:45', title: 'T', author: 'A', text_hash: 'h'},
+            chapters: [{n: 1, title: 'Ch 1'}, {n: 2, title: 'Ch 2'}, {n: 3, title: 'Ch 3'}], batches: b, batches_total: 6,
+            batches_ready: 2, progress_pct: 33};
+  }
+  function err(code){ return {isError: true, error: code, message: code}; }
+  function b64(u){ var s = ''; for(var i = 0; i < u.length; i += 8192) s += String.fromCharCode.apply(null, u.subarray(i, i + 8192)); return btoa(s); }
+  function call(server, tool, input){
+    S.calls.push(tool); S.args.push([tool, input]);
+    if(tool === 'book_manifest') return {manifest: manifest(), worker: {failed: []}};
+    if(tool === 'book_status') return {requests: []};
+    if(tool === 'book_progress') return {requested: [], in_progress: []};
+    if(tool === 'book_batch'){
+      var doc = null;
+      if(input.partial){ if(!S.partial) return err('batch_partial_not_found'); doc = S.partial; }
+      else if(input.n === 6 && S.status6 === 'ready'){ doc = {schema_version: '2.0', book_id: 'gutenberg:45', text_hash: 'h', batch: 6, chapters: [frag(3, 100, 150, true)]}; }
+      else if(input.n <= 2){ doc = {schema_version: '2.0', book_id: 'gutenberg:45', text_hash: 'h', batch: input.n, chapters: [frag(1, input.n * 20 - 19, input.n * 20, true)]}; }
+      else return err('batch_not_found');
+      var txt = JSON.stringify(doc);
+      return {book_id: 'gutenberg:45', batch: input.n, etag: 'e' + txt.length, offset: 0, next_offset: null, total_chars: txt.length, chunk: txt};
+    }
+    if(tool === 'book_audio_meta') return input.n === 6 && S.meta ? JSON.parse(JSON.stringify(S.meta)) : err('audio_not_ready');
+    if(tool === 'book_audio'){
+      if(!S.meta) return err('audio_not_ready');
+      var to = Math.min(input.to, S.asset.length);
+      return {book: '45', n: 6, from: input.from, to: to, total: S.asset.length, data_b64: b64(S.asset.subarray(input.from, to)), etag: 'W/p'};
+    }
+    return err('unknown_tool');
+  }
+  var mcp = {callTool: function(s, t, i){ return Promise.resolve().then(function(){ return call(s, t, i); }); }};
+  window.claude = {use: function(name){ return name === 'mcp' ? mcp : null; }};
+})();
+</script>
+<script src="eg-core.js"></script>
+</head><body><button id="b">play</button></body></html>
