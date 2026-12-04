@@ -111,6 +111,7 @@ PHONON_SEED = 4242  # stałe ziarno: ta sama fala dla tego samego tekstu (sprawd
 PHONON_TEMPERATURE = 0.3  # domyślna ptts (ta była w ślepym odsłuchu)
 PHONON_RETRY_ASR = 0.75  # podobieństwo rozpoznania zachłannego do transkryptu poniżej -> jedno ponowienie z innym ziarnem
 PHONON_TEXT_VERSION = 1  # wersja phonon_text/phonon_spoken (zmiana -> nowe klucze cache zdań Phonona)
+PHONON_FA_VERSION = 2  # wersja obróbki czasów z wyrównania (przesunięcia, tighten/snap) — też w kluczu cache
 ENGINES = ("kokoro", "phonon-31m")
 DEFAULT_ENGINE = "kokoro"
 ENGINE_DEFAULT_VOICE = {"kokoro": DEFAULT_VOICE, "phonon-31m": "Easton"}
@@ -566,10 +567,15 @@ class Engine:
 
 
 SNAP_FIRST_S = 0.12
+# wyrównanie CTC spóźnia początek wyrazu zaczynającego się samogłoską (np. „Oh”) nawet o 0,17 s; przed pierwszym wyrazem
+# zdania nie ma innej mowy, więc dla Phonona przyciągamy go do początku mowy z większego zakresu (na czasach Kokoro z batcha
+# 5: maks. błąd startu 1. wyrazu 174 -> 44 ms, reszta bez zmian)
+FA_SNAP_FIRST_S = 0.3
 QUIET_DB = -35.0  # ramka 10 ms ciszej niż szczyt zdania o tyle = cisza (przycinanie brzegów wyrazów)
 
 
-def tighten(words: list[list[float]], audio, sr: int = SAMPLE_RATE, frame_s: float = 0.01) -> list[list[float]]:
+def tighten(words: list[list[float]], audio, sr: int = SAMPLE_RATE, frame_s: float = 0.01,
+            snap_first: float = SNAP_FIRST_S) -> list[list[float]]:
     """Zwęża [start, end] wyrazów do części głośnej: czas fonemu ostatniego przed interpunkcją obejmuje też pauzę, którą
     Kokoro/kokoro-onnx dokłada po znaku — bez tego podświetlenie i wycięcie wyrazu ciągnęłyby się przez ciszę.
     Tylko zwęża (nigdy nie poszerza); wyraz bez głośnych ramek zostaje bez zmian."""
@@ -595,7 +601,7 @@ def tighten(words: list[list[float]], audio, sr: int = SAMPLE_RATE, frame_s: flo
     first = next((w for w in out if w[2] > w[1]), None)
     if first is not None and loud.any():
         onset = int(np.argmax(loud)) * frame_s
-        if onset < first[1] and first[1] - onset <= SNAP_FIRST_S:
+        if onset < first[1] and first[1] - onset <= snap_first:
             first[1] = onset
     return out
 
@@ -683,7 +689,7 @@ def phonon_post(audio, spoken: list[str], tokens_n: int) -> tuple[object, list[l
     if not tokens_n or not content or lost > max(1, MAX_MISSING * content):
         words = None
     else:
-        words = tighten(words, audio)
+        words = tighten(words, audio, snap_first=FA_SNAP_FIRST_S)
     q["fa_cpu_s"] = round(time.process_time() - t0, 3)
     audio = np.concatenate([np.asarray(audio, dtype=np.float32), np.zeros(int(TAIL_SILENCE_S * SAMPLE_RATE), dtype=np.float32)])
     return audio, words, q
@@ -755,7 +761,7 @@ def sentence_key(sentence: dict, voice: str, engine: str = "kokoro") -> str:
         from .forced_align import FA_MODEL
 
         raw = json.dumps({"v": AUDIO_VERSION, "engine": engine, "model": PHONON["id"], "voice": voice, "seed": PHONON_SEED,
-                          "temp": PHONON_TEMPERATURE, "text_v": PHONON_TEXT_VERSION, "fa": FA_MODEL["id"],
+                          "temp": PHONON_TEMPERATURE, "text_v": PHONON_TEXT_VERSION, "fa": FA_MODEL["id"], "fa_v": PHONON_FA_VERSION,
                           "enc": FFMPEG_ENCODE, "tail": TAIL_SILENCE_S, "text": sentence["text"], "tokens": tokens},
                          ensure_ascii=False, sort_keys=True)
         return hashlib.sha256(raw.encode()).hexdigest()
@@ -950,7 +956,7 @@ def build_batch(batch: dict, num: int | str, n: int, engine, voice: str, cache_d
         from .forced_align import FA_MODEL
 
         meta["engine"] = {"name": engine_id, "model": PHONON["id"], "seed": PHONON_SEED, "temperature": PHONON_TEMPERATURE,
-                          "align": FA_MODEL["id"], "text_version": PHONON_TEXT_VERSION, "audio_version": AUDIO_VERSION}
+                          "align": FA_MODEL["id"], "align_version": PHONON_FA_VERSION, "text_version": PHONON_TEXT_VERSION, "audio_version": AUDIO_VERSION}
     if window is not None:
         meta["partial"] = True  # rozszerzenie kontraktu (szybki start): brak pola / false = plik pełny
         stats["sentences"] = len(use)

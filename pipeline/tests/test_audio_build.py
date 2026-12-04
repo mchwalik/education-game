@@ -412,7 +412,7 @@ def test_audio_workflow():
     assert shard["timeout-minutes"] == 60 and "--shard \"$SHARD\" --shards \"$SHARDS\"" in text
     # cache: modele po wersji, zdania (restore + save always, klucz per shard), artefakt dla scalania
     keys = [str(st.get("with", {}).get("key", "")) for st in shard["steps"]]
-    assert any(k.startswith("kokoro-v1.0-timestamped-fp32-") for k in keys)
+    assert any("kokoro-v1.0-timestamped-fp32-" in k and "phonon-31m-en-q8-" in k for k in keys)  # klucz wg silnika
     assert sum(1 for k in keys if k.startswith("audio-sent-") and "matrix.shard" in k) == 2
     assert any("upload-artifact" in st.get("uses", "") for st in shard["steps"])
     # scalanie: bez modelu, kolejność asset -> meta -> manifest, statusy failed/pending
