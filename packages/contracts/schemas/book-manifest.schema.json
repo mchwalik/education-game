@@ -166,6 +166,16 @@
             "description": "`pending` = batcha jeszcze nie ma; `processing` = przebieg workflow w toku (Worker go nie zleca); `ready` = plik `batches/NNN.json` gotowy.",
             "type": "string",
             "enum": ["pending", "processing", "ready"]
+          },
+          "audio": {
+            "description": "`pending` = nagrania jeszcze nie ma; `processing` = workflow audio w toku; `ready` = asset `b<NNN>.mp3` w release `audio-g<num>` i metadane `audio/NNN.json` gotowe; `failed` = ostatni przebieg audio nieudany.",
+            "type": "string",
+            "enum": ["pending", "processing", "ready", "failed"]
+          },
+          "audio_bytes": {
+            "minimum": 0,
+            "description": "Bajty pliku `b<NNN>.mp3` (gdy `audio` = `ready`).",
+            "type": "integer"
           }
         }
       }

@@ -231,6 +231,14 @@ export const BatchStatus = strEnum(BATCH_STATUS_VALUES, {
     '`ready` = plik `batches/NNN.json` gotowy.',
 });
 
+// Audio Kokoro (KONTRAKT-AUDIO, 04.12.2026): status nagrania batcha — pola opcjonalne, ustawia workflow audio.yml.
+export const BATCH_AUDIO_STATUS_VALUES = ['pending', 'processing', 'ready', 'failed'] as const;
+export const BatchAudioStatus = strEnum(BATCH_AUDIO_STATUS_VALUES, {
+  description:
+    '`pending` = nagrania jeszcze nie ma; `processing` = workflow audio w toku; `ready` = asset `b<NNN>.mp3` w release ' +
+    '`audio-g<num>` i metadane `audio/NNN.json` gotowe; `failed` = ostatni przebieg audio nieudany.',
+});
+
 export const Batching = obj({
   target_sentences: int({
     minimum: 1,
@@ -252,6 +260,8 @@ export const ManifestBatch = obj({
     description: 'Rozdziały, których fragmenty są w batchu (rosnąco).',
   }),
   status: BatchStatus,
+  audio: opt(BatchAudioStatus),
+  audio_bytes: opt(int({ minimum: 0, description: 'Bajty pliku `b<NNN>.mp3` (gdy `audio` = `ready`).' })),
 });
 
 export const BookManifest = obj(

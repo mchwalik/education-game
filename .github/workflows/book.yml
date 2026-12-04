@@ -67,6 +67,10 @@ on:
         description: 'Wyślij wynik do API (wymaga sekretów API_BASE_URL i PIPELINE_TOKEN; za Access także CF_ACCESS_*)'
         type: boolean
         default: false
+      audio:
+        description: "Tryb batchy: po tekście nagraj audio Kokoro dla zbudowanych batchy (audio.yml): 'true' albo 'false'"
+        required: false
+        default: 'true'
 
 permissions:
   contents: read
@@ -85,6 +89,7 @@ jobs:
       chapters: ${{ steps.chapters.outputs.list }}
       mode: ${{ steps.chapters.outputs.mode }}
       target: ${{ steps.params.outputs.target }}
+      audio: ${{ steps.params.outputs.audio }}
     env:
       RAW_BOOK_ID: ${{ github.event.client_payload.book_id || inputs.book_id }}
       RAW_JOB_ID: ${{ github.event.client_payload.job_id }}
@@ -96,6 +101,10 @@ jobs:
       INPUT_CHAPTERS: ${{ inputs.chapters }}
       INPUT_BATCHES: ${{ github.event.client_payload.batches || inputs.batches }}
       INPUT_TARGET: ${{ github.event.client_payload.target_branch || inputs.target_branch || 'books' }}
+      # audio Kokoro po tekście (KONTRAKT-AUDIO 04.12.2026): domyślnie tak; Worker może wyłączyć (input audio=false,
+      # client_payload.audio=false)
+      PAYLOAD_AUDIO: ${{ github.event.client_payload.audio }}
+      INPUT_AUDIO: ${{ inputs.audio }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -136,7 +145,14 @@ jobs:
             echo "Niepoprawna gałąź docelowa: '$INPUT_TARGET' (oczekiwano books albo books-…)" >&2
             exit 1
           fi
+          # audio: tylko tryb batchy; atrapa nie pisze na gałąź `books`, więc i audio tylko na gałęziach testowych
+          audio=true
+          if [ "$IS_DISPATCH" = "true" ]; then [ "${PAYLOAD_AUDIO:-}" = "false" ] && audio=false
+          else [ "${INPUT_AUDIO:-true}" = "false" ] && audio=false; fi
+          [ -z "${INPUT_BATCHES:-}" ] && audio=false
+          [ "$mock" = "true" ] && [ "$INPUT_TARGET" = "books" ] && audio=false
           {
+            echo "audio=$audio"
             echo "target=$INPUT_TARGET"
             echo "num=$num"
             echo "mock=$mock"
@@ -584,3 +600,17 @@ jobs:
             pipeline/out/book/raw-samples.json
           if-no-files-found: ignore
           retention-days: 7
+
+  # Audio Kokoro dla batchy z tego przebiegu (KONTRAKT-AUDIO 04.12.2026): reusable workflow audio.yml, po całej macierzy
+  # `build`. Strażnik w audio.yml pomija batche bez gotowego tekstu (błąd buildu) i batche z audio już ready, więc
+  # `always()` jest bezpieczne; błąd audio nie zmienia statusu tekstu (osobne pole `audio` w manifeście).
+  audio:
+    needs: [params, build]
+    if: always() && needs.params.result == 'success' && needs.params.outputs.mode == 'batches' && needs.params.outputs.audio == 'true'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/audio.yml
+    with:
+      book: ${{ needs.params.outputs.num }}
+      batches: ${{ join(fromJSON(needs.params.outputs.chapters), ',') }}
+      target_branch: ${{ needs.params.outputs.target }}
