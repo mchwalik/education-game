@@ -342,6 +342,7 @@ const TOKI = {};               /* tytuł lektury → {forma: {upos, dep, ctx, le
 const PKS = {};                /* tytuł lektury → wczytane paczki gotowych rozdziałów */
 let NAMES = new Set();         /* nazwy własne (z tokenów pn) */
 const NUM2TITLE = {};          /* numer lektury → tytuł (rekordy kolekcji mogą mieć sam bookNum) */
+const MAX_SENT_WORDS = 15;     /* U034/U037/U038: Luka i Podstawienie — zdania najwyżej 15 wyrazów (shortSent) */
 let SUBALL = 0;                /* liczba zadań Podstawienia w gotowych rozdziałach (przed filtrem „spotkane”) */
 /* porządek zdań: „g45:c02:s0042” → liczba rosnąca wraz z tekstem; brak = -1 */
 function sidOrd(id){ const m = /:c(\d+):s(\d+)$/.exec(String(id || '')); return m ? (+m[1]) * 100000 + (+m[2]) : -1; }
@@ -461,6 +462,7 @@ async function loadAll(){
     if(x.validated === false) return;
     const s = sentById(pkg, x.sentence_id); if(!s || !x.answer || !Array.isArray(x.opts)) return;
     if(!x.opts.some(o => o.w === x.answer)) return;
+    if(!shortSent(s)) return;                  /* U037/U038: Luka — tylko zdania ≤ 15 wyrazów */
     const tok = s.tokens && s.tokens[x.token_index];
     const I = tokInfo(tok, pkg) || {lemma: String(x.lemma || x.answer).toLowerCase(), gl: '', kind: 'word'};
     POOLS[1].push({id: 'gap|' + x.sentence_id + '|' + x.token_index, ch: pkg.chapter.n, en: s.text, pl: s.pl || '',
@@ -504,7 +506,7 @@ async function loadAll(){
     SUBALL++;
     if(!MET.has(String(x.lemma || '').toLowerCase()) && !MET.has(String(x.orig || '').toLowerCase())) return;
     const s = sentById(pkg, x.sentence_id); if(!s || !x.orig || !x.sub || !Array.isArray(s.tokens)) return;
-    if(scrWords(s).length > 15) return;        /* U034: Podstawienie — tylko zdania ≤ 15 wyrazów (bez interpunkcji i „--”) */
+    if(!shortSent(s)) return;                  /* U034: Podstawienie — tylko zdania ≤ 15 wyrazów (bez interpunkcji i „--”) */
     const tok = s.tokens[x.token_index]; if(!tok) return;
     const g = x.gloss || {};
     POOLS[4].push({id: 'sub|' + x.sentence_id + '|' + x.token_index, ch: romanCh(pkg.chapter.n), lemma: x.lemma, pos: x.pos,
@@ -595,12 +597,12 @@ function collectionTasks(){
     const w = String(x.word).toLowerCase(), lem = String(x.lemma || '').toLowerCase();
     const hits = [];
     pk.forEach(pkg => (pkg.sentences || []).forEach(s => {
-      if(!Array.isArray(s.tokens)) return;
+      if(!Array.isArray(s.tokens) || !shortSent(s)) return;      /* U037/U038: tylko krótkie wystąpienia; brak — słowo pomijane */
       const ti = s.tokens.findIndex(t => !t.pn && (String(t.k || '').toLowerCase() === w || (lem && String(t.lem || '').toLowerCase() === lem && !t.func)));
       if(ti < 0) return;
       const nw = s.tokens.length, mine = x.sentence && s.text === x.sentence;
-      /* krótkie i średnie zdania przed długimi (zdanie zapisu tylko, gdy nie jest bardzo długie) */
-      hits.push({s, ti, score: (nw > 40 ? 3000 + nw : 0) + (mine ? 0 : 1000) + (nw < 5 ? 50 : 0) + Math.random()});
+      /* zdanie zapisu (jeśli krótkie) przed innymi; bardzo krótkie (< 5 tokenów) na końcu */
+      hits.push({s, ti, score: (mine ? 0 : 1000) + (nw < 5 ? 50 : 0) + Math.random()});
     }));
     hits.sort((a, b) => a.score - b.score);
     let n = 0;
@@ -1049,7 +1051,7 @@ function emptyMat(g){
   if(!READYCH) return `<div class="empty6" id="g${g}empty"><div class="big" aria-hidden="true">…</div>
     <p>Lektura${bk} jest jeszcze przygotowywana. Zadania pojawią się, gdy będzie gotowy jej pierwszy fragment.</p>
     <a class="btn primary" href="biblioteka.html">Przejdź do biblioteki</a></div>`;
-  const what = {1: 'zdań z luką', 2: 'zdań do ułożenia (5–8 wyrazów)', 3: 'definicji', 4: 'zdań z podstawionym słowem'}[g];
+  const what = {1: 'krótkich zdań z luką (do 15 wyrazów)', 2: 'zdań do ułożenia (5–8 wyrazów)', 3: 'definicji', 4: 'krótkich zdań z podstawionym słowem (do 15 wyrazów)'}[g];
   return `<div class="empty6" id="g${g}empty"><div class="big" aria-hidden="true">…</div>
     <p>W przygotowanej części lektury${bk} nie ma jeszcze ${what}.</p>
     <p class="small">Czytaj dalej — materiał do tej gry pojawi się z kolejnymi fragmentami lektury.</p>
@@ -1244,6 +1246,9 @@ function scrWords(s){
   out.forEach(x => { x.func = !!fn[x.w.toLowerCase()]; });
   return out;
 }
+/* U034 (Podstawienie), U037/U038 (Luka): limit długości zdania — liczone wyrazy jak kafelki Rozsypanki (scrWords:
+   bez interpunkcji, cudzysłowów i „--”; „like a--like a” = 4 wyrazy) */
+function shortSent(s){ return !!s && Array.isArray(s.tokens) && scrWords(s).length <= MAX_SENT_WORDS; }
 /* porównanie bez interpunkcji i wielkości liter */
 function scrKey(w){ return scrClean(w).toLowerCase(); }
 /* U025: zdania z powtórzeniem/zająknięciem przy myślniku („like a -- like a gimlet”, „I--I don't”) — uznawane jest
