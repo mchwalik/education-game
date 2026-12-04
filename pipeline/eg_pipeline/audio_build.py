@@ -843,6 +843,11 @@ def build_batch(batch: dict, num: int | str, n: int, engine, voice: str, cache_d
     # pomocniczym silnika (engine.pool)
     pool = ThreadPoolExecutor(max_workers=1)
     retry: list[tuple[str, dict]] = []
+    # pomiar diagnostyczny: EG_PHONON_SERIAL=1 -> wyrównanie zdania czeka na koniec syntezy (bez nakładania): synth_s =
+    # czysta synteza, wait_s = wyrównanie + MP3
+    serial = phonon and os.environ.get("EG_PHONON_SERIAL") == "1"
+    if phonon:
+        stats["serial"] = serial
 
     def collect(key: str, fut) -> None:
         r = fut.result()
@@ -888,9 +893,9 @@ def build_batch(batch: dict, num: int | str, n: int, engine, voice: str, cache_d
                 audio, words, ph, q = synth_sentence(engine, s)
                 stats["synth_s"] += time.time() - a
                 pending[key] = pool.submit(store, key, audio, words, ph, q)
-            if len(pending) > 2:
+            if len(pending) > (0 if serial else 2):
                 w = time.time()
-                for k in list(pending)[:-2]:
+                for k in list(pending)[:(None if serial else -2)]:
                     collect(k, pending.pop(k))
                 if phonon:
                     stats["wait_s"] += time.time() - w
@@ -1086,6 +1091,17 @@ def audio_updater(ns: list[int], to: str, only_from: tuple[str, ...] | None = No
             changed |= before != (b.get("audio"), b.get("audio_bytes"))
         return m if changed else None
     return fn
+
+
+def cpu_model() -> str:
+    """Model procesora runnera (różne runnery Actions mają różne CPU — do porównań czasów)."""
+    try:
+        for line in Path("/proc/cpuinfo").read_text().splitlines():
+            if line.startswith("model name"):
+                return f"{line.split(':', 1)[1].strip()} ×{os.cpu_count()}"
+    except OSError:
+        pass
+    return ""
 
 
 def _gh_output(**kw: str) -> None:
@@ -1340,6 +1356,7 @@ def main(argv: list[str] | None = None) -> int:
         finally:
             if hasattr(engine, "close"):
                 engine.close()
+        stats["cpu"] = cpu_model()
         if select is not None:
             stats["model_load_s"] = round(load_s, 1)
             stats["shard"] = [a.shard, a.shards]
