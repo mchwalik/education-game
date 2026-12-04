@@ -365,11 +365,16 @@ export class Service {
       fromSid: sid && !readerText ? String(sentenceId) : undefined,
     });
     if (this.cfg.audioEnabled) {
+      // „Czytaj dalej” (04.12.2026): pozycja czytelnika zapamiętana na stałe (cron pilnuje audio w tym miejscu); zgłoszenie
+      // bez zdania (otwarcie lektury) — audio liczone od zapamiętanej pozycji, nie od początku książki. Tekst bez zmian (k).
+      const reader = await this.readerPosition(num, batches, sid ? String(sentenceId) : null);
+      const ka = reader.k;
+      const aText = batches.find((b) => b.n === ka)?.status === 'ready';
       await this.checkAudioRuns(num, batches).catch(() => undefined);
       // szybki start audio.yml tylko, gdy batch czytelnika ma gotowy tekst (inaczej from_sid idzie z book.yml)
-      const fromSid = sid && readerText ? String(sentenceId) : undefined;
-      r.audio = await this.dispatchAudioBackfill(num, batches, k, token, r, fromSid);
-      if (this.cfg.audioWholeBook) await this.coord().wantWholeBook(num, k, this.deps.now());
+      const fromSid = reader.sid && aText ? reader.sid : undefined;
+      r.audio = await this.dispatchAudioBackfill(num, batches, ka, token, r, fromSid);
+      if (this.cfg.audioWholeBook) await this.coord().wantWholeBook(num, ka, this.deps.now());
     }
     const runInfo = chk.retried.length ? { retried: chk.retried } : {};
     return jump ? { ...r, ...runInfo, jump: { front } } : { ...r, ...runInfo };
@@ -626,6 +631,242 @@ export class Service {
   }
 
   /**
+   * Pozycja czytelnika dla audio: zgłoszone zdanie (zapisywane na stałe w Durable Object) albo — bez zdania —
+   * ostatnio zapamiętane. k = batch tego zdania w bieżącym manifeście (0 = brak pozycji / zdanie spoza manifestu).
+   */
+  private async readerPosition(
+    num: string,
+    batches: ManifestBatch[],
+    sid: string | null,
+  ): Promise<{ sid: string | null; k: number }> {
+    if (sid) {
+      const ps = parseSid(sid);
+      const k = ps ? batchOf(batches, ps) : 0;
+      if (k > 0) await this.coord().readerSet(num, sid, this.deps.now());
+      return { sid: k > 0 ? sid : null, k };
+    }
+    const st = await this.coord().readerGet(num);
+    const ps = st?.sid ? parseSid(st.sid) : null;
+    const k = ps && ps.book === num ? batchOf(batches, ps) : 0;
+    return { sid: k > 0 ? st!.sid : null, k };
+  }
+
+  /**
+   * Czy aplikacja zagra audio batcha: manifest „ready” albo pełne metadane zgodne z kontraktem na gałęzi wyników
+   * (np. regeneracja w toku — manifest „processing”, a stare pełne nagranie nadal jest). Aplikacja (EG.audio) gra każdy
+   * plik MP3 z metadanymi {sentences, bytes} — także starsze wersje (24/32 kb/s, bez gap_s, bez encoder_delay) — więc
+   * stare audio NIE jest traktowane jak brak. Brak/niepoprawne metadane albo tylko szybki start (partial) = brak.
+   */
+  private async audioPlayable(num: string, b: ManifestBatch): Promise<boolean> {
+    if (b.audio === 'ready') return true;
+    try {
+      const f = await this.fetchFile(audioPath(num, b.n), this.cfg.audioMetaCacheMs);
+      if (!f) return false;
+      const m = JSON.parse(f.body) as AudioMeta;
+      return metaProblem(m, num, b.n) === null && m.partial !== true;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * „Czytaj dalej” (04.12.2026): audio batcha z pozycją czytelnika (k; 0 = początek książki -> 1) i następnego.
+   * Tylko batche z gotowym tekstem (tekstu nie zleca — koszt modelu). Brakujące zleca audio.yml (batch czytelnika
+   * z from_sid = szybki start kilku zdań od pozycji), z blokadą, wstrzymaniem po porażkach i dziennym limitem audio.
+   */
+  private async ensureResumeAudio(
+    num: string,
+    batches: ManifestBatch[],
+    k: number,
+    sid: string | null,
+    token: string,
+    lim: { maxPerCall: number; maxInFlight?: number },
+  ): Promise<ResumeAudio> {
+    const now = this.deps.now();
+    const k0 = Math.max(1, k);
+    const inBook = [k0, k0 + 1].filter((n) => batches.some((b) => b.n === n));
+    const withText = inBook.filter((n) => batches.find((b) => b.n === n)!.status === 'ready');
+    const out: ResumeAudio = {
+      targets: inBook,
+      ready: [],
+      text_pending: inBook.filter((n) => !withText.includes(n)),
+      requested: [],
+      runs: [],
+      failed: [],
+      in_progress: [],
+      deferred: [],
+      failed_batches: [],
+      limited: null,
+    };
+    const need: number[] = [];
+    for (const n of withText) {
+      if (
+        await this.audioPlayable(
+          num,
+          batches.find((b) => b.n === n)!,
+        )
+      )
+        out.ready.push(n);
+      else need.push(n);
+    }
+    if (!need.length) return out;
+    const ar = await this.coord().reserveAudio(num, need, {
+      now,
+      lockTtlMs: this.cfg.audioLockTtlMs,
+      failedHoldMs: this.cfg.failedHoldMs,
+      maxPerCall: lim.maxPerCall,
+      maxAudioPerDay: this.cfg.maxAudioBatchesPerDay,
+      ...(lim.maxInFlight !== undefined ? { maxInFlight: lim.maxInFlight } : {}),
+    });
+    const settle: AudioSettleItem[] = [];
+    for (const range of ar.ranges) {
+      const ns = expandRange(range);
+      const fromSid = sid && k > 0 && ns.includes(k) ? sid : undefined;
+      const d = await dispatchAudio(this.cfg, token, this.deps.fetch, num, range, fromSid);
+      settle.push({ range, batches: ns, ok: d.ok, runId: d.runId, via: 'audio' });
+      if (d.ok) {
+        out.runs.push({ range, run_id: d.runId });
+        out.requested.push(...ns);
+      } else out.failed.push({ range, error: d.error ?? 'dispatch_failed' });
+    }
+    if (settle.length) await this.coord().settleAudio(num, settle, now);
+    out.in_progress = ar.inFlight;
+    out.deferred = ar.deferred;
+    out.failed_batches = ar.failed;
+    out.limited = ar.limited;
+    return out;
+  }
+
+  /**
+   * book_progress z audio_only=true (aplikacja przy otwarciu Biblioteki, dla każdej książki z zapisaną pozycją):
+   * zapamiętuje pozycję i dogrywa audio batcha z tą pozycją i następnego. Tekstu NIE zleca (bez kosztów modelu).
+   */
+  async resumeAudio(num: string, sentenceId: unknown) {
+    let sid: string | null = null;
+    if (sentenceId !== null && sentenceId !== undefined && sentenceId !== '') {
+      const ps = parseSid(sentenceId);
+      if (!ps)
+        throw new ServiceError(
+          'bad_sentence_id',
+          400,
+          'Niepoprawny sentence_id (oczekiwano np. g45:c01:s0001).',
+        );
+      if (ps.book !== num)
+        throw new ServiceError('sentence_other_book', 400, 'sentence_id należy do innej książki.');
+      sid = String(sentenceId);
+    }
+    const base = { book_id: `gutenberg:${num}`, audio_only: true as const };
+    if (!this.cfg.audioEnabled) return { ...base, k: 0, audio: null };
+    const token = this.token();
+    const m = await this.manifestText(num);
+    let batches: ManifestBatch[] | null = null;
+    try {
+      batches = readBatches(JSON.parse(m.body));
+    } catch {
+      throw new ServiceError(
+        'manifest_invalid',
+        502,
+        'Manifest na gałęzi wyników nie jest poprawnym JSON-em.',
+      );
+    }
+    if (!batches)
+      throw new ServiceError('manifest_no_batches', 409, 'Manifest nie ma listy batches.');
+    if (sid && batchOf(batches, parseSid(sid)!) === 0)
+      throw new ServiceError(
+        'unknown_sentence',
+        400,
+        'Tego zdania nie ma w żadnym batchu manifestu.',
+      );
+    const reader = await this.readerPosition(num, batches, sid);
+    await this.checkAudioRuns(num, batches).catch(() => undefined);
+    const audio = await this.ensureResumeAudio(num, batches, reader.k, reader.sid, token, {
+      maxPerCall: 2,
+    });
+    return { ...base, k: reader.k, sentence_id: reader.sid, audio };
+  }
+
+  /**
+   * Cron „Czytaj dalej”: dla KAŻDEJ książki (pozycje zgłoszone kiedykolwiek + książki z gałęzi wyników, te od początku)
+   * pilnuje gotowego audio batcha z pozycją czytelnika i następnego. Najpierw ostatnio czytane; książka z gotowym audio
+   * w tym miejscu wraca do sprawdzania po AUDIO_RESUME_OK_HOURS albo po zmianie pozycji. Tekstu nie zleca.
+   */
+  async resumeTick(): Promise<ResumeTickItem[]> {
+    if (!this.cfg.audioEnabled || !this.cfg.audioResume || !this.env.GITHUB_TOKEN) return [];
+    const now = this.deps.now();
+    try {
+      const f = await this.fetchFile('books', 3_600_000);
+      const list = f ? (JSON.parse(f.body) as { name?: unknown; type?: unknown }[]) : [];
+      const names = Array.isArray(list)
+        ? list
+            .filter(
+              (x) => x && x.type === 'dir' && typeof x.name === 'string' && BOOK_RE.test(x.name),
+            )
+            .map((x) => x.name as string)
+        : [];
+      if (names.length) await this.coord().readerDiscover(names);
+    } catch {
+      /* lista książek niedostępna — zostają zapamiętane pozycje */
+    }
+    const due = await this.coord().readerDue(
+      now,
+      this.cfg.audioResumeOkMs,
+      this.cfg.audioResumeBooksPerTick,
+    );
+    const out: ResumeTickItem[] = [];
+    let budget = this.cfg.audioResumePerTick;
+    for (const { book, sid } of due) {
+      try {
+        const m = await this.manifestText(book);
+        const batches = readBatches(JSON.parse(m.body));
+        if (!batches) {
+          out.push({
+            book,
+            k: 0,
+            targets: [],
+            ready: [],
+            requested: [],
+            error: 'manifest_no_batches',
+          });
+          continue;
+        }
+        const ps = sid ? parseSid(sid) : null;
+        const k = ps && ps.book === book ? batchOf(batches, ps) : 0;
+        await this.checkAudioRuns(book, batches).catch(() => undefined);
+        const r = await this.ensureResumeAudio(book, batches, k, k > 0 ? sid : null, this.token(), {
+          maxPerCall: budget,
+          maxInFlight: this.cfg.audioResumeMaxInFlight,
+        });
+        budget = Math.max(0, budget - r.requested.length);
+        const withText = r.targets.filter((n) => !r.text_pending.includes(n));
+        if (withText.every((n) => r.ready.includes(n))) {
+          await this.coord().readerOk(book, sid, now);
+          // miejsce czytelnika gotowe -> reszta książki z gotowym tekstem: tryb „cała książka” (audioTick, limit
+          // MAX_AUDIO_IN_FLIGHT), także dla książek nieczytanych od dawna (wpis odnawiany co AUDIO_RESUME_OK_HOURS)
+          const rest = batches.some(
+            (b) => b.status === 'ready' && b.audio !== 'ready' && b.audio !== 'processing',
+          );
+          if (this.cfg.audioWholeBook && rest) await this.coord().wantWholeBook(book, k, now);
+        }
+        out.push({
+          book,
+          k,
+          targets: r.targets,
+          ready: r.ready,
+          requested: r.requested,
+          ...(r.in_progress.length ? { in_progress: r.in_progress } : {}),
+          ...(r.limited ? { limited: r.limited } : {}),
+          ...(r.failed_batches.length ? { failed_batches: r.failed_batches } : {}),
+        });
+      } catch (e) {
+        const code =
+          e instanceof ServiceError ? e.code : e instanceof Error ? e.message : String(e);
+        out.push({ book, k: 0, targets: [], ready: [], requested: [], error: code });
+      }
+    }
+    return out;
+  }
+
+  /**
    * Stan runów, które wytwarzają audio (book.yml z audio=true albo audio.yml): trwa -> przedłużenie blokady;
    * zakończony z audio ready -> wyczyszczenie; zakończony bez audio -> ponowienie przy następnym postępie
    * (do MAX_ATTEMPTS), potem „failed” na FAILED_HOLD_SECONDS.
@@ -875,6 +1116,35 @@ export interface AudioProgress {
   limited: string | null;
   /** tryb „cała książka”: batche z gotowym tekstem czekające na audio (kolejność od czytelnika) i powód czekania */
   whole_book?: { queued: number[]; limited: string | null };
+}
+
+/** „Czytaj dalej”: audio batcha z pozycją czytelnika i następnego. */
+export interface ResumeAudio {
+  /** batch z pozycją (0 -> 1) i następny, o ile są w manifeście */
+  targets: number[];
+  /** z targets: audio, które aplikacja zagra (manifest ready albo pełne metadane) */
+  ready: number[];
+  /** z targets: tekst jeszcze niegotowy (audio zleci book.yml razem z tekstem przy czytaniu) */
+  text_pending: number[];
+  requested: number[];
+  runs: { range: string; run_id: string | null }[];
+  failed: { range: string; error: string }[];
+  in_progress: number[];
+  deferred: number[];
+  failed_batches: number[];
+  limited: string | null;
+}
+
+export interface ResumeTickItem {
+  book: string;
+  k: number;
+  targets: number[];
+  ready: number[];
+  requested: number[];
+  in_progress?: number[];
+  limited?: string;
+  failed_batches?: number[];
+  error?: string;
 }
 
 function emptyAudio(): AudioProgress {

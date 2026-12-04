@@ -121,6 +121,13 @@ export class Coordinator extends DurableObject {
       CREATE TABLE IF NOT EXISTS audio_books (
         book TEXT PRIMARY KEY, k INTEGER NOT NULL, at INTEGER NOT NULL);
     `);
+    // 04.12.2026 „Czytaj dalej”: zapamiętana pozycja czytelnika KAŻDEJ książki (bez wygasania) — cron pilnuje gotowego
+    // audio batcha z tą pozycją i następnego; ok_k/ok_at = ostatnie sprawdzenie, w którym oba były gotowe
+    this.sql.exec(`
+      CREATE TABLE IF NOT EXISTS reader_books (
+        book TEXT PRIMARY KEY, sid TEXT, at INTEGER NOT NULL,
+        ok_sid TEXT, ok_at INTEGER NOT NULL DEFAULT 0);
+    `);
     try {
       this.sql.exec('ALTER TABLE daily ADD COLUMN audio_batches INTEGER NOT NULL DEFAULT 0');
     } catch {
@@ -376,6 +383,62 @@ export class Coordinator extends DurableObject {
   /** Książka ma już całe audio (albo nic do zrobienia) — cron przestaje ją odwiedzać. */
   doneWholeBook(book: string): void {
     this.sql.exec('DELETE FROM audio_books WHERE book = ?', book);
+  }
+
+  // ---------------- „Czytaj dalej”: pozycja czytelnika ----------------
+
+  /** Pozycja czytelnika (zdanie z postępu). Pusty sid niczego nie nadpisuje. */
+  readerSet(book: string, sid: string, now: number): void {
+    this.sql.exec(
+      `INSERT INTO reader_books (book, sid, at) VALUES (?, ?, ?)
+       ON CONFLICT(book) DO UPDATE SET sid = excluded.sid, at = excluded.at`,
+      book,
+      sid,
+      now,
+    );
+  }
+
+  /** Książki znalezione na gałęzi wyników bez zgłoszonej pozycji: początek książki (sid NULL), na końcu kolejki. */
+  readerDiscover(books: string[]): void {
+    for (const b of books)
+      this.sql.exec(
+        'INSERT INTO reader_books (book, sid, at) VALUES (?, NULL, 0) ON CONFLICT(book) DO NOTHING',
+        b,
+      );
+  }
+
+  readerGet(book: string): { sid: string | null; at: number } | null {
+    return (
+      this.sql
+        .exec<{ sid: string | null; at: number }>(
+          'SELECT sid, at FROM reader_books WHERE book = ?',
+          book,
+        )
+        .toArray()[0] ?? null
+    );
+  }
+
+  /**
+   * Książki do sprawdzenia przez cron: bez świeżego „ok” dla bieżącej pozycji; najpierw ostatnio czytane
+   * (wpisy z „przyszłości” pomijane — zegar testów). Pozycja zmieniona po „ok” = sprawdzenie od razu.
+   */
+  readerDue(now: number, okMs: number, limit: number): { book: string; sid: string | null }[] {
+    return this.sql
+      .exec<{ book: string; sid: string | null }>(
+        `SELECT book, sid FROM reader_books
+         WHERE at <= ? AND NOT (ok_at > ? AND ok_at <= ? AND COALESCE(ok_sid, '') = COALESCE(sid, ''))
+         ORDER BY at DESC LIMIT ?`,
+        now,
+        now - okMs,
+        now,
+        limit,
+      )
+      .toArray();
+  }
+
+  /** Audio w miejscu czytelnika gotowe (dla tej pozycji). */
+  readerOk(book: string, sid: string | null, now: number): void {
+    this.sql.exec('UPDATE reader_books SET ok_sid = ?, ok_at = ? WHERE book = ?', sid, now, book);
   }
 
   /** Po wywołaniu GitHuba: udane -> „dispatched” (z run_id), nieudane -> zwolnienie blokady i zwrot limitu audio. */

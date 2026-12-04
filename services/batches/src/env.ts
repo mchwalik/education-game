@@ -75,6 +75,19 @@ export interface AppEnv {
   AUDIO_URL_CACHE_SECONDS?: string;
   /** Pamięć izolatu na bajty audio (MB) — kawałki i całe assety, gdy CDN zignoruje Range. */
   AUDIO_MEM_CACHE_MB?: string;
+  /**
+   * „Czytaj dalej” (04.12.2026): "false" = bez pilnowania audio w miejscu czytelnika. Domyślnie "true": cron Workera
+   * utrzymuje gotowe audio batcha z zapamiętaną pozycją czytelnika i następnego — dla KAŻDEJ książki (bez wygasania).
+   */
+  AUDIO_RESUME?: string;
+  /** „Czytaj dalej”: najwyżej tyle batchy audio zleconych przez cron w jednym przebiegu. */
+  AUDIO_RESUME_PER_TICK?: string;
+  /** „Czytaj dalej”: najwyżej tyle batchy audio naraz (wszystkie książki), zanim cron zleci kolejne. */
+  AUDIO_RESUME_MAX_IN_FLIGHT?: string;
+  /** „Czytaj dalej”: najwyżej tyle książek sprawdzanych przez cron w jednym przebiegu (limit podzapytań Workera). */
+  AUDIO_RESUME_BOOKS_PER_TICK?: string;
+  /** „Czytaj dalej”: książka z gotowym audio w miejscu czytelnika jest ponownie sprawdzana dopiero po tylu godzinach. */
+  AUDIO_RESUME_OK_HOURS?: string;
 }
 
 export function num(v: string | undefined, def: number): number {
@@ -131,6 +144,11 @@ export interface Config {
   audioMetaCacheMs: number;
   audioUrlCacheMs: number;
   audioMemCacheBytes: number;
+  audioResume: boolean;
+  audioResumePerTick: number;
+  audioResumeMaxInFlight: number;
+  audioResumeBooksPerTick: number;
+  audioResumeOkMs: number;
 }
 
 /** Twardy limit kawałka audio: base64 z 196608 B = 262144 znaków (jak kawałek book_batch). */
@@ -184,5 +202,10 @@ export function config(env: AppEnv): Config {
     audioMetaCacheMs: num(env.AUDIO_META_CACHE_SECONDS, 300) * 1000,
     audioUrlCacheMs: num(env.AUDIO_URL_CACHE_SECONDS, 240) * 1000,
     audioMemCacheBytes: num(env.AUDIO_MEM_CACHE_MB, 24) * 1024 * 1024,
+    audioResume: (env.AUDIO_RESUME ?? 'true').trim().toLowerCase() !== 'false',
+    audioResumePerTick: Math.max(1, num(env.AUDIO_RESUME_PER_TICK, 2)),
+    audioResumeMaxInFlight: Math.max(1, num(env.AUDIO_RESUME_MAX_IN_FLIGHT, 4)),
+    audioResumeBooksPerTick: Math.max(1, num(env.AUDIO_RESUME_BOOKS_PER_TICK, 5)),
+    audioResumeOkMs: num(env.AUDIO_RESUME_OK_HOURS, 6) * 3_600_000,
   };
 }

@@ -274,8 +274,11 @@ export function setup(overrides: Partial<AppEnv> = {}) {
   const handler = createHandler({ fetch: gh.fetch as typeof fetch, now: clock.fn });
   const call = (req: Request) => handler(req, e);
   const sched = createScheduled({ fetch: gh.fetch as typeof fetch, now: clock.fn });
-  const cron = () => sched(e);
-  return { gh, clock, book, env: e, call, cron };
+  /** tryb „cała książka” (audioTick) — wynik jak przed „Czytaj dalej” */
+  const cron = async () => (await sched(e)).whole;
+  /** pełny przebieg crona: {resume, whole} */
+  const cronAll = () => sched(e);
+  return { gh, clock, book, env: e, call, cron, cronAll };
 }
 
 export const REST = 'https://eg-batches.example.workers.dev';

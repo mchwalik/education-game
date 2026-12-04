@@ -37,6 +37,12 @@ export const TOOLS = [
           description:
             'Identyfikator zdania, np. "g45:c03:s0120"; puste/null = przed rozpoczęciem czytania.',
         },
+        audio_only: {
+          type: 'boolean',
+          description:
+            'true = tylko audio w miejscu czytelnika („Czytaj dalej”): zapamiętuje pozycję i dogrywa audio batcha z tym ' +
+            'zdaniem i następnego (gotowy tekst). Tekstu nie zleca.',
+        },
       },
       required: ['book'],
       additionalProperties: false,
@@ -286,6 +292,8 @@ async function callTool(name: string, args: Record<string, unknown>, svc: Servic
   const num = svc.book(args.book);
   switch (name) {
     case 'book_progress': {
+      if (args.audio_only === true)
+        return toolOk({ ...(await svc.resumeAudio(num, args.sentence_id)) });
       const r = await svc.progress(num, args.sentence_id);
       return toolOk({ ...r });
     }

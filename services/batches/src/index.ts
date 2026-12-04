@@ -152,8 +152,9 @@ export function createHandler(deps: Partial<Deps> = {}) {
 }
 
 /**
- * Cron (wrangler.toml [triggers]): tryb „cała książka” — dokańcza audio książek czytanych w ostatnich
- * AUDIO_WHOLE_BOOK_HOURS, także gdy aplikacja jest zamknięta (sprawdza runy, zwalnia miejsca, zleca kolejne batche).
+ * Cron (wrangler.toml [triggers]): (1) „Czytaj dalej” — audio batcha z pozycją czytelnika i następnego dla każdej
+ * książki (resumeTick); (2) tryb „cała książka” — dokańcza audio książek czytanych w ostatnich AUDIO_WHOLE_BOOK_HOURS,
+ * także gdy aplikacja jest zamknięta (sprawdza runy, zwalnia miejsca, zleca kolejne batche).
  */
 export function createScheduled(deps: Partial<Deps> = {}) {
   const d: Deps = {
@@ -161,9 +162,16 @@ export function createScheduled(deps: Partial<Deps> = {}) {
     now: deps.now ?? (() => Date.now()),
   };
   return async function scheduled(env: AppEnv) {
-    const r = await new Service(env, d).audioTick();
-    if (r.length) console.log('audio_tick', JSON.stringify(r));
-    return r;
+    const svc = new Service(env, d);
+    // „Czytaj dalej” najpierw: audio w miejscu czytelnika każdej książki ma pierwszeństwo przed resztą książki
+    const resume = await svc
+      .resumeTick()
+      .catch((e) => [{ book: '*', k: 0, targets: [], ready: [], requested: [], error: String(e) }]);
+    if (resume.some((x) => x.requested.length || x.error))
+      console.log('audio_resume', JSON.stringify(resume));
+    const whole = await svc.audioTick();
+    if (whole.length) console.log('audio_tick', JSON.stringify(whole));
+    return { resume, whole };
   };
 }
 
