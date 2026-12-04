@@ -1226,6 +1226,12 @@ def quick_params(raw_book: str, raw_voice: str, raw_target: str) -> tuple[str, s
     return num, voice, target
 
 
+def is_book_start(num: int | str, sid: str) -> bool:
+    """`sid` = pierwsze zdanie książki `num` (g<num>:c01:s0001; sid z konwencji batches.sentence_id, rozdziały i zdania od 1)."""
+    m = re.fullmatch(r"g(\d+):c(\d+):s(\d+)", (sid or "").strip())
+    return bool(m) and int(m.group(1)) == int(num) and int(m.group(2)) == 1 and int(m.group(3)) == 1
+
+
 def cmd_quick_target(br, num: int, raw_batches: str, from_sid: str, force: bool, wait_text: bool = False,
                      save_manifest: Path | None = None) -> int:
     """Szybki start: batch zlecenia, do którego należy `from_sid` (first_sid..last_sid z manifestu, 1 zapytanie),
@@ -1241,6 +1247,25 @@ def cmd_quick_target(br, num: int, raw_batches: str, from_sid: str, force: bool,
         _gh_output(skip="true", reason="error")
         return 0
     batches = (m or {}).get("batches") or []
+    if not batches and wait_text and is_book_start(num, from_sid):
+        # Nowa książka (04.12.2026, tor H): manifest powstaje dopiero po odpowiedziach modelu językowego dla batcha 1, a
+        # pierwsze zdanie książki (c01:s0001 — pierwszy rekord segmentacji) należy do batcha 1 z definicji (plan_batches idzie
+        # od początku książki). Bez czekania na manifest: tekst okna = plik częściowy EN z joba tekstu (batches/001.partial.json,
+        # zapis zaraz po segmentacji prefiksu i anotacji) — te same sid co pełny batch, bo liczy je ten sam przebieg.
+        try:
+            wanted = set(parse_batches(raw_batches.strip().strip("[]"), 10**6))
+        except ValueError as e:
+            print(f"[audio] szybki start: {e} — pomijam")
+            _gh_output(skip="true", reason="bad-input")
+            return 0
+        if 1 not in wanted:
+            print(f"[audio] szybki start: nowa książka, batch 1 spoza zlecenia {raw_batches} — pomijam")
+            _gh_output(skip="true", reason="not-in-range", batch="1")
+            return 0
+        print(f"[audio] szybki start: nowa książka (brak manifestu) — {from_sid} = początek książki -> batch 1, "
+              "tekst z pliku częściowego EN (bez czekania na manifest)")
+        _gh_output(skip="false", reason="todo", batch="1", text="wait", newbook="true")
+        return 0
     if save_manifest is not None and m:
         # tor K: tekst okna liczony w jobie audio (quick_text local) bierze granice batcha i text_hash z tego manifestu
         save_manifest.parent.mkdir(parents=True, exist_ok=True)
