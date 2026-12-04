@@ -1,0 +1,45 @@
+<!doctype html><html><head><meta charset="utf-8"><title>EG.audio — pauza gap_s</title>
+<script src="fixtures/gap-clips.js"></script>
+<script>
+/* Atrapa konektora z PRAWDZIWYMI klipami MP3 (koder pipeline'u): batch 1 książki 45 = 3 zdania.
+   __srv.mode('new') -> meta z gap_s (zdania z samym marginesem), __srv.mode('old') -> stary kontrakt (cisza w pliku, bez gap_s). */
+(function(){
+  function u8(b){ var s = atob(b), u = new Uint8Array(s.length); for(var i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }
+  var C = window.__CLIPS, FB = C.frame_bytes;
+  var S = window.__srv = {calls: [], asset: null, meta: null, clips: null,
+    mode: function(kind, gap){
+      var clips = (kind === 'old' ? C.clips_old : C.clips_new).map(u8), n = 0;
+      clips.forEach(function(c){ n += c.length; });
+      var u = new Uint8Array(n), off = 0, ss = [];
+      clips.forEach(function(c, i){
+        u.set(c, off);
+        ss.push({sid: 'g45:c01:s000' + (i + 1), b0: off, b1: off + c.length, dur: c.length / FB * 0.024, words: [[0, 0.05, 0.3]]});
+        off += c.length;
+      });
+      S.clips = clips; S.asset = u;
+      S.meta = {v: 1, book: '45', n: 1, voice: 'Easton', format: 'mp3', bitrate: C.bitrate, sample_rate: 24000, bytes: u.length,
+                asset: 'b001.mp3', release: 'audio-g45', sentences: ss, created: '2026-12-04T14:00:00Z', encoder_delay: 0.046};
+      if(kind !== 'old') S.meta.gap_s = gap == null ? 0.3 : gap;
+    }};
+  function b64(u){ var s = ''; for(var i = 0; i < u.length; i += 8192) s += String.fromCharCode.apply(null, u.subarray(i, i + 8192)); return btoa(s); }
+  function call(server, tool, input){
+    S.calls.push(tool);
+    if(tool === 'book_manifest') return {manifest: {book: {num: 45}, batches: [{n: 1, status: 'ready', first_sid: 'g45:c01:s0001',
+      last_sid: 'g45:c01:s0003', audio: 'ready'}]}, worker: {failed: []}};
+    if(tool === 'book_status') return {requests: []};
+    if(tool === 'book_audio_meta') return JSON.parse(JSON.stringify(S.meta));
+    if(tool === 'book_audio'){
+      var from = input.from, to = Math.min(input.to, S.asset.length);
+      return {book: '45', n: 1, from: from, to: to, total: S.asset.length, data_b64: b64(S.asset.subarray(from, to)), etag: 'W/' + S.meta.bytes};
+    }
+    return {isError: true, error: 'unknown_tool', message: 'unknown_tool'};
+  }
+  var mcp = {callTool: function(s, t, i){ return Promise.resolve().then(function(){ return call(s, t, i); }); }};
+  window.claude = {use: function(name){ return name === 'mcp' ? mcp : null; }};
+  var orig = URL.createObjectURL.bind(URL);
+  URL.createObjectURL = function(b){ window.__lastBlob = b; return orig(b); };
+  window.__ev = [];
+})();
+</script>
+<script src="eg-core.js"></script>
+</head><body><button id="b">play</button></body></html>

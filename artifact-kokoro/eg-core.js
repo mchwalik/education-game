@@ -919,6 +919,9 @@ var books = {
  * kliknięcia (iOS: WebKit 259925), więc dane muszą już być w RAM — inaczej stan „loading” i pobranie w tle (bez autostartu).
  * Zdanie = Blob z bajtów b0..b1; kwestia = jeden Blob z bajtów kolejnych zdań; wyraz = mały Blob z ramek MP3 pokrywających
  * słowo wg words (cutWord) — bez przewijania currentTime.
+ * Pauza między zdaniami kwestii (04.12.2026): pipeline nie dokleja już 0,30 s ciszy po zdaniu, tylko podaje meta.gap_s;
+ * aplikacja wstawia między zdania kwestii ramki ciszy MP3 (gapFrames) w TYM SAMYM Blobie — nadal jedno play() w geście
+ * (bez kolejnych play() poza gestem i bez timerów). Meta bez gap_s (stare batche: cisza jest w pliku) = pauza 0.
  * Pierwszy dotyk w ramce odblokowuje element krótkim cichym MP3 (data: URL) w tym samym synchronicznym handlerze. */
 var audio = (function(){
   var CH = 196608;                          // bajtów na wywołanie book_audio = kawałek pamięci
@@ -1295,7 +1298,7 @@ var audio = (function(){
     if(req.word && !req.word.sid) return {state: 'noword'};
     var book = bookOf(req), sids = sidsOf(req);
     if(!book || !sids.length) return {state: req.word ? 'noword' : 'missing'};
-    var parts = [], segs = [], t = 0, need = false, st = null, wordE = null;
+    var parts = [], segs = [], t = 0, need = false, st = null, wordE = null, prevGap = null;
     for(var i = 0; i < sids.length; i++){
       var L = sidLoc[book + '|' + sids[i]];
       if(!L){
@@ -1312,9 +1315,11 @@ var audio = (function(){
       if(!ps && L.alt){ var ap = partsOf(L.alt.V, L.alt.e); if(ap){ ps = ap; e = L.alt.e; } }
       if(!ps){ need = true; continue; }
       if(req.word && sids[i] === req.word.sid) wordE = e;
+      if(prevGap){ prevGap.forEach(function(x){ parts.push(x.u); t += x.d; }); prevGap = null; }
       ps.forEach(function(x){ parts.push(x); });
       var d = +e.dur || 0;
       segs.push({sid: sids[i], t0: t, t1: t + d}); t += d;
+      if(!req.word && i < sids.length - 1){ var gm = M && M.m || {}; prevGap = gapFrames(ps, L.alt && e === L.alt.e ? metaOfV(L.alt.V) || gm : gm); }
     }
     if(need) return {state: st === 'pending' ? 'pending' : 'loading'};
     if(st) return {state: st};
@@ -1339,6 +1344,44 @@ var audio = (function(){
     return out;
   }
   function status(req){ var r = resolve(req); return r.state; }
+
+  /* ---- pauza między zdaniami: ramki ciszy MP3 ----
+     Ramka ciszy = nagłówek ramki zdania (bez CRC i paddingu) + same zera: side info z main_data_begin = 0 i part2_3_length
+     = 0 (brak współczynników) -> dekoder daje 576 (MPEG-2) / 1152 (MPEG-1) próbek zer, a nakładka IMDCT poprzedniej ramki
+     wybrzmiewa w pierwszej z nich jak przy zwykłym sklejeniu zdań. Rozmiar stały dla danego bitrate/częstotliwości
+     (24 kb/s @ 24 kHz: 72 B = 24 ms). Zgodność dekodowania (mpg123/ffmpeg) sprawdza test pipeline'u
+     test_app_silence_frames_decode_to_zeros, przeglądarek — test/gap.spec.cjs. */
+  var GAP_MAX_S = 2;
+  var silenceCache = Object.create(null);
+  function metaOfV(V){ for(var k in metas){ if(metas[k] && metas[k].V === V) return metas[k].m; } return null; }
+  function gapOf(m){ var g = m ? +m.gap_s : 0; return isFinite(g) && g > 0 ? Math.min(g, GAP_MAX_S) : 0; }
+  function head4(ps){
+    var h = [];
+    for(var i = 0; i < ps.length && h.length < 4; i++) for(var j = 0; j < ps[i].length && h.length < 4; j++) h.push(ps[i][j]);
+    return h.length === 4 ? h : null;
+  }
+  function silenceFrame(h){
+    if(!h || h[0] !== 0xFF || (h[1] & 0xE0) !== 0xE0) return null;
+    var ver = (h[1] >> 3) & 3, layer = (h[1] >> 1) & 3, bri = h[2] >> 4, sri = (h[2] >> 2) & 3;
+    if(ver === 1 || layer !== 1 || !(bri > 0 && bri < 15) || sri > 2) return null;
+    var br = (ver === 3 ? BR1 : BR2)[bri] * 1000, sr = SR[ver][sri];
+    var len = Math.floor((ver === 3 ? 144 : 72) * br / sr), d = (ver === 3 ? 1152 : 576) / sr;
+    var key = h[1] + '|' + (h[2] & 0xFC) + '|' + h[3];
+    if(!silenceCache[key]){
+      var u = new Uint8Array(len);                            // zera = side info i dane bez współczynników
+      u[0] = 0xFF; u[1] = h[1] | 1; u[2] = h[2] & 0xFC; u[3] = h[3];   // bez CRC, bez paddingu i bitu prywatnego
+      silenceCache[key] = {u: u, d: d};
+    }
+    return silenceCache[key];
+  }
+  /* -> [{u, d}] ramki ciszy na pauzę gap_s z meta (zaokrąglone do całych ramek) albo null */
+  function gapFrames(ps, m){
+    var g = gapOf(m); if(!g) return null;
+    var f = silenceFrame(head4(ps)); if(!f) return null;
+    var k = Math.round(g / f.d), out = [];
+    for(var i = 0; i < k; i++) out.push(f);
+    return out.length ? out : null;
+  }
 
   /* ---- wyraz = wycinek bajtów MP3 zdania na granicach ramek ----
      Przewijanie (currentTime) w blob: MP3 bez indeksu bywa zawodne (WebKit/GStreamer w teście wracał do 0), więc wyraz
@@ -1394,7 +1437,7 @@ var audio = (function(){
   }
 
   /* ---- odtwarzacz ---- */
-  var el = null, curUrl = null, cur = null, seq = 0, unlocked = false, silentOn = false, wd = null, lastClip = null;
+  var el = null, curUrl = null, cur = null, seq = 0, unlocked = false, silentOn = false, wd = null, lastClip = null, lastSegs = null;
   function elem(){
     if(el) return el;
     el = document.createElement('audio');
@@ -1406,7 +1449,8 @@ var audio = (function(){
     el.addEventListener('pause', function(){ if(cur && !silentOn && !cur.stopping && !el.ended && cur.started) finish(cur.seq, 'paused'); });
     el.addEventListener('timeupdate', function(){
       if(!cur || !cur.segs || cur.segs.length < 2) return;
-      var t = el.currentTime, i = 0; while(i < cur.segs.length - 1 && t >= cur.segs[i].t1) i++;
+      // przełączenie na zdanie i+1 dopiero od jego początku (w pauzie gap_s podświetlone zostaje poprzednie)
+      var t = el.currentTime, i = 0; while(i < cur.segs.length - 1 && t >= cur.segs[i + 1].t0) i++;
       if(i !== cur.seg){ cur.seg = i; emit({id: cur.id, state: 'playing', seg: i, sid: cur.segs[i].sid}); }
     });
     return el;
@@ -1454,6 +1498,7 @@ var audio = (function(){
     curUrl = URL.createObjectURL(new Blob(r.parts, {type: 'audio/mpeg'}));
     cur = {id: id, seq: s, segs: r.segs, seg: 0, clip: r.clip, started: false, stopping: false};
     var clip = r.clip;
+    lastSegs = r.segs.map(function(x){ return {sid: x.sid, t0: x.t0, t1: x.t1}; });
     lastClip = clip ? {f0: clip.f0, f1: clip.f1, b0: clip.b0, b1: clip.b1, dur: clip.dur, s0: clip.s0, s1: clip.s1} : null;
     a.muted = false;
     a.src = curUrl;
@@ -1482,7 +1527,7 @@ var audio = (function(){
     status: status, prepare: prepare, prefetch: prefetch, message: function(st){ return MSG[st] || ''; },
     __clear: function(){ listeners.length = 0; },
     __debug: function(){ return {ramBytes: ramBytes, chunks: ram.size, metas: Object.keys(metas), queue: queue.length, running: running,
-                                 idb: idbOk, lruBytes: lruBytes, unlocked: unlocked, off: audioOff, el: el, lastClip: lastClip}; }
+                                 idb: idbOk, lruBytes: lruBytes, unlocked: unlocked, off: audioOff, el: el, lastClip: lastClip, lastSegs: lastSegs}; }
   };
 })();
 
