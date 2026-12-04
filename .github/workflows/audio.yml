@@ -1,11 +1,12 @@
 name: audio
 
-# Audio Kokoro dla batchy książki (KONTRAKT-AUDIO, 04.12.2026).
+# Audio TTS dla batchy książki (KONTRAKT-AUDIO, 04.12.2026). Silnik produkcyjny od 04.12.2026: Phonon 31m (głos Easton),
+# MP3 CBR 24 kbps mono 24 kHz; Kokoro tylko jawnie (engine=kokoro albo zmienna repo EG_TTS_ENGINE=kokoro).
 #  - workflow_dispatch: ręcznie (uzupełnienie istniejących batchy, regeneracja po zmianie głosu: force=true)
 #  - workflow_call: z book.yml (job `audio` po `build`, dla świeżo zbudowanych batchy)
 # Jeden batch = audio-batch.yml: tekst zdań z books/<num>/batches/NNN.json (gałąź docelowa) -> zdania dzielone na N shardów
-# (N z długości tekstu, `audio_build plan`) syntetyzowanych RÓWNOLEGLE na osobnych runnerach (Kokoro fp32, kokoro-onnx) ->
-# job scalający składa plik bNNN.mp3 (konkatenacja MP3 CBR 32 kbps mono 24 kHz zdań w kolejności batcha) jako asset release
+# (N z długości tekstu, `audio_build plan`) syntetyzowanych RÓWNOLEGLE na osobnych runnerach (Phonon 31m / Kokoro) ->
+# job scalający składa plik bNNN.mp3 (konkatenacja MP3 CBR 24 kbps mono 24 kHz zdań w kolejności batcha) jako asset release
 # `audio-g<num>` + metadane books/<num>/audio/NNN.json + pole `audio` w manifeście (kolejność: asset -> meta -> manifest).
 # Cache: środowisko audio, model+głosy (klucz = wersja modelu), gotowe zdania (ponowienie syntetyzuje tylko brakujące).
 # Kod: pipeline/eg_pipeline/audio_build.py. Głos: pole `voice` > zmienna repo EG_VOICE > af_heart.
@@ -42,7 +43,7 @@ on:
         required: false
         default: ''
       engine:
-        description: 'Silnik TTS: kokoro | phonon-31m (puste = zmienna EG_TTS_ENGINE, ta pusta = kokoro)'
+        description: 'Silnik TTS: phonon-31m | kokoro (puste = zmienna EG_TTS_ENGINE, ta pusta = phonon-31m)'
         required: false
         default: ''
   workflow_call:
@@ -97,8 +98,8 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
       FORCE: ${{ inputs.force == true || inputs.force == 'true' }}
-      EG_TTS_ENGINE: ${{ inputs.engine || vars.EG_TTS_ENGINE || 'kokoro' }}
-      EG_AUDIO_MODELS: ${{ (inputs.engine || vars.EG_TTS_ENGINE) == 'phonon-31m' && '~/.cache/eg-phonon' || '~/.cache/eg-kokoro' }}
+      EG_TTS_ENGINE: ${{ inputs.engine || vars.EG_TTS_ENGINE || 'phonon-31m' }}
+      EG_AUDIO_MODELS: ${{ (inputs.engine || vars.EG_TTS_ENGINE || 'phonon-31m') == 'phonon-31m' && '~/.cache/eg-phonon' || '~/.cache/eg-kokoro' }}
       EG_AUDIO_CACHE: ~/.cache/eg-audio/sent
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -200,7 +201,7 @@ jobs:
           asset="out/audio/b$(printf '%03d' "$BATCH").mp3"
           if ! gh release view "$tag" >/dev/null 2>&1; then
             gh release create "$tag" --target "$SHA" --prerelease --latest=false --title "Audio: książka $NUM" \
-              --notes "Audio TTS ($EG_TTS_ENGINE; MP3 32 kbps mono 24 kHz) dla batchy książki $NUM; metadane: gałąź $TARGET_BRANCH, books/$NUM/audio/NNN.json." \
+              --notes "Audio TTS ($EG_TTS_ENGINE; MP3 24 kbps mono 24 kHz) dla batchy książki $NUM; metadane: gałąź $TARGET_BRANCH, books/$NUM/audio/NNN.json." \
               || gh release view "$tag" >/dev/null
           fi
           for attempt in 1 2 3; do
@@ -276,7 +277,7 @@ jobs:
           RAW_BATCHES: ${{ inputs.batches }}
           RAW_VOICE: ${{ inputs.voice || vars.EG_VOICE || 'af_heart' }}
           RAW_TARGET: ${{ inputs.target_branch || 'books' }}
-          RAW_ENGINE: ${{ inputs.engine || vars.EG_TTS_ENGINE || 'kokoro' }}
+          RAW_ENGINE: ${{ inputs.engine || vars.EG_TTS_ENGINE || 'phonon-31m' }}
         run: |
           set -euo pipefail
           python3 - <<'PY' >> "$GITHUB_OUTPUT"

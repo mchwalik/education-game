@@ -11,7 +11,7 @@ Timingi wyrazów: fonemy zdania (espeak całego zdania — naturalna prozodia) d
 (`difflib`, bez akcentów) -> każdy fonem ma indeks tokenu `ti` -> czas wyrazu = od pierwszego do ostatniego fonemu.
 Każdy token zdania dostaje [ti, start, end]; gdy dopasowanie jest słabe, `words: null`.
 
-Kodowanie (mp3codec.py: libmp3lame przez ctypes, bajty jak ffmpeg; ffmpeg awaryjnie): każde zdanie osobno, MP3 CBR 32 kbps, mono, 24 kHz (MPEG-2 Layer III: ramka 576 próbek = 96 B, bez paddingu),
+Kodowanie (mp3codec.py: libmp3lame przez ctypes, bajty jak ffmpeg; ffmpeg awaryjnie): każde zdanie osobno, MP3 CBR 24 kbps, mono, 24 kHz (MPEG-2 Layer III: ramka 576 próbek = 72 B, bez paddingu),
 bez ID3/Xing, bez rezerwuaru bitów -> każdy wycinek b0..b1 dekoduje się samodzielnie; plik batcha = konkatenacja bajtów zdań.
 Opóźnienie kodera+dekodera (LAME 576 + 529 = 1105 próbek przy dekodowaniu bez nagłówka LAME) jest mierzone na starcie
 (`measure_encoder_delay`), zapisywane w `encoder_delay` i dodane do czasów wyrazów; `dur` = ramki × 576 / 24000 (dokładnie
@@ -25,10 +25,10 @@ Polecenia (workflow `.github/workflows/audio.yml`):
     python3 -m eg_pipeline.audio_build quick-target --book 45 --batches 3-6 --from-sid g45:c03:s0120  # szybki start
     python -m eg_pipeline.audio_build build   --book 45 --batch 3 --out out/audio [--batch-file f.json] [--verify]
     python3 -m eg_pipeline.audio_build publish --book 45 --batch 3 --out out/audio  # audio/NNN.json + manifest ready
-Zmienne: EG_TTS_ENGINE (kokoro | phonon-31m), EG_VOICE (domyślnie af_heart / Easton), EG_AUDIO_MODELS, EG_AUDIO_CACHE,
+Zmienne: EG_TTS_ENGINE (phonon-31m | kokoro; domyślnie phonon-31m), EG_VOICE (domyślnie Easton / af_heart), EG_AUDIO_MODELS, EG_AUDIO_CACHE,
 EG_AUDIO_DEADLINE_SECONDS, GH_TOKEN, REPO, TARGET_BRANCH.
 
-Silnik alternatywny EG_TTS_ENGINE=phonon-31m (04.12.2026): Phonon 31m EN q8 (Gradium, Apache-2.0, pip `ptts`), głos Easton,
+Silnik produkcyjny (domyślny od 04.12.2026, wcześniej Kokoro; Kokoro nadal dostępny: EG_TTS_ENGINE=kokoro): Phonon 31m EN q8 (Gradium, Apache-2.0, pip `ptts`), głos Easton,
 1 wątek (na 2 vCPU najszybciej), stałe ziarno (`PHONON_SEED`) -> powtarzalny wynik i stabilny cache zdań. Runtime nie zwraca
 czasów wyrazów, więc liczy je wymuszone wyrównanie (`forced_align.py`: wav2vec2-base-960h ONNX + Viterbi CTC) w DRUGIM
 procesie (1 wątek ORT): synteza zdania i+1 idzie równolegle z wyrównaniem i kodowaniem zdania i. Tekst do syntezy
@@ -62,9 +62,16 @@ from .batches import batch_filename, parse_batches
 
 # --- stałe kontraktu ----------------------------------------------------------------------------------------------------
 SAMPLE_RATE = 24000
-BITRATE = 32000
+BITRATE = 24000  # od 04.12.2026 (wcześniej 32000; stare batche 32k zostają odtwarzalne — pole `bitrate` w meta)
 FRAME_SAMPLES = 576  # MPEG-2 Layer III
-FRAME_BYTES = 72 * BITRATE // SAMPLE_RATE  # 96 B, bez bitu paddingu (72 × 32000 / 24000 jest całkowite)
+FRAME_BYTES = 72 * BITRATE // SAMPLE_RATE  # 72 B, bez bitu paddingu (72 × BITRATE / 24000 musi być całkowite)
+# indeksy w nagłówku ramki MPEG-2 Layer III (ISO 13818-3): bitrate (kbps) i częstotliwość próbkowania (Hz)
+_MPEG2_L3_KBPS = (0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160)
+_MPEG2_RATES = (22050, 24000, 16000)
+assert 72 * BITRATE % SAMPLE_RATE == 0 and BITRATE // 1000 in _MPEG2_L3_KBPS and SAMPLE_RATE in _MPEG2_RATES
+# 3. bajt nagłówka: 4 bity indeksu bitrate, 2 bity indeksu częstotliwości, padding 0, bit prywatny 0
+# (24 kbps @ 24 kHz -> 0x34; 32 kbps @ 24 kHz -> 0x44)
+FRAME_HDR2 = (_MPEG2_L3_KBPS.index(BITRATE // 1000) << 4) | (_MPEG2_RATES.index(SAMPLE_RATE) << 2)
 DEFAULT_VOICE = "af_heart"
 SPEED = 1.0
 TAIL_SILENCE_S = 0.30  # pauza po zdaniu (tryb ciągły brzmi jak lektor; wycinek pojedynczego zdania nie kończy się ucięciem)
@@ -113,7 +120,7 @@ PHONON_RETRY_ASR = 0.75  # podobieństwo rozpoznania zachłannego do transkryptu
 PHONON_TEXT_VERSION = 1  # wersja phonon_text/phonon_spoken (zmiana -> nowe klucze cache zdań Phonona)
 PHONON_FA_VERSION = 2  # wersja obróbki czasów z wyrównania (przesunięcia, tighten/snap) — też w kluczu cache
 ENGINES = ("kokoro", "phonon-31m")
-DEFAULT_ENGINE = "kokoro"
+DEFAULT_ENGINE = "phonon-31m"  # produkcja od 04.12.2026
 ENGINE_DEFAULT_VOICE = {"kokoro": DEFAULT_VOICE, "phonon-31m": "Easton"}
 
 
@@ -141,7 +148,7 @@ def voice_valid(voice: str, engine: str) -> bool:
     return bool(re.fullmatch(r"[a-z]{2}_[a-z]+", voice))
 
 
-FFMPEG_ENCODE = ["-c:a", "libmp3lame", "-b:a", "32k", "-ar", str(SAMPLE_RATE), "-ac", "1", "-reservoir", "0",
+FFMPEG_ENCODE = ["-c:a", "libmp3lame", "-b:a", f"{BITRATE // 1000}k", "-ar", str(SAMPLE_RATE), "-ac", "1", "-reservoir", "0",
                  "-write_xing", "0", "-id3v2_version", "0", "-write_id3v1", "0", "-f", "mp3"]
 
 
@@ -395,7 +402,7 @@ def mp3_backend() -> str:
 
 
 def encode_mp3(samples) -> bytes:
-    """float32 mono 24 kHz -> MP3 CBR 32k (bez ID3/Xing/rezerwuaru). Długość = wielokrotność ramki 96 B."""
+    """float32 mono 24 kHz -> MP3 CBR BITRATE (bez ID3/Xing/rezerwuaru). Długość = wielokrotność ramki FRAME_BYTES."""
     import numpy as np
 
     if mp3_backend() == "lame":
@@ -429,14 +436,14 @@ def decode_mp3(data: bytes):
 
 
 def check_frames(data: bytes) -> int:
-    """Sprawdza, że dane to same ramki MPEG-2 Layer III 32 kbps 24 kHz mono po 96 B, bez rezerwuaru
+    """Sprawdza, że dane to same ramki MPEG-2 Layer III BITRATE/SAMPLE_RATE mono po FRAME_BYTES B, bez rezerwuaru
     (main_data_begin = 0 w każdej ramce). Zwraca liczbę ramek."""
     if not data or len(data) % FRAME_BYTES:
         raise ValueError(f"MP3: długość {len(data)} B nie jest wielokrotnością ramki {FRAME_BYTES} B")
     for off in range(0, len(data), FRAME_BYTES):
         h = data[off:off + 4]
-        # 0xFFF3 = sync + MPEG-2 + Layer III + bez CRC; 0x44 = 32 kbps (indeks 4) + 24 kHz (indeks 1) + bez paddingu
-        if h[0] != 0xFF or h[1] != 0xF3 or h[2] != 0x44 or (h[3] >> 6) != 3:
+        # 0xFFF3 = sync + MPEG-2 + Layer III + bez CRC; FRAME_HDR2 = bitrate + częstotliwość + bez paddingu; 3 = mono
+        if h[0] != 0xFF or h[1] != 0xF3 or h[2] != FRAME_HDR2 or (h[3] >> 6) != 3:
             raise ValueError(f"MP3: nieoczekiwany nagłówek ramki w bajcie {off}: {h.hex()}")
         if data[off + 4] != 0:  # MPEG-2 mono: pierwsze 8 bitów side info = main_data_begin
             raise ValueError(f"MP3: ramka w bajcie {off} korzysta z rezerwuaru bitów")

@@ -7,7 +7,8 @@ małe biblioteki z archiwum Ubuntu 24.04 (noble, pocket release — adresy stał
   - libmpg123-0t64 1.32.5-1ubuntu1 (tylko dekodowanie własnych plików: pomiar opóźnienia i weryfikacja wycinków).
 
 `LameEncoder` odtwarza DOKŁADNIE wywołania koderu libmp3lame w ffmpeg 6.1 (libavcodec/libmp3lame.c) dla
-`-c:a libmp3lame -b:a 32k -ar 24000 -ac 1 -reservoir 0` z wejściem f32le: lame_init, mono, 24 kHz in/out, brate 32,
+`-c:a libmp3lame -b:a 24k -ar 24000 -ac 1 -reservoir 0` (od 04.12.2026; wcześniej 32k) z wejściem f32le: lame_init, mono,
+24 kHz in/out, brate 24,
 bez tagu Xing, bez rezerwuaru, copyright 0, original 1; format FLTP -> próbki × 32768.0f (mnożenie przez potęgę 2 jest
 dokładne w float32), lame_encode_buffer_float po ramce 576 próbek (ostatnia krótsza), na końcu lame_encode_flush.
 Muxer mp3 ffmpeg z -write_xing 0 -id3v2_version 0 -write_id3v1 0 nie dodaje nic poza pakietami, więc bajty są te same
@@ -30,6 +31,7 @@ import urllib.request
 from pathlib import Path
 
 SAMPLE_RATE = 24000
+DEFAULT_KBPS = 24  # = audio_build.BITRATE // 1000 (audio_build przekazuje bitrate jawnie; test pilnuje zgodności)
 FRAME_SAMPLES = 576
 DECODER_DELAY = 529
 
@@ -168,7 +170,7 @@ def available() -> bool:
     return load("lame") is not None and load("mpg123") is not None
 
 
-def encode(samples, bitrate_kbps: int = 32) -> bytes:
+def encode(samples, bitrate_kbps: int = DEFAULT_KBPS) -> bytes:
     """float32 mono 24 kHz -> MP3 CBR (bajty jak ffmpeg 6.1 -c:a libmp3lame ... -reservoir 0, bez Xing/ID3)."""
     import numpy as np
 
@@ -211,7 +213,8 @@ def encode(samples, bitrate_kbps: int = 32) -> bytes:
         lib.lame_close(gfp)
 
 
-def encoder_delay() -> int:
+def encoder_delay(bitrate_kbps: int = DEFAULT_KBPS) -> int:
+    """lame_get_encoder_delay() przy tych samych ustawieniach co encode() (576 dla 24 i 32 kbps @ 24 kHz)."""
     lib = load("lame")
     gfp = lib.lame_init()
     try:
@@ -219,7 +222,7 @@ def encoder_delay() -> int:
         lib.lame_set_mode(gfp, 3)
         lib.lame_set_in_samplerate(gfp, SAMPLE_RATE)
         lib.lame_set_out_samplerate(gfp, SAMPLE_RATE)
-        lib.lame_set_brate(gfp, 32)
+        lib.lame_set_brate(gfp, bitrate_kbps)
         lib.lame_init_params(gfp)
         return lib.lame_get_encoder_delay(gfp)
     finally:

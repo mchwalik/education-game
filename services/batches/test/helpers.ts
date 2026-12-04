@@ -213,7 +213,7 @@ export function audioMeta(
     n,
     voice: 'af_heart',
     format: 'mp3',
-    bitrate: 32000,
+    bitrate: 24000,
     sample_rate: 24000,
     bytes,
     asset: `b${String(n).padStart(3, '0')}.mp3`,

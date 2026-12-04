@@ -61,7 +61,8 @@ def test_resample_length_and_tone():
 
 def test_engine_voice_release(monkeypatch):
     monkeypatch.delenv("EG_TTS_ENGINE", raising=False)
-    assert ab.engine_name() == "kokoro" and ab.engine_name("phonon-31m") == "phonon-31m"
+    assert ab.engine_name() == "phonon-31m" == ab.DEFAULT_ENGINE  # produkcja od 04.12.2026
+    assert ab.engine_name("kokoro") == "kokoro" and ab.engine_name("phonon-31m") == "phonon-31m"
     with pytest.raises(ValueError):
         ab.engine_name("piper")
     assert ab.resolve_voice("af_heart", "phonon-31m") == "Easton"

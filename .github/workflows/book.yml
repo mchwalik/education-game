@@ -68,7 +68,7 @@ on:
         type: boolean
         default: false
       audio:
-        description: "Tryb batchy: po tekście nagraj audio Kokoro dla zbudowanych batchy (audio.yml): 'true' albo 'false'"
+        description: "Tryb batchy: po tekście nagraj audio TTS (Phonon 31m) dla zbudowanych batchy (audio.yml): 'true' albo 'false'"
         required: false
         default: 'true'
       from_sid:
@@ -105,7 +105,7 @@ jobs:
       INPUT_CHAPTERS: ${{ inputs.chapters }}
       INPUT_BATCHES: ${{ github.event.client_payload.batches || inputs.batches }}
       INPUT_TARGET: ${{ github.event.client_payload.target_branch || inputs.target_branch || 'books' }}
-      # audio Kokoro po tekście (KONTRAKT-AUDIO 04.12.2026): domyślnie tak; Worker może wyłączyć (input audio=false,
+      # audio TTS (Phonon 31m) po tekście (KONTRAKT-AUDIO 04.12.2026): domyślnie tak; Worker może wyłączyć (input audio=false,
       # client_payload.audio=false)
       PAYLOAD_AUDIO: ${{ github.event.client_payload.audio }}
       INPUT_AUDIO: ${{ inputs.audio }}
@@ -605,7 +605,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # Audio Kokoro dla batchy z tego przebiegu (KONTRAKT-AUDIO 04.12.2026): reusable workflow audio.yml, po całej macierzy
+  # Audio TTS (silnik domyślny audio.yml: Phonon 31m) dla batchy z tego przebiegu (KONTRAKT-AUDIO 04.12.2026): reusable workflow audio.yml, po całej macierzy
   # `build`. Strażnik w audio.yml pomija batche bez gotowego tekstu (błąd buildu) i batche z audio już ready, więc
   # `always()` jest bezpieczne; błąd audio nie zmienia statusu tekstu (osobne pole `audio` w manifeście).
   audio:
