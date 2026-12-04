@@ -313,12 +313,18 @@ export class Service {
         if (!validated) await this.validateNewBook(num);
         // nieudany przebieg startowy (manifest nie powstał) -> od razu ponowienie / failed
         await this.checkRuns(num, []);
+        // Pierwszy dźwięk nowej książki (04.12.2026): batch 1 osobnym runem book.yml z from_sid = pierwsze zdanie książki
+        // -> audio_quick (szybki start 8 zdań) rusza równolegle z tekstem, bez czekania na całą macierz 1–3. Manifestu
+        // jeszcze nie ma, więc zdanie z konwencji pipeline'u (batches.sid: c{rozdział:02d}:s{numer:04d}, rozdziały i zdania
+        // od 1 — tak zaczynają się wszystkie książki na gałęzi wyników); inne -> quick pomija (sid-not-found), pełne audio
+        // batcha bez zmian.
         return this.dispatchPending(
           num,
           0,
           { window: BOOTSTRAP_BATCHES, pending: BOOTSTRAP_BATCHES, processing: [] },
           token,
           true,
+          this.cfg.audioEnabled ? { first: 1, fromSid: `g${num}:c01:s0001` } : {},
         );
       }
       throw e;

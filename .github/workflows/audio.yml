@@ -127,6 +127,24 @@ jobs:
         with:
           persist-credentials: false
 
+      # nowa książka (04.12.2026, pierwszy dźwięk): Worker zleca batch 1 z from_sid zanim powstanie manifest — przy
+      # wait_text czekamy (najwyżej TEXT_WAIT_S) na manifest, który job tekstu zapisuje zaraz po segmentacji
+      - name: Czekaj na manifest (nowa książka)
+        if: inputs.wait_text == true
+        env:
+          RAW_BOOK: ${{ inputs.book }}
+          RAW_TARGET: ${{ inputs.target_branch || 'books' }}
+        run: |
+          num="${RAW_BOOK##*:}"
+          [[ "$num" =~ ^[0-9]{1,7}$ ]] || { echo "zły numer książki — pomijam czekanie"; exit 0; }
+          [[ "$RAW_TARGET" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "zła gałąź — pomijam czekanie"; exit 0; }
+          t0=$SECONDS
+          until gh api "repos/$REPO/contents/books/$num/manifest.json?ref=$RAW_TARGET" --silent 2>/dev/null; do
+            if (( SECONDS - t0 >= TEXT_WAIT_S )); then echo "::warning::manifest książki $num nie powstał w ${TEXT_WAIT_S} s"; exit 0; fi
+            sleep 3
+          done
+          echo "manifest książki $num po $(( SECONDS - t0 )) s"
+
       # walidacja jak w `params` + batch czytelnika z manifestu + strażnik (tekst ready, audio nie ready) — 1 zapytanie
       - name: Batch czytelnika i strażnik
         id: t

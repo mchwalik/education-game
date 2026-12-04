@@ -227,3 +227,30 @@ describe('cron „Czytaj dalej”', () => {
     expect(audioInputs(t)).toHaveLength(0);
   });
 });
+
+describe('nowa książka: pierwszy dźwięk', () => {
+  it('bez manifestu: batch 1 osobnym runem book.yml z from_sid (szybki start audio), 2-3 osobno', async () => {
+    const t = setup(R);
+    t.gh.dispatchStatus = 200;
+    const r = await t.call(progress(t.book, null));
+    expect(await r.json()).toMatchObject({ bootstrap: true, requested: [1, 2, 3] });
+    const ins = textDispatches(t).map((c) => (c.body as { inputs: Record<string, string> }).inputs);
+    expect(ins).toEqual([
+      expect.objectContaining({ batches: '1', audio: 'true', from_sid: `g${t.book}:c01:s0001` }),
+      expect.objectContaining({ batches: '2-3', audio: 'true' }),
+    ]);
+    expect(ins[1]).not.toHaveProperty('from_sid');
+  });
+
+  it('book.yml bez wejścia from_sid (422) -> batch 1 ponowiony z audio, bez szybkiego startu', async () => {
+    const t = setup(R);
+    t.gh.dispatchStatus = 200;
+    t.gh.rejectFromSidInput = true;
+    const r = await t.call(progress(t.book, null));
+    expect(await r.json()).toMatchObject({ bootstrap: true, requested: [1, 2, 3] });
+    const ok = textDispatches(t)
+      .map((c) => (c.body as { inputs: Record<string, string> }).inputs)
+      .filter((x) => !('from_sid' in x));
+    expect(ok.map((x) => x.batches)).toEqual(['1', '2-3']);
+  });
+});
