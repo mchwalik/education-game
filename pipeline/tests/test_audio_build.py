@@ -431,7 +431,8 @@ def test_audio_workflow():
     order = [st.get("name", "") for st in merge["steps"]]
     assert order.index("Zdania wszystkich shardów") < order.index("Scalanie (bez modelu) i weryfikacja wycinków") \
         < order.index("Plik audio do release audio-g<num>") < order.index("Metadane i status audio -> ready")
-    assert "gh release upload" in text and "--clobber" in text and 'tag="audio-g$NUM"' in text
+    assert "gh release upload" in text and "--clobber" in text and 'tag="$RELEASE_TAG"' in text
+    assert "RELEASE_TAG: audio-g${{ inputs.book }}" in text  # gałąź ≠ books -> audio-g<num>-<gałąź> (release_tag)
     assert "audio_build publish" in text and "--to failed" in text and "--to pending" in text
     assert ab.MODEL["id"].endswith("dd4401a9") and "dd4401a9" in text
     for t in (text, (WF / "audio.yml").read_text(encoding="utf-8")):
