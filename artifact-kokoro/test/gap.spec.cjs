@@ -27,36 +27,44 @@ async function open(page, kind, gap) {
 
 /* play() synchronicznie w kliknięciu (iOS), potem bajty Bloba, segmenty i (opcjonalnie) dekodowanie Web Audio */
 async function playReq(page, req, decode) {
-  return page.evaluate(async ([rq, dec]) => {
+  // krok 1: kliknięcie (play() synchronicznie w geście), krok 2: stop, krok 3: bajty Bloba — osobne evaluate (diagnostyka)
+  const out = await page.evaluate((rq) => {
     let r = null;
     const b = document.getElementById('b');
     b.onclick = () => { r = EG.audio.play('t', rq); };
     b.click();
     const dbg = EG.audio.__debug();
-    const out = { state: r && r.state, src: !!(dbg.el && dbg.el.src.startsWith('blob:')), segs: dbg.lastSegs };
-    EG.audio.stop();
+    return { state: r && r.state, src: !!(dbg.el && dbg.el.src.startsWith('blob:')), segs: dbg.lastSegs };
+  }, req);
+  await page.evaluate(() => EG.audio.stop());
+  const more = await page.evaluate(async (dec) => {
+    const out = {};
     const u = new Uint8Array(await window.__lastBlob.arrayBuffer());
     out.bytes = Array.from(u);
     if (dec) {
+      let ctx = null;
       try {
-        const ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 24000 });
+        ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 24000 });
         const buf = await new Promise((res, rej) => { const p = ctx.decodeAudioData(u.buffer.slice(0), res, rej); if (p && p.catch) p.catch(rej); });
         const x = buf.getChannelData(0), sr = buf.sampleRate, rms = (a, z) => {
           let s = 0, n = 0; for (let i = Math.floor(a * sr); i < Math.min(x.length, Math.floor(z * sr)); i++) { s += x[i] * x[i]; n++; }
           return n ? Math.sqrt(s / n) : -1;
         };
-        out.decoded = { dur: buf.duration, sr, rmsAt: (dec || []).map(([a, z]) => rms(a, z)) };
+        out.decoded = { dur: buf.duration, sr, rmsAt: dec.map(([a, z]) => rms(a, z)) };
       } catch (e) { out.decoded = { error: String(e && e.message || e) }; }
+      try { if (ctx && ctx.close) await ctx.close(); } catch (e) {}
     }
     return out;
-  }, [req, decode || null]);
+  }, decode || null);
+  return Object.assign(out, more);
 }
 const clips = (page) => page.evaluate(() => __srv.clips.map((c) => Array.from(c)));
+const frameBytes = (page) => page.evaluate(() => __CLIPS.frame_bytes);
 
 test('kwestia: między zdaniami ramki ciszy gap_s, jeden Blob, segmenty z pauzą', async ({ page }) => {
   await open(page, 'new');
   const c = await clips(page);
-  const FB = 72, FD = 0.024, K = Math.round(0.3 / FD); // 13 ramek = 0,312 s przy 24 kb/s
+  const FB = await frameBytes(page), FD = 0.024, K = Math.round(0.3 / FD); // 13 ramek = 0,312 s (ramka 576 próbek @ 24 kHz)
   const r = await playReq(page, { book: 45, sids: SIDS });
   expect(r.state).toBe('playing');
   expect(r.src).toBe(true);
@@ -81,7 +89,7 @@ test('kwestia: między zdaniami ramki ciszy gap_s, jeden Blob, segmenty z pauzą
 test('kwestia: dekodowanie w przeglądarce — długość z pauzą, w pauzie cisza', async ({ page, browserName }) => {
   await open(page, 'new');
   const c = await clips(page);
-  const FD = 0.024, K = 13, d = c.map((x) => (x.length / 72) * FD);
+  const FB = await frameBytes(page), FD = 0.024, K = 13, d = c.map((x) => (x.length / FB) * FD);
   const g0 = d[0], g1 = d[0] + K * FD; // pauza 1 w pliku kwestii
   const r = await playReq(page, { book: 45, sids: SIDS }, [[g0 + 0.06, g1 - 0.01], [0.15, 0.35], [g1 + 0.15, g1 + 0.35]]);
   test.skip(!!(r.decoded && r.decoded.error) && browserName === 'webkit', 'WebKit (Linux/GStreamer) bez dekodera MP3 w Web Audio: ' + (r.decoded && r.decoded.error));
@@ -117,15 +125,14 @@ test('stare batche bez gap_s: kwestia = same sklejone zdania (cisza już w pliku
   expect(r.segs[1].t0).toBeCloseTo(r.segs[0].t1, 6);
 });
 
-test('gap_s = 0 albo śmieci: bez pauzy', async ({ page }) => {
-  await open(page, 'new', 0);
-  const c = await clips(page);
-  let r = await playReq(page, { book: 45, sids: SIDS });
-  expect(r.bytes.length).toBe(c[0].length + c[1].length + c[2].length);
-  await open(page, 'new', 'x');
-  r = await playReq(page, { book: 45, sids: SIDS });
-  expect(r.bytes.length).toBe(c[0].length + c[1].length + c[2].length);
-});
+for (const bad of [0, 'x', -1]) {
+  test('gap_s = ' + JSON.stringify(bad) + ': bez pauzy', async ({ page }) => {
+    await open(page, 'new', bad);
+    const c = await clips(page);
+    const r = await playReq(page, { book: 45, sids: SIDS });
+    expect(r.bytes.length).toBe(c[0].length + c[1].length + c[2].length);
+  });
+}
 
 test('odtwarzanie kwestii: zdarzenia seg w kolejności, przełączenie dopiero po pauzie', async ({ page, browserName }) => {
   await open(page, 'new');

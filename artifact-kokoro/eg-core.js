@@ -1349,7 +1349,7 @@ var audio = (function(){
      Ramka ciszy = nagłówek ramki zdania (bez CRC i paddingu) + same zera: side info z main_data_begin = 0 i part2_3_length
      = 0 (brak współczynników) -> dekoder daje 576 (MPEG-2) / 1152 (MPEG-1) próbek zer, a nakładka IMDCT poprzedniej ramki
      wybrzmiewa w pierwszej z nich jak przy zwykłym sklejeniu zdań. Rozmiar stały dla danego bitrate/częstotliwości
-     (24 kb/s @ 24 kHz: 72 B = 24 ms). Zgodność dekodowania (mpg123/ffmpeg) sprawdza test pipeline'u
+     (32 kb/s @ 24 kHz: 96 B, 24 kb/s: 72 B; zawsze 24 ms). Zgodność dekodowania (mpg123/ffmpeg) sprawdza test pipeline'u
      test_app_silence_frames_decode_to_zeros, przeglądarek — test/gap.spec.cjs. */
   var GAP_MAX_S = 2;
   var silenceCache = Object.create(null);
