@@ -55,6 +55,7 @@ env:
   GH_TOKEN: ${{ github.token }}
   REPO: ${{ github.repository }}
   EG_TTS_ENGINE: ${{ inputs.engine || 'kokoro' }}
+  EG_PHONON_SERIAL: '1'  # GAŁĄŹ DIAGNOSTYCZNA: pomiar syntezy i wyrównania osobno (nie scalać)
   EG_AUDIO_MODELS: ${{ inputs.engine == 'phonon-31m' && '~/.cache/eg-phonon' || '~/.cache/eg-kokoro' }}
   EG_AUDIO_CACHE: ~/.cache/eg-audio/sent
   # próbna gałąź (≠ books) -> osobny release audio-g<num>-<gałąź> (audio_build.release_tag), assety aplikacji nietknięte
