@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Education game</title>
+<style>
+:root{--bg:#f6f4ef;--ink2:#5d574a;--accent:#2f5d50}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);overflow:hidden}
+#frame{position:fixed;inset:0;width:100%;height:100%;border:0;background:var(--bg);display:block}
+#loading{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;
+  font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:var(--ink2);background:var(--bg);z-index:2;transition:opacity .2s ease}
+#loading.off{opacity:0;pointer-events:none}
+#loading .dot{width:28px;height:28px;border-radius:50%;border:3px solid rgba(0,0,0,.12);border-top-color:var(--accent);animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){#loading .dot{animation:none}}
+</style>
+<script src="eg-core.js?v=16"></script>
+</head>
+<body>
+<iframe id="frame" src="about:blank" title="Education game"></iframe>
+<div id="loading" role="status" aria-live="polite"><div class="dot" aria-hidden="true"></div><span>Ładowanie…</span></div>
+
+<script>
+(function(){
+'use strict';
+var BUST = Date.now();
+var frame = document.getElementById('frame');
+var loading = document.getElementById('loading');
+var EG = window.EG;
+var NAMES = {biblioteka:'Biblioteka', czytanie:'Czytanie', utrwalanie:'Utrwalanie', kolekcja:'Kolekcja'};
+
+function screenUrl(screen, params){
+  var q = new URLSearchParams(params || {});
+  q.set('v', BUST);
+  return 'screens/' + screen + '.html?' + q.toString();
+}
+function go(screen, params){ frame.src = screenUrl(screen, params); }
+EG.__navImpl = go;
+
+/* ekran startowy: ?screen=... w adresie ramki (opcjonalnie), domyślnie Biblioteka */
+function startScreen(){
+  var p = new URLSearchParams(location.search), s = p.get('screen');
+  if(s && NAMES[s]){ p.delete('screen'); p.delete('v'); var o = {}; p.forEach(function(v,k){ o[k] = v; }); return {s:s, p:o}; }
+  return {s:'biblioteka', p:{}};
+}
+
+frame.addEventListener('load', function(){
+  try{
+    var win = frame.contentWindow, doc = frame.contentDocument;
+    if(!doc || !/\/screens\/[a-z]+\.html/.test(doc.URL) || doc.__egFramed) return;
+    doc.__egFramed = true;
+    var file = doc.URL.split('?')[0].split('/').pop().replace(/\.html$/,'');
+    document.title = (NAMES[file] ? NAMES[file] + ' · ' : '') + 'Education game';
+    /* zawsze świeża wersja ekranów (bez starej kopii z pamięci przeglądarki) */
+    doc.querySelectorAll('a[href$=".html"], a[href*=".html?"]').forEach(function(a){
+      var h = a.getAttribute('href');
+      if(/^[a-z]+:/i.test(h) || /[?&]v=/.test(h)) return;
+      a.setAttribute('href', h + (h.indexOf('?') >= 0 ? '&' : '?') + 'v=' + BUST);
+      if(a.getAttribute('target') === '_blank') a.removeAttribute('target');
+    });
+    /* audio (iOS): pierwszy dotyk w ramce odblokowuje wspólny <audio> cichym klipem — synchronicznie, w tym samym geście */
+    ['touchend', 'pointerup', 'click', 'keydown'].forEach(function(t){
+      doc.addEventListener(t, function(){ try{ EG.audio.unlock(); }catch(e){} }, true);
+    });
+    /* „Czytaj dalej” (04.12.2026): przy każdym otwarciu Biblioteki — audio w miejscu czytelnika każdej książki
+       (zgłoszenie pozycji do Workera + nagrania pierwszych zdań do pamięci/IndexedDB), w tle, bez czekania */
+    if(file === 'biblioteka'){ try{ EG.audio.warmResume(); }catch(e){} }
+    /* słuchacze EG z opuszczanego ekranu są usuwani przy jego zamknięciu */
+    win.addEventListener('pagehide', function(){ try{ EG.__clearListeners(); EG.stop(); }catch(e){} });
+  }catch(e){}
+  loading.classList.add('off');
+});
+
+EG.ready.then(function(){
+  var st = startScreen();
+  go(st.s, st.p);
+});
+})();
+</script>
+<script src="uwagi.js?v=3"></script>
+</body>
+</html>
