@@ -16,7 +16,8 @@ html,body{margin:0;height:100%;background:var(--bg);overflow:hidden}
 @keyframes spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){#loading .dot{animation:none}}
 </style>
-<script src="eg-core.js?v=12"></script>
+<script src="eg-core.js?v=13"></script>
+<script src="eg-offline-ui.js?v=1"></script>
 </head>
 <body>
 <iframe id="frame" src="about:blank" title="Education game"></iframe>
@@ -67,6 +68,8 @@ frame.addEventListener('load', function(){
     /* „Czytaj dalej” (04.12.2026): przy każdym otwarciu Biblioteki — audio w miejscu czytelnika każdej książki
        (zgłoszenie pozycji do Workera + nagrania pierwszych zdań do pamięci/IndexedDB), w tle, bez czekania */
     if(file === 'biblioteka'){ try{ EG.audio.warmResume(); }catch(e){} }
+    /* przycisk „Pobierz całą książkę do trybu offline” na kartach Biblioteki (06.12.2026) */
+    if(file === 'biblioteka'){ try{ window.EGOfflineUI.mount(doc, win); }catch(e){} }
     /* słuchacze EG z opuszczanego ekranu są usuwani przy jego zamknięciu */
     win.addEventListener('pagehide', function(){ try{ EG.__clearListeners(); EG.stop(); }catch(e){} });
   }catch(e){}

@@ -2,6 +2,7 @@ import type { AppEnv } from './env';
 import { config } from './env';
 import { corsHeaders, errorBody, ipAllowed, json, safeEqual } from './http';
 import { handleRpc } from './mcp';
+import { handlePublic } from './public';
 import { Service, ServiceError, type Deps } from './service';
 
 export { Coordinator } from './coordinator';
@@ -55,6 +56,11 @@ export function createHandler(deps: Partial<Deps> = {}) {
     const origin = req.headers.get('origin');
     const svc = new Service(env, d);
 
+    // ---------- strona główna PWA (plik statyczny z ASSETS, apps/play/dist) ----------
+    if (url.pathname === '/' && (req.method === 'GET' || req.method === 'HEAD') && env.ASSETS) {
+      return env.ASSETS.fetch(new Request(new URL('/index.html', url), req));
+    }
+
     // ---------- MCP ----------
     if (url.pathname.startsWith('/mcp/') || url.pathname === '/mcp') {
       const secret = url.pathname.slice('/mcp/'.length);
@@ -84,6 +90,15 @@ export function createHandler(deps: Partial<Deps> = {}) {
         const out = await handleRpc(msg, svc);
         if (out === null) return new Response(null, { status: 202 });
         return json(out, 200);
+      } catch (e) {
+        return fail(e);
+      }
+    }
+
+    // ---------- publiczne API aplikacji /p/v1 (bez tokenu; limity) ----------
+    if (url.pathname.startsWith('/p/')) {
+      try {
+        return await handlePublic(req, svc, d.now());
       } catch (e) {
         return fail(e);
       }

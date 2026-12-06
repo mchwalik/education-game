@@ -1126,7 +1126,9 @@ var books = {
  * Zdanie b0..b1 (b1 bez bajtu b1) jest niezależnie dekodowalnym MP3 (CBR 32 kb/s, mono, 24 kHz); kwestia = sklejone bajty
  * kolejnych zdań w jednym Blobie. words[].ti = indeks tokenu w sentence.tokens; start/end w sekundach od początku zdania.
  * Pamięć: bajty pliku batcha w kawałkach po 196608 B (kawałek k = bajty k*CH … (k+1)*CH): RAM (LRU ~48 MB, kawałki
- * bieżącego rozdziału przypięte) + IndexedDB „eg-audio” (LRU ~120 MB, best effort — IndexedDB może nie istnieć albo rzucać).
+ * bieżącego rozdziału przypięte) + IndexedDB „eg-audio” (limit 300 MB, best effort — IndexedDB może nie istnieć albo rzucać). Kawałki czytanych części to LRU (najstarsze
+ * wypadają po przekroczeniu limitu); kawałki książek pobranych przyciskiem „Pobierz całą książkę do trybu offline” mają znacznik keep
+ * i NIGDY nie wypadają z LRU — znikają tylko po jawnym removeBook (EG.audio.removeBook).
  * Odtwarzanie: jeden współdzielony <audio> w dokumencie nadrzędnym, src = blob: URL. play() zawsze synchronicznie w handlerze
  * kliknięcia (iOS: WebKit 259925), więc dane muszą już być w RAM — inaczej stan „loading” i pobranie w tle (bez autostartu).
  * Zdanie = Blob z bajtów b0..b1; kwestia = jeden Blob z bajtów kolejnych zdań; wyraz = mały Blob z ramek MP3 pokrywających
@@ -1138,7 +1140,7 @@ var books = {
 var audio = (function(){
   var CH = 196608;                          // bajtów na wywołanie book_audio = kawałek pamięci
   var RAM_MAX = 48 * 1024 * 1024;
-  var IDB_MAX = 120 * 1024 * 1024;
+  var IDB_MAX = 300 * 1024 * 1024;          // limit pamięci offline (IndexedDB „eg-audio”): 300 MB (decyzja Marcina 06.12.2026, było 120 MB)
   var PAR = 2;                              // równoległe wywołania book_audio
   var META_TTL_MS = 10 * 60 * 1000;         // meta z sieci odświeżana najwyżej co 10 min (offline: z IndexedDB)
   var PENDING_RECHECK_MS = 60000;           // batch „w przygotowaniu”: ponowne sprawdzenie manifestu
@@ -1235,24 +1237,38 @@ var audio = (function(){
     if(!lru || !lru[key] || Date.now() - lru[key].at < 60000) return;
     lru[key].at = Date.now(); idbPut('lru', key, lru[key]);
   }
-  function idbSaveChunk(key, u8){
+  /* keep = kawałek książki pobranej przyciskiem (nie podlega wypieraniu). Zwraca Promise<bool>: czy kawałek jest w IndexedDB. */
+  function idbSaveChunk(key, u8, keep){
     return lruLoad().then(function(){
       var ab = u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength);   // ArrayBuffer (starsze iOS źle trzymają Bloby w IDB)
       return idbPut('chunks', key, ab).then(function(ok){
-        if(!ok) return;
+        if(!ok) return false;
         if(lru[key]) lruBytes -= lru[key].size;
-        lru[key] = {size: u8.byteLength, at: Date.now()}; lruBytes += u8.byteLength;
+        lru[key] = {size: u8.byteLength, at: Date.now()}; if(keep) lru[key].keep = 1; lruBytes += u8.byteLength;
         idbPut('lru', key, lru[key]);
         if(lruBytes > IDB_MAX) evictIdb();
+        return true;
       });
+    });
+  }
+  /* kawałek już jest w IndexedDB (czytany wcześniej) — dopisanie znacznika keep */
+  function idbMarkKeep(key){
+    return lruLoad().then(function(){
+      if(!lru[key] || lru[key].keep) return !!lru[key];
+      lru[key].keep = 1; return idbPut('lru', key, lru[key]).then(function(){ return true; });
     });
   }
   function evictIdb(){
     var keys = Object.keys(lru).sort(function(a, b){ return lru[a].at - lru[b].at; });
     for(var i = 0; i < keys.length && lruBytes > IDB_MAX * 0.9; i++){
-      var k = keys[i]; if(pinned[k.slice(0, k.lastIndexOf('|'))]) continue;
+      var k = keys[i]; if(lru[k].keep || pinned[k.slice(0, k.lastIndexOf('|'))]) continue;   // keep = pobrana książka, nie wypieramy
       lruBytes -= lru[k].size; delete lru[k]; idbDel('chunks', k); idbDel('lru', k);
     }
+  }
+  function keepBytes(exceptBook){
+    var s = 0, pre = exceptBook ? String(exceptBook) + '|' : null;
+    Object.keys(lru || {}).forEach(function(k){ if(lru[k].keep && !(pre && k.indexOf(pre) === 0)) s += +lru[k].size || 0; });
+    return s;
   }
 
   /* ---- RAM ---- */
@@ -1393,20 +1409,32 @@ var audio = (function(){
     }
     return step(from);
   }
-  function ensureChunk(book, n, k, M, prio, gen){
+  function ensureChunk(book, n, k, M, prio, gen, keep){
     var key = M.V + '|' + k;
-    var u = ramGet(key); if(u) return Promise.resolve(u);
-    if(inflight[key]){ bump(key, prio); return inflight[key]; }
+    var u = ramGet(key);
+    if(u && !keep) return Promise.resolve(u);
+    if(inflight[key] && !keep){ bump(key, prio); return inflight[key]; }
     var tmp = !!M.m.partial;                                       // plik tymczasowy (szybki start): tylko RAM, nigdy IndexedDB
     var p = (tmp ? Promise.resolve(null) : idbGet('chunks', key)).then(function(ab){
-      if(ab && ab.byteLength){ var x = new Uint8Array(ab); ramPut(key, x); lruTouch(key); return x; }
+      if(ab && ab.byteLength){
+        var x = new Uint8Array(ab); ramPut(key, x); lruTouch(key);
+        return keep ? idbMarkKeep(key).then(function(){ return x; }) : x;
+      }
+      if(u && keep) return idbSaveChunk(key, u, true).then(function(ok){ if(!ok) throw mcpErr('idb_failed', 'IndexedDB: zapis nieudany'); return u; });
       return new Promise(function(res, rej){
         queue.push({key: key, prio: prio, gen: gen, run: function(){ return fetchChunk(book, n, k, M); }, res: res, rej: rej});
         pump();
-      }).then(function(x){ ramPut(key, x); if(!tmp) idbSaveChunk(key, x); return x; });
+      }).then(function(x){
+        ramPut(key, x);
+        if(tmp) return x;
+        if(!keep){ idbSaveChunk(key, x); return x; }
+        return idbSaveChunk(key, x, true).then(function(ok){ if(!ok) throw mcpErr('idb_failed', 'IndexedDB: zapis nieudany'); return x; });
+      });
     });
-    inflight[key] = p;
-    p.then(function(){ delete inflight[key]; }, function(){ delete inflight[key]; });
+    if(!keep){
+      inflight[key] = p;
+      p.then(function(){ delete inflight[key]; }, function(){ delete inflight[key]; });
+    }
     return p;
   }
   function bump(key, prio){ queue.forEach(function(q){ if(q.key === key && prio < q.prio){ q.prio = prio; q.gen = bgGen; } }); }
@@ -1608,6 +1636,144 @@ var audio = (function(){
     }, Promise.resolve()).then(function(){ warmRun = null; return out; }, function(){ warmRun = null; return out; });
     warmRun = p;
     return p;
+  }
+
+  /* ---- pobieranie całej książki do trybu offline (06.12.2026) ----
+     downloadBook(book, onProgress) pobiera nagrania WSZYSTKICH gotowych batchów książki, batch po batchu (rozdziałami), do IndexedDB
+     ze znacznikiem keep (nie wypierane przez LRU). Wznawianie: stan w IndexedDB meta „K|<book>” (batche ukończone) + kawałki już
+     zapisane są pomijane — ponowne wywołanie po przerwaniu (sieć, zamknięcie karty) kontynuuje od miejsca przerwania.
+     Limit: kawałki keep razem nie mogą przekroczyć IDB_MAX (300 MB) — wtedy {ok:false, code:'limit'} (nic nie wypieramy).
+     onProgress({done, total, pct, batch, batchesDone, batchesTotal}) w bajtach nagrań. */
+  var dlRuns = Object.create(null);         // book -> {p, cancel}
+  function fmtMB(b){ return (b / 1048576).toFixed(b < 10485760 ? 1 : 0).replace('.', ','); }
+  function dlLoad(book){
+    return idbGet('meta', 'K|' + book).then(function(r){ return r && r.batches ? r : {book: book, batches: {}, at: 0}; });
+  }
+  function dlSave(book, rec){ rec.at = Date.now(); return idbPut('meta', 'K|' + book, rec); }
+  function readyNs(list){ return list.filter(function(b){ return b.audio === 'ready' && (!b.text || b.text === 'ready'); }); }
+  function dropChunks(V, nk){
+    for(var k = 0; k < nk; k++){
+      var key = V + '|' + k;
+      if(lru && lru[key]){ lruBytes -= lru[key].size; delete lru[key]; }
+      idbDel('chunks', key); idbDel('lru', key);
+      if(ram.has(key)){ ramBytes -= ram.get(key).byteLength; ram.delete(key); }
+    }
+  }
+  function bookStatus(book){
+    book = parseInt(book, 10);
+    return lruLoad().then(function(){
+      return Promise.all([batchList(book).catch(function(){ return null; }), dlLoad(book)]);
+    }).then(function(x){
+      var ns = x[0] ? readyNs(x[0]).map(function(b){ return b.n; }) : [], rec = x[1], have = 0, bytes = 0;
+      Object.keys(rec.batches).forEach(function(n){ var b = rec.batches[n]; if(b && b.done){ bytes += +b.bytes || 0; if(ns.indexOf(+n) >= 0) have++; } });
+      var total = x[0] ? ns.length : Object.keys(rec.batches).length;
+      return {book: book, total: total, have: have, bytes: bytes, complete: total > 0 && have >= total,
+              partial: have > 0 && have < total, downloading: !!dlRuns[book], known: !!x[0], max: IDB_MAX, usedKeep: keepBytes()};
+    });
+  }
+  function cancelDownload(book){ var r = dlRuns[parseInt(book, 10)]; if(r) r.cancel = true; return !!r; }
+  function downloadBook(book, onProgress){
+    book = parseInt(book, 10);
+    if(!(book > 0)) return Promise.resolve({ok: false, code: 'bad_book', message: 'Zły numer książki.'});
+    if(dlRuns[book]) return dlRuns[book].p;
+    var run = {cancel: false, p: null};
+    var cb = typeof onProgress === 'function' ? onProgress : function(){};
+    function fail(code, message, extra){ var o = {ok: false, code: code, message: message}; if(extra) Object.keys(extra).forEach(function(k){ o[k] = extra[k]; }); return o; }
+    var doneBytes = 0, totalBytes = 0, bDone = 0, bTotal = 0;
+    function prog(n){ try{ cb({done: doneBytes, total: totalBytes, pct: totalBytes ? Math.min(100, Math.round(100 * doneBytes / totalBytes)) : 0, batch: n || null, batchesDone: bDone, batchesTotal: bTotal}); }catch(e){} }
+    run.p = idb().then(function(d){
+      if(!d) return fail('no_idb', 'Ta przeglądarka nie pozwala zapisać nagrań na stałe (brak IndexedDB) — nie da się pobrać książki do trybu offline.');
+      try{ if(navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function(){}); }catch(e){}
+      return lruLoad().then(function(){ return manifest(book, true).catch(function(){ return null; }); })
+        .then(function(){ return batchList(book); }).then(function(list){
+          var ready = readyNs(list);
+          if(!ready.length) return fail('nothing', 'Nagrania tej książki nie są jeszcze gotowe — spróbuj za jakiś czas.');
+          return dlLoad(book).then(function(rec){
+            var metaP = ready.reduce(function(acc, b){
+              return acc.then(function(arr){ return getMeta(book, b.n, true).then(function(M){ arr.push({n: b.n, M: M}); return arr; }); });
+            }, Promise.resolve([]));
+            return metaP.then(function(items){
+              items = items.filter(function(it){ return !it.M.m.partial; });          // tymczasowy szybki start nie jest „gotowym nagraniem”
+              if(!items.length) return fail('nothing', 'Nagrania tej książki nie są jeszcze gotowe — spróbuj za jakiś czas.');
+              items.forEach(function(it){ totalBytes += +it.M.m.bytes || 0; });
+              bTotal = items.length;
+              var free = IDB_MAX - keepBytes(book);
+              if(totalBytes > free) return fail('limit', 'Limit pamięci offline (' + fmtMB(IDB_MAX) + ' MB) — ta książka zajmuje ' + fmtMB(totalBytes) + ' MB, wolne jest ' + fmtMB(Math.max(0, free)) + ' MB. Usuń inną pobraną książkę i spróbuj ponownie.', {need: totalBytes, free: Math.max(0, free)});
+              prog(null);
+              function chunkTry(it, k){
+                var tries = 0;
+                function go(){
+                  if(run.cancel) return Promise.reject(mcpErr('cancelled', 'cancelled'));
+                  return ensureChunk(book, it.n, k, it.M, 1, -1, true).catch(function(e){
+                    var c = errCode(e);
+                    if(c === 'cancelled' || c === 'idb_failed' || c === 'audio_changed' || ++tries >= 3) throw e;
+                    return new Promise(function(r){ setTimeout(r, 1200 * tries); }).then(go);
+                  });
+                }
+                return go();
+              }
+              function batchStep(i){
+                if(i >= items.length) return Promise.resolve();
+                var it = items[i], M = it.M, nk = Math.ceil(+M.m.bytes / CH), old = rec.batches[it.n];
+                if(old && old.done && old.V === M.V){ doneBytes += +M.m.bytes || 0; bDone++; prog(it.n); return batchStep(i + 1); }
+                if(old && old.V && old.V !== M.V) dropChunks(old.V, +old.chunks || 0);   // nagranie zostało wygenerowane od nowa
+                var next = 0;
+                function worker(){
+                  if(next >= nk || run.cancel) return Promise.resolve();
+                  var k = next++, sz = Math.min(CH, +M.m.bytes - k * CH);
+                  return chunkTry(it, k).then(function(){ doneBytes += sz; prog(it.n); }).then(worker);
+                }
+                return Promise.all([worker(), worker()]).then(function(){
+                  if(run.cancel) throw mcpErr('cancelled', 'cancelled');
+                  rec.batches[it.n] = {V: M.V, bytes: +M.m.bytes || 0, chunks: nk, done: true, at: Date.now()};
+                  bDone++; prog(it.n);
+                  return dlSave(book, rec);
+                }).then(function(ok){
+                  if(ok === null) throw mcpErr('idb_failed', 'IndexedDB: zapis stanu nieudany');
+                  return batchStep(i + 1);
+                });
+              }
+              return batchStep(0).then(function(){
+                return bookStatus(book).then(function(st){ st.ok = true; return st; });
+              }, function(e){
+                var c = errCode(e);
+                return bookStatus(book).then(function(st){
+                  var pc = totalBytes ? Math.round(100 * doneBytes / totalBytes) : 0;
+                  if(c === 'cancelled') return fail('cancelled', 'Pobieranie wstrzymane (' + pc + '%). Stuknij „Pobierz” ponownie, aby wznowić od tego miejsca.', st);
+                  if(c === 'idb_failed') return fail('quota', 'Brak miejsca w pamięci urządzenia — nie udało się zapisać nagrań. Zwolnij miejsce i spróbuj ponownie (pobrane części zostały zapisane).', st);
+                  if(c === 'audio_changed') return fail('changed', 'Nagranie zmieniło się w trakcie pobierania — stuknij „Pobierz” ponownie.', st);
+                  return fail('network', 'Pobieranie przerwane (' + pc + '%) — brak połączenia z serwerem nagrań. Stuknij „Pobierz” ponownie, aby wznowić od tego miejsca.', st);
+                });
+              });
+            });
+          });
+        });
+    }).catch(function(e){
+      return fail('network', 'Nie udało się rozpocząć pobierania (' + errCode(e) + '). Sprawdź połączenie i spróbuj ponownie.');
+    });
+    dlRuns[book] = run;
+    run.p.then(function(){ delete dlRuns[book]; }, function(){ delete dlRuns[book]; });
+    return run.p;
+  }
+  /* usunięcie pobranej książki: znaczniki keep i kawałki (pozostałe kawałki czytane „po drodze” zostają jako zwykły LRU) */
+  function removeBook(book){
+    book = parseInt(book, 10);
+    return lruLoad().then(function(){
+      var pre = book + '|', n = 0;
+      Object.keys(lru).forEach(function(k){
+        if(k.indexOf(pre) !== 0 || !lru[k].keep) return;
+        lruBytes -= lru[k].size; delete lru[k]; idbDel('chunks', k); idbDel('lru', k); n++;
+        if(ram.has(k)){ ramBytes -= ram.get(k).byteLength; ram.delete(k); }
+      });
+      return idbDel('meta', 'K|' + book).then(function(){ return {ok: true, book: book, removed: n}; });
+    });
+  }
+  function usage(){
+    return lruLoad().then(function(){
+      var by = {}; Object.keys(lru).forEach(function(k){ if(lru[k].keep){ var b = parseInt(k, 10); by[b] = (by[b] || 0) + (+lru[k].size || 0); } });
+      return {max: IDB_MAX, keepBytes: keepBytes(), usedBytes: lruBytes,
+              books: Object.keys(by).map(function(b){ return {book: +b, bytes: by[b]}; }).sort(function(a, b){ return b.bytes - a.bytes; })};
+    });
   }
 
   /* ---- stan synchroniczny ---- */
@@ -1850,6 +2016,7 @@ var audio = (function(){
   return {
     unlock: unlock, play: play, toggle: toggle, stop: stop, current: current, onState: onState,
     status: status, prepare: prepare, prefetch: prefetch, warmResume: warmResume, message: function(st){ return MSG[st] || ''; },
+    downloadBook: downloadBook, cancelDownload: cancelDownload, bookStatus: bookStatus, removeBook: removeBook, usage: usage, limitBytes: IDB_MAX,
     __clear: function(){ listeners.length = 0; },
     __warm: function(){ var o = {}; Object.keys(warm).forEach(function(b){ o[b] = {sid: warm[b].sid, tries: warm[b].tries, timer: !!warm[b].timer}; }); return o; },
     __debug: function(){ return {ramBytes: ramBytes, chunks: ram.size, metas: Object.keys(metas), queue: queue.length, running: running,
