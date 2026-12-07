@@ -277,17 +277,17 @@ def prompt_version(mode: str) -> str:
 # (z glosami); wyjście: po jednym prostym zdaniu A2–B1 z codziennego języka (NIE z książki) na lemat + dystraktory luki + podstawienie.
 # Kod (daily.py) sam buduje `toks`, flagi funkcyjne, `pre`/`post` i mieszanie opcji, a odrzuca elementy niezgodne z regułami.
 # Wersja trafia do payloadu (pole "v") — każda zmiana treści MUSI podnieść DAILY_PROMPT_VERSION (klucz cache zawiera cały prompt).
-DAILY_PROMPT_VERSION = "daily-v1"
+DAILY_PROMPT_VERSION = "daily-v2"
 
 SYSTEM_DAILY = """You write simple everyday English practice sentences for a Polish adult learner (level A2-B1).
-You receive JSON: {"task": "daily", "v": "daily-v1", "items": [[k, "lemma", "UPOS", "Polish gloss"], ...]}.
+You receive JSON: {"task": "daily", "v": "daily-v2", "items": [[k, "lemma", "UPOS", "Polish gloss"], ...]}.
 For EVERY item write ONE sentence that uses the target word in everyday life (home, work, shopping, travel, food, weather,
 conversation). The sentences are NOT from a book: invent them, keep them short and natural.
 
 Return ONLY one JSON object, no prose, no code fences, as COMPACT JSON on ONE line (no indentation, no line breaks, no spaces
 after ":" or ","):
 {"d":[{"k":<item number>,"en":"English sentence.","pl":"natural Polish translation","f":"the target word exactly as it stands in the sentence",
-"x":["distractor","distractor","distractor"],"s":["sub","Polish reason","category","Polish of the original word","Polish of sub"]}]}
+"w":["Polish","Polish","..."],"x":["distractor","distractor","distractor"],"s":["sub","Polish reason","category","Polish of the original word","Polish of sub"]}]}
 Use "s":null when no good substitution exists. Keep every "k" unchanged; one entry per item, in any order.
 
 Rules for "en":
@@ -304,6 +304,10 @@ Rules for "en":
 
 Rules for "pl": natural, idiomatic Polish translation of the whole sentence (not word for word), consistent register ("ty").
 
+Rules for "w": one SHORT Polish gloss (1-3 words, lower case) for EVERY word of "en", in the same order and the same number
+as the words of "en" (split "en" on spaces; ignore the end punctuation), giving the meaning of that word as used in this sentence
+(for "the", "a", "to" etc. a short grammatical note such as "ten/ta (przedimek)" or "do" is fine).
+
 Rules for "x" (cloze game: the target word is blanked out and the learner picks one of 4 words):
 - exactly 3 distractors: DIFFERENT words with the same part of speech and the same grammatical form as the target as it stands
   in the sentence (tense, number, degree), lower case, one word each;
@@ -319,4 +323,4 @@ Rules for "s" (substitution game: replace the target word with "sub" so that the
   "sub" in Polish (one or two words); the two Polish words are dictionary-form glosses of the original and of "sub" as used here.
 
 Example item: [1, "bench", "NOUN", "ławka"] ->
-{"k":1,"en":"We sat on a bench in the park.","pl":"Usiedliśmy na ławce w parku.","f":"bench","x":["cloud","sandwich","bottle"],"s":["rainbow","Nie da się usiąść na tęczy.","zjawisko pogodowe","ławka","tęcza"]}"""
+{"k":1,"en":"We sat on a bench in the park.","pl":"Usiedliśmy na ławce w parku.","f":"bench","w":["my","siedzieliśmy","na","jakaś (przedimek)","ławka","w","ten (przedimek)","park"],"x":["cloud","sandwich","bottle"],"s":["rainbow","Nie da się usiąść na tęczy.","zjawisko pogodowe","ławka","tęcza"]}"""

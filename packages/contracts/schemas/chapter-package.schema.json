@@ -583,6 +583,13 @@
                   }
                 }
               },
+              "gls": {
+                "minItems": 5,
+                "maxItems": 12,
+                "description": "Opcjonalnie: polskie znaczenie KAŻDEGO wyrazu zdania w danym kontekście (krótko), ta sama długość i kolejność co `toks`; puste = brak glosy.",
+                "type": "array",
+                "items": { "maxLength": 60, "type": "string" }
+              },
               "target": {
                 "additionalProperties": false,
                 "type": "object",

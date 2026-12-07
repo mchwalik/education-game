@@ -812,8 +812,49 @@ class PhononEngine:
 
 
 # --- batch --------------------------------------------------------------------------------------------------------------
+DAILY_SID_RE = re.compile(r"^d[1-9][0-9]*-b[0-9]{3}-[0-9]{2}$")
+
+
+def daily_sentences(batch: dict) -> list[dict]:
+    """Zdania „z codziennego języka” (games.daily) jako zdania syntetyczne do budowy audio: sentence_id = id elementu
+    (d<książka>-b<batch>-NN), text = en, tokens = [{"t": fragment tekstu przyklejony do wyrazu, "upos": ...}] w tej samej
+    kolejności co `toks` (tak samo jak w aplikacji: interpunkcja przyklejona do wyrazu). Pomija elementy bez en/toks."""
+    out: list[dict] = []
+    seen: set[str] = set()
+    for ch in batch.get("chapters") or []:
+        for x in ((ch.get("games") or {}).get("daily") or []):
+            if not isinstance(x, dict) or not DAILY_SID_RE.match(str(x.get("id", ""))) or x["id"] in seen:
+                continue
+            en, toks = x.get("en"), x.get("toks")
+            if not isinstance(en, str) or not en.strip() or not isinstance(toks, list) or len(toks) < 2:
+                continue
+            chunks, pos = [], 0
+            for t in toks:
+                w = str(t[0]).strip() if isinstance(t, list) and t else ""
+                if not w:
+                    chunks = []
+                    break
+                at = en.find(w, pos)
+                if at < 0:
+                    chunks.append(w)
+                    continue
+                a, b = at, at + len(w)
+                while a > pos and not en[a - 1].isspace():
+                    a -= 1
+                while b < len(en) and not en[b].isspace():
+                    b += 1
+                chunks.append(en[a:b])
+                pos = b
+            if len(chunks) != len(toks):
+                continue
+            seen.add(x["id"])
+            out.append({"sentence_id": x["id"], "text": en, "tokens": [{"t": c} for c in chunks], "daily": True})
+    return out
+
+
 def sentences_of(batch: dict) -> list[dict]:
-    return [s for ch in batch.get("chapters") or [] for s in ch.get("sentences") or []]
+    base = [s for ch in batch.get("chapters") or [] for s in ch.get("sentences") or []]
+    return base + daily_sentences(batch)
 
 
 def sentence_key(sentence: dict, voice: str, engine: str = "kokoro") -> str:
@@ -869,6 +910,7 @@ def assign_shards(sents: list[dict], shards: int) -> list[int]:
 
 def window_indices(sents: list[dict], from_sid: str, k: int) -> list[int]:
     """Szybki start: indeksy K zdań batcha od zdania `from_sid` (miejsce czytelnika). Pusta lista = sid spoza batcha."""
+    sents = [s for s in sents if not s.get("daily")]  # szybki start dotyczy tekstu książki; zdania daily są na końcu listy
     ids = [s["sentence_id"] for s in sents]
     if from_sid not in ids or k < 1:
         return []
@@ -1078,7 +1120,7 @@ def validate_meta(meta: dict, batch: dict | None = None) -> list[str]:
         if set(s) != {"sid", "b0", "b1", "dur", "words"}:
             err.append(f"{p}: pola sid,b0,b1,dur,words")
             continue
-        if not SID_RE.match(str(s["sid"])):
+        if not (SID_RE.match(str(s["sid"])) or DAILY_SID_RE.match(str(s["sid"]))):
             err.append(f"{p}.sid")
         if s["b0"] != pos or s["b1"] <= s["b0"] or (s["b1"] - s["b0"]) % FRAME_BYTES:
             err.append(f"{p}: b0/b1 nieciągłe albo nie na granicy ramki")

@@ -28,7 +28,7 @@ DAILY_MIN = 12  # minimalna liczba zdań na batch
 DAILY_MAX = 40  # górny limit (koszt wyjścia i długość odpowiedzi)
 MIN_WORDS, MAX_WORDS = 5, 12
 SELECT_POS = ("NOUN", "VERB", "ADJ", "ADV")  # UPOS lematów brane do zdań (jak gry Luka/Podstawienie: słowa treściowe)
-TOKENS_PER_ITEM = 220  # górna granica tokenów wyjścia na element (pomiar: patrz raport; Polish tokenizuje gorzej niż angielski)
+TOKENS_PER_ITEM = 300  # górna granica tokenów wyjścia na element (pomiar: patrz raport; Polish tokenizuje gorzej niż angielski)
 TOKENS_BASE = 300
 
 _WORD = re.compile(r"^[A-Za-z]+(?:'[a-z]+)?(?:-[A-Za-z]+)?$")
@@ -298,11 +298,17 @@ def _check_one(e: dict, picked: tuple[str, str, str], item_no: int, ids: tuple[i
                 and sw.lower() not in BANNED_WORDS and not (min(len(sw), len(answer)) >= 3 and sw.lower().startswith(answer.lower()))):
             sub = {"orig": answer, "sub": sw, "why": why_pl, "field": field_pl, "gl_orig": gl_o, "gl_sub": gl_s}
     toks = [[w, flags[j]] for j, w in enumerate(words)]
+    # glosy wszystkich wyrazów (opcjonalne): ta sama liczba co wyrazów zdania; zła lista = brak glos, element zostaje
+    wl = e.get("w")
+    gls = None
+    if isinstance(wl, list) and len(wl) == len(words) and all(isinstance(g, str) and g.strip() and len(g.strip()) <= 60 for g in wl):
+        gls = [" ".join(g.split()) for g in wl]
     item = {
         "id": f"d{ids[0]}-b{ids[1]:03d}-{item_no:02d}",
         "en": en,
         "pl": pl,
         "toks": toks,
+        **({"gls": gls} if gls else {}),
         "target": {"i": i, "form": answer, "lemma": lem, "pos": LEMMA_POS[upos], "gl": gl},
         "gap": {"pre": " ".join(chunks[:i]), "answer": answer, "post": " ".join(chunks[i + 1 :]), "gloss": gl, "opts": opts},
         "sub": sub,

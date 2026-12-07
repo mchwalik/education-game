@@ -154,6 +154,11 @@ export const DailyItem = obj({
     maxItems: 12,
     description: 'Pary [wyraz bez interpunkcji (string), 1 = funkcyjny / 0 = treściowy (liczba)]; kafelki Rozsypanki. Kształt pary pilnuje pipeline.',
   }),
+  gls: opt(Type.Array(Type.String({ maxLength: 60 }), {
+    minItems: 5,
+    maxItems: 12,
+    description: 'Opcjonalnie: polskie znaczenie KAŻDEGO wyrazu zdania w danym kontekście (krótko), ta sama długość i kolejność co `toks`; puste = brak glosy.',
+  })),
   target: DailyTarget,
   gap: DailyGap,
   sub: nullable(DailySub),

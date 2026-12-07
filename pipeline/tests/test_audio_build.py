@@ -733,3 +733,33 @@ def test_phonon_path_skips_synth_align_and_asr_for_silent(tmp_path, monkeypatch)
     assert len(synth_texts) == 3 and len(post_calls) == 3 and stats["silent"] == 4 and stats["retries"] == 0
     assert ab.validate_meta(meta, batch) == []
     assert [s["words"] for s in meta["sentences"][1:5]] == [None] * 4
+
+
+def _batch_with_daily():
+    b = _batch()
+    b["chapters"][0]["games"] = {"daily": [
+        {"id": "d45-b007-01", "en": "She said, \"I like tea.\"", "pl": "x", "toks": [["She", 1], ["said", 0], ["I", 1], ["like", 0], ["tea", 0]]},
+        {"id": "d45-b007-02", "en": "Bad", "pl": "x", "toks": []},          # za mało tokenów: pomijane
+        {"id": "zly-id", "en": "We go home now.", "pl": "x", "toks": [["We", 1], ["go", 0], ["home", 0], ["now", 0]]},  # zły sid
+    ]}
+    return b
+
+
+def test_daily_sentences_become_audio_sentences():
+    batch = _batch_with_daily()
+    ds = ab.daily_sentences(batch)
+    assert [d["sentence_id"] for d in ds] == ["d45-b007-01"]
+    assert [t["t"] for t in ds[0]["tokens"]] == ["She", "said,", '"I', "like", 'tea."']
+    assert [s["sentence_id"] for s in ab.sentences_of(batch)][-1] == "d45-b007-01"
+
+
+@needs_mp3
+def test_build_batch_includes_daily_with_word_times(tmp_path):
+    batch = _batch_with_daily()
+    data, meta, stats = ab.build_batch(batch, 45, 7, FakeEngine(), "af_heart", tmp_path, delay_samples=1105)
+    sids = [s["sid"] for s in meta["sentences"]]
+    assert sids[-1] == "d45-b007-01" and len(sids) == 4
+    assert ab.validate_meta(meta, batch) == []
+    d = meta["sentences"][-1]
+    assert d["words"] is not None and len(d["words"]) == 5
+    assert ab.verify_audio(data, meta)["errors"] == []

@@ -47,7 +47,7 @@ def one(e, nlp=None, sents=(), pick=PICK):
 
 # --- prompt / wersja -------------------------------------------------------------------------------------------------------
 def test_prompt_has_contract_rules():
-    assert DAILY_PROMPT_VERSION == "daily-v1" and f'"v": "{DAILY_PROMPT_VERSION}"' in SYSTEM_DAILY
+    assert DAILY_PROMPT_VERSION == "daily-v2" and f'"v": "{DAILY_PROMPT_VERSION}"' in SYSTEM_DAILY
     for needle in ("5 to 12 words", "A2-B1", "neither the first nor the last word", "no proper names", "exactly 3 distractors",
                    "exactly ONE of the 4 words may fit", "CLEARLY DIFFERENT", '"s":null', "NOT from a book"):
         assert needle in SYSTEM_DAILY, needle
@@ -62,7 +62,7 @@ def test_request_key_contains_prompt_version_and_system():
     rq2.system = rq2.system + " zmiana"  # inna treść promptu => inny klucz cache
     assert request_key("m", rq, "s") != request_key("m", rq2, "s")
     rq3 = D.build_request([PICK], 3, cfg)
-    rq3.user = rq3.user.replace(DAILY_PROMPT_VERSION, "daily-v2")  # inna wersja w payloadzie => inny klucz
+    rq3.user = rq3.user.replace(DAILY_PROMPT_VERSION, "daily-v9")  # inna wersja w payloadzie => inny klucz
     assert request_key("m", rq, "s") != request_key("m", rq3, "s")
 
 
@@ -350,3 +350,14 @@ def test_mock_daily_all_pos_valid(nlp):
     payload = json.loads(D.build_request(picked, 1, LLMConfig()).user)
     res = D.build_items(D.parse(None, mock_answer(payload)), picked, 1, 1, [], nlp)
     assert len(res.items) == 4 and res.warnings == [], res.warnings
+
+
+def test_gls_kept_only_when_list_matches_words():
+    words = good()["en"].rstrip(".").split(" ")
+    gl = [f"p{i}" for i in range(len(words))]
+    r1 = one(good(w=gl))
+    assert r1.items and r1.items[0]["gls"] == gl
+    r2 = one(good(w=["a", "b"]))          # zła długość: element zostaje, bez glos
+    assert r2.items and "gls" not in r2.items[0]
+    r3 = one(good())                      # brak pola w
+    assert r3.items and "gls" not in r3.items[0]
