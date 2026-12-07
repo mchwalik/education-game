@@ -654,6 +654,7 @@ jobs:
     if: needs.params.outputs.mode == 'batches' && needs.params.outputs.audio == 'true' && (github.event.client_payload.from_sid || inputs.from_sid || '') != ''
     permissions:
       contents: write
+      actions: read   # audio.yml (job audio -> audio-batch.yml guard) prosi o actions: read; wywołujący musi go dać
     uses: ./.github/workflows/audio.yml
     with:
       book: ${{ needs.params.outputs.num }}
@@ -687,6 +688,7 @@ jobs:
     if: always() && needs.params.result == 'success' && needs.params.outputs.mode == 'batches' && needs.params.outputs.audio == 'true' && inputs.fresh == true
     permissions:
       contents: write
+      actions: read   # audio.yml (job audio -> audio-batch.yml guard) prosi o actions: read; wywołujący musi go dać
     uses: ./.github/workflows/audio.yml
     with:
       book: ${{ needs.params.outputs.num }}
