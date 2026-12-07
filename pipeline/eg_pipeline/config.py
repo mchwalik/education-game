@@ -56,6 +56,8 @@ class LLMConfig:
     # Zniżka Batch API: dokumentacja Anthropic (FAQ „How does the Message Batches API affect pricing?")
     # podaje 50 procent; wartość można nadpisać.
     batch_discount: float = field(default_factory=lambda: float(os.environ.get("EG_BATCH_DISCOUNT", "0.5")))
+    # Zdania „z codziennego języka” (games.daily, tryb batchy): jedno dodatkowe żądanie modelu na batch. EG_DAILY=0 wyłącza.
+    daily_enabled: bool = field(default_factory=lambda: (os.environ.get("EG_DAILY") or "1").strip().lower() not in ("0", "false", "off", "no"))
     games_per_chapter: int = field(default_factory=lambda: _int("EG_GAMES_PER_CHAPTER", 8))
     # Tryb wzbogacenia: lite = „wariant A” (model: pl + pary + frazy; ctx z darmowego align.py; gl raz na lemat w etapie
     # „lexicon”) — domyślny (decyzja Marcina 03.12.2026: produkcja = lite + Sonnet 5.5, myślenie wyłączone);

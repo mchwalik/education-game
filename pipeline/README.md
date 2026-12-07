@@ -72,6 +72,7 @@ nagłówki, ponowienia, zgłoszenie błędu; CLI).
 | `EG_LLM_THINKING` | `off` = najniższe myślenie, jakie model przyjmuje (Sonnet 5.5: `thinking: {type: between_tools}`; Haiku 5.5 / starsze: `{type: disabled}`; Opus 5.5 nie pozwala wyłączyć — pole pomijane); `default` = bez pola `thinking` (adaptacyjne myślenie). Wchodzi do klucza cache. Źródło: platform.claude.com/docs/en/build-with-claude/thinking | off |
 | `EG_LLM_EFFORT` | `output_config.effort`: low/medium/high/xhigh/max; puste = domyślny poziom modelu. Przy `off` tylko ≤ high. Wchodzi do klucza cache | (puste) |
 | `EG_GAMES_PER_CHAPTER` | zdań-kandydatów do gier na rozdział | 8 |
+| `EG_DAILY` | tryb batchy: `0` wyłącza zadanie „daily” (zdania z codziennego języka, `games.daily`; jedno dodatkowe żądanie modelu na batch, liczba zdań = max(12, kandydaci gier batcha), do 40) | włączone |
 | `EG_TOKEN_BUDGET` | twardy limit tokenów (wejście+wyjście) na przebieg; **WYMAGANY w prawdziwym przebiegu** (bez niego odmowa startu, jak przy `EG_LLM_MODEL`); w `--mock` niepotrzebny | brak (wartość wybiera Marcin) |
 | `EG_CHAPTERS_PER_WAVE` | ile rozdziałów w jednym wywołaniu modelu (fala); tryb batch: jedna partia na falę | batch: wszystkie wybrane; sync: 1 |
 | `EG_RUN_DEADLINE_SECONDS` | limit czasu przebiegu; po nim anulowanie partii i wyjście „do wznowienia” (kod 3); 0 = bez limitu; musi być mniejszy niż `timeout-minutes` w `book.yml` | 13200 |

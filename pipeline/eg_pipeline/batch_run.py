@@ -25,6 +25,7 @@ from .batches import (FIRST_SENTENCES, TAIL_EXTRA, TARGET_SENTENCES, TEXT_WINDOW
 from .cache import ResponseCache
 from .clean import clean_book
 from .config import LLMConfig
+from .daily import run_daily
 from .enrich import CONTEXT_BEFORE, BookState, ChapterJob, enrich_wave
 from .fetch import fetch_book
 from .ghbranch import book_path, merge_lexicon
@@ -463,6 +464,7 @@ def run_batches(
         recs_in_order = [r for ch in sorted(avail) for r in avail[ch]]
         ranges = batch_ranges([b for b in plan if b["n"] in wanted], recs_in_order, book_num)
         game_totals: dict[str, int] = {}
+        daily_totals: dict = {"requested": 0, "accepted": 0, "rejected": {}}
         phrase_total = sentence_done = 0
         for n in wanted:
             t0 = time.perf_counter()
@@ -515,6 +517,17 @@ def run_batches(
                 en_thread.join()  # zapis EN przed pełnym batchem (kolejność na gałęzi: EN -> okno z pl -> pełny -> usunięcie)
             if lexicon is not None:
                 lexicon.save(lexicon_path)
+            daily_res = None
+            if cfg.daily_enabled:  # zdania z codziennego języka (games.daily): po zbudowaniu słownika batcha, jedno żądanie na batch
+                with timer.stage("daily", n):
+                    daily_res = run_daily(jobs, lexicon, client, cfg, cache, nlp, book_num, n, g_total)
+                warnings += daily_res.warnings
+                for kk, vv in daily_res.report().items():
+                    if kk == "rejected":
+                        for why, c in vv.items():
+                            daily_totals["rejected"][why] = daily_totals["rejected"].get(why, 0) + c
+                    else:
+                        daily_totals[kk] += vv
             parts = []
             for job in jobs:
                 warnings += job.state.warnings
@@ -538,6 +551,8 @@ def run_batches(
                     local_manifest = build_local(plan)
                     log(f"[batches] {len(plan)} batchy (wyliczone po segmentacji w tle)")
                     sync(wanted, "processing", ("pending",), f"książka {book_num}: batche {batches_spec or 'wszystkie'} -> processing")
+            if daily_res is not None and daily_res.items:
+                parts[0]["games"]["daily"] = daily_res.items  # cała lista batcha w pierwszym fragmencie (aplikacja skleja tablice gier)
             doc = {"schema_version": SCHEMA_VERSION, "book_id": book_id, "text_hash": clean.text_hash, "batch": n, "chapters": parts}
             with timer.stage("validate", n):
                 st, errs = validate_batch_file(doc, local_manifest)
@@ -577,6 +592,7 @@ def run_batches(
                      "split_chapters": sum(1 for b in plan if len(b["chapters"]) > 1)},
             "progress_pct": local_manifest["progress_pct"],
             "counts": {"sentences": sentence_done, "phrases": phrase_total, "games": game_totals},
+            "daily": {"enabled": cfg.daily_enabled, **daily_totals},
             "batch_bytes": {str(k): v for k, v in sorted(sizes.items())},
             "timing": {**timer.as_dict(), "per_batch_s": batch_timing, "wall_total_s": round(time.perf_counter() - t_all, 3)},
             "llm": client.usage.report(cfg, client.mode, mock),

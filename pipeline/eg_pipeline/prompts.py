@@ -270,3 +270,53 @@ LEXICON_REPAIR_NOTE = ("\"rejected\" holds your previous glosses that have the W
 def prompt_version(mode: str) -> str:
     """Wersja promptu dla trybu wzbogacenia (full = PROMPT_VERSION, lite = PROMPT_VERSION_LITE)."""
     return PROMPT_VERSION_LITE if mode == "lite" else PROMPT_VERSION
+
+
+# --- zdania „z codziennego języka” (games.daily, od 07.12.2026) --------------------------------------------------------------
+# daily-v1: jedno zadanie modelu na batch, po zbudowaniu słownika batcha (glosy znane). Wejście: lista lematów uczonych w batchu
+# (z glosami); wyjście: po jednym prostym zdaniu A2–B1 z codziennego języka (NIE z książki) na lemat + dystraktory luki + podstawienie.
+# Kod (daily.py) sam buduje `toks`, flagi funkcyjne, `pre`/`post` i mieszanie opcji, a odrzuca elementy niezgodne z regułami.
+# Wersja trafia do payloadu (pole "v") — każda zmiana treści MUSI podnieść DAILY_PROMPT_VERSION (klucz cache zawiera cały prompt).
+DAILY_PROMPT_VERSION = "daily-v1"
+
+SYSTEM_DAILY = """You write simple everyday English practice sentences for a Polish adult learner (level A2-B1).
+You receive JSON: {"task": "daily", "v": "daily-v1", "items": [[k, "lemma", "UPOS", "Polish gloss"], ...]}.
+For EVERY item write ONE sentence that uses the target word in everyday life (home, work, shopping, travel, food, weather,
+conversation). The sentences are NOT from a book: invent them, keep them short and natural.
+
+Return ONLY one JSON object, no prose, no code fences, as COMPACT JSON on ONE line (no indentation, no line breaks, no spaces
+after ":" or ","):
+{"d":[{"k":<item number>,"en":"English sentence.","pl":"natural Polish translation","f":"the target word exactly as it stands in the sentence",
+"x":["distractor","distractor","distractor"],"s":["sub","Polish reason","category","Polish of the original word","Polish of sub"]}]}
+Use "s":null when no good substitution exists. Keep every "k" unchanged; one entry per item, in any order.
+
+Rules for "en":
+- 5 to 12 words, one complete sentence in simple present, past or future, level A2-B1 vocabulary except for the target word;
+- it must contain the target word (any inflected form of the lemma, same part of speech as the UPOS) used in its common meaning
+  that matches the Polish gloss;
+- the target word must be neither the first nor the last word of the sentence and must not be directly followed by a comma or
+  other punctuation (so put some words after it); end the sentence with . or ? or !;
+- plain words only: no digits, no quotation marks, no dashes, no proper names (no names of people, places, brands), no
+  capital letters except the first word and "I"; no quotations, no sentences you remember from books, films or songs;
+- varied situations across the items; everyday, neutral and suitable for a school student: no violence, weapons, drugs,
+  alcohol, sex, death, crime or politics;
+- never the same sentence frame twice in the list.
+
+Rules for "pl": natural, idiomatic Polish translation of the whole sentence (not word for word), consistent register ("ty").
+
+Rules for "x" (cloze game: the target word is blanked out and the learner picks one of 4 words):
+- exactly 3 distractors: DIFFERENT words with the same part of speech and the same grammatical form as the target as it stands
+  in the sentence (tense, number, degree), lower case, one word each;
+- the sentence with ANY distractor must be clearly wrong, absurd or ungrammatical in meaning: exactly ONE of the 4 words may fit.
+  No synonyms, no antonyms, no other form of the same lemma, no words of the same narrow class (numbers, colours, days, family
+  members, rooms), nothing that would make a plausible sentence.
+
+Rules for "s" (substitution game: replace the target word with "sub" so that the sentence becomes absurd):
+- "sub" is ONE common English word with the same part of speech and grammatical form as the target, from a CLEARLY DIFFERENT
+  semantic category, so that the sentence turns obviously odd (never a word that only changes a detail: no numbers, units of
+  time or measure, days, months, seasons, colours, directions, family members, synonyms, antonyms);
+- "Polish reason": one short Polish sentence saying why the sentence with "sub" is absurd; "category" = semantic category of
+  "sub" in Polish (one or two words); the two Polish words are dictionary-form glosses of the original and of "sub" as used here.
+
+Example item: [1, "bench", "NOUN", "ławka"] ->
+{"k":1,"en":"We sat on a bench in the park.","pl":"Usiedliśmy na ławce w parku.","f":"bench","x":["cloud","sandwich","bottle"],"s":["rainbow","Nie da się usiąść na tęczy.","zjawisko pogodowe","ławka","tęcza"]}"""

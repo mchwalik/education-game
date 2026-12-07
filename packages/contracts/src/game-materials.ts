@@ -116,15 +116,60 @@ export const SubstitutionItem = obj({
   ...validation,
 });
 
+// ---- Zdania „z codziennego języka” (games.daily, od 07.12.2026) ------------------------------------
+/**
+ * Proste zdania z codziennego języka (nie z książki), generowane przez model przy przygotowaniu batcha (zadanie „daily”):
+ * jedno zdanie na słowo docelowe ze słownika batcha. Służą grom Luka, Podstawienie i Rozsypanka. W pliku batcha cała lista
+ * leży w `games.daily` PIERWSZEGO fragmentu rozdziału (aplikacja skleja tablice gier fragmentów); starsze paczki jej nie mają.
+ * Zdanie NIE istnieje w `sentences` paczki (nie ma `sentence_id`), więc elementy niosą własne `en`, `pl` i `toks`.
+ */
+export const DailyTarget = obj({
+  i: int({ minimum: 0, description: 'Indeks słowa docelowego w `toks`.' }),
+  form: NonEmptyString,
+  lemma: NonEmptyString,
+  pos: LemmaPos,
+  gl: Type.String({ description: 'Polskie znaczenie lematu (glosa ze słownika batcha).' }),
+});
+export const DailyGap = obj({
+  pre: Type.String({ description: 'Tekst przed luką, bez spacji brzegowych.' }),
+  answer: NonEmptyString,
+  post: Type.String({ description: 'Tekst po luce, bez spacji brzegowych (z interpunkcją końcową).' }),
+  gloss: Type.String(),
+  opts: Type.Array(NonEmptyString, { minItems: 4, maxItems: 4, description: 'Odpowiedź + 3 dystraktory, różne.' }),
+});
+export const DailySub = obj({
+  orig: NonEmptyString,
+  sub: NonEmptyString,
+  why: Type.String(),
+  field: Type.String(),
+  gl_orig: Type.String(),
+  gl_sub: Type.String(),
+});
+export const DailyItem = obj({
+  id: Type.String({ pattern: '^d[0-9]+-b[0-9]{3}-[0-9]{2,}$', description: 'Np. d45-b003-07; unikalne w książce.' }),
+  en: NonEmptyString,
+  pl: NonEmptyString,
+  toks: Type.Array(Type.Array(Type.Union([NonEmptyString, int({ minimum: 0, maximum: 1 })]), { minItems: 2, maxItems: 2 }), {
+    minItems: 5,
+    maxItems: 12,
+    description: 'Pary [wyraz bez interpunkcji (string), 1 = funkcyjny / 0 = treściowy (liczba)]; kafelki Rozsypanki. Kształt pary pilnuje pipeline.',
+  }),
+  target: DailyTarget,
+  gap: DailyGap,
+  sub: nullable(DailySub),
+});
+
 export const Games = obj({
   gap: opt(Type.Array(GapItem)),
   scramble: opt(Type.Array(ScrambleItem)),
   definition: opt(Type.Array(DefinitionItem)),
   substitution: opt(Type.Array(SubstitutionItem)),
+  daily: opt(Type.Array(DailyItem)),
 });
 
 export type GapItemT = Static<typeof GapItem>;
 export type ScrambleItemT = Static<typeof ScrambleItem>;
 export type DefinitionItemT = Static<typeof DefinitionItem>;
 export type SubstitutionItemT = Static<typeof SubstitutionItem>;
+export type DailyItemT = Static<typeof DailyItem>;
 export type GamesT = Static<typeof Games>;

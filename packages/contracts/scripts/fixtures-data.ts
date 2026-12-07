@@ -217,6 +217,30 @@ export function buildChapterFixture(): ChapterPackage {
           validator: 'fixture-manual@1',
         },
       ],
+      daily: [
+        {
+          id: 'd45-b001-01',
+          en: 'I forgot my umbrella at home.',
+          pl: 'Zostawiłem parasol w domu.',
+          toks: [['I', 1], ['forgot', 0], ['my', 1], ['umbrella', 0], ['at', 1], ['home', 0]],
+          target: { i: 1, form: 'forgot', lemma: 'forget', pos: 'verb', gl: 'zapomnieć' },
+          gap: {
+            pre: 'I',
+            answer: 'forgot',
+            post: 'my umbrella at home.',
+            gloss: 'zapomnieć',
+            opts: ['forgot', 'painted', 'swam', 'folded'],
+          },
+          sub: {
+            orig: 'forgot',
+            sub: 'painted',
+            why: 'Malowanie parasola w domu nie tłumaczy, że go nie ma.',
+            field: 'sztuka',
+            gl_orig: 'zapomniał',
+            gl_sub: 'malował',
+          },
+        },
+      ],
     },
     provenance: {
       pipeline_version: 'fixture-from-mockup@0',

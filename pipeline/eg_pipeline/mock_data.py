@@ -68,6 +68,27 @@ def _lexicon_answer(payload: dict) -> dict:
     return {str(n): f"gl({lem})" for n, lem, _upos, _ex in payload["entries"]}
 
 
+# atrapa zadania „daily”: szablon zdania wg części mowy (słowo docelowe zawsze w środku, nigdy pierwsze/ostatnie), 3 stałe dystraktory
+_DAILY_FRAMES = {
+    "NOUN": ("I saw the {w} at the market today.", "Widziałem {pl} dziś na targu.", ["window", "river", "spoon", "carpet"]),
+    "VERB": ("We can {w} it after lunch today.", "Możemy to zrobić po obiedzie ({pl}).", ["paint", "borrow", "wash", "melt"]),
+    "ADJ": ("The room looked very {w} this morning.", "Pokój wyglądał dziś rano bardzo {pl}.", ["tiny", "loud", "round", "sticky"]),
+    "ADV": ("She spoke {w} to her friend again.", "Znowu rozmawiała z przyjaciółką ({pl}).", ["slowly", "quietly", "politely", "gently"]),
+}
+_DAILY_SUBS = {"NOUN": "ladder", "VERB": "paint", "ADJ": "round", "ADV": "loudly"}
+
+
+def _daily_answer(payload: dict) -> dict:
+    out = []
+    for k, lem, upos, gl in payload["items"]:
+        en, pl, xs = _DAILY_FRAMES.get(upos, _DAILY_FRAMES["NOUN"])
+        xs = [x for x in xs if x != lem][:3]
+        sub = _DAILY_SUBS.get(upos, "ladder")
+        out.append({"k": k, "en": en.format(w=lem), "pl": pl.format(pl=gl), "f": lem, "x": xs,
+                    "s": [sub, f"Zdanie ze słowem „{sub}” nie ma sensu.", "mock", f"gl({lem})", f"gl({sub})"] if sub != lem else None})
+    return {"d": out}
+
+
 def mock_answer(payload: dict) -> dict:
     task = payload.get("task")
     if task == "sentences":
@@ -78,4 +99,6 @@ def mock_answer(payload: dict) -> dict:
         return _lexicon_answer(payload)
     if task == "games":
         return _games_answer(payload)
+    if task == "daily":
+        return _daily_answer(payload)
     raise ValueError(f"nieznane zadanie atrapy: {task!r}")

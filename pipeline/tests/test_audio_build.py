@@ -518,8 +518,10 @@ def test_book_workflow_calls_audio():
     inp = wf[True]["workflow_dispatch"]["inputs"]
     assert inp["audio"].get("type", "string") == "string" and inp["audio"]["default"] == "true"  # Worker wysyła 'true'/'false'
     job = wf["jobs"]["audio"]
-    assert job["uses"] == "./.github/workflows/audio.yml" and job["needs"] == ["params", "build"]
-    assert "always()" in job["if"] and "outputs.audio == 'true'" in job["if"] and job["permissions"]["contents"] == "write"
+    assert job["uses"] == "./.github/workflows/audio.yml" and job["needs"] in ("params", ["params"])  # 07.12.2026: audio batcha czeka na tekst TEGO batcha (wait_ready), nie na całą macierz
+    assert "outputs.audio == 'true'" in job["if"] and job["permissions"]["contents"] == "write" and job["with"]["wait_ready"] is True
+    late = wf["jobs"]["audio_after_build"]  # fresh=true: stara ścieżka po build
+    assert late["needs"] == ["params", "build"] and "always()" in late["if"]
     assert wf["jobs"]["params"]["outputs"]["audio"]
     # przeskok -> szybki start w osobnym jobie audio_quick (równolegle z tekstem, audio-from-en); pełne batche bez from_sid
     assert inp["from_sid"]["default"] == "" and job["with"]["from_sid"] == ""

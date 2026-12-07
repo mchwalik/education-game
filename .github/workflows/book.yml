@@ -255,6 +255,7 @@ jobs:
       EG_LLM_THINKING: ${{ inputs.thinking || vars.EG_LLM_THINKING }}
       EG_LLM_EFFORT: ${{ vars.EG_LLM_EFFORT }}
       EG_GAMES_PER_CHAPTER: ${{ vars.EG_GAMES_PER_CHAPTER }}
+      EG_DAILY: ${{ vars.EG_DAILY }}
       # tryb wzbogacenia: pole formularza > zmienna repozytorium > lite (decyzja Marcina 03.12.2026; repository_dispatch nie
       # ma pól formularza). Tryb batchy: zawsze lite (kontrakt batchy: lite, Sonnet z EG_LLM_MODEL, myślenie off)
       EG_ENRICH_MODE: ${{ needs.params.outputs.mode == 'batches' && 'lite' || (inputs.enrich_mode || vars.EG_ENRICH_MODE || 'lite') }}
@@ -662,9 +663,28 @@ jobs:
       wait_text: true
       quick_only: true
 
+  # 07.12.2026 — audio RÓWNOLEGLE z tekstem: bez `needs: build` (dawniej czekało na CAŁĄ macierz tekstu, więc audio batcha 1
+  # startowało dopiero po tekście batcha 3). Teraz job rusza od razu po `params`; każdy batch (audio-batch.yml, wait_ready)
+  # czeka sam na swój tekst `ready` i startuje zaraz po nim. Przy fresh=true (regeneracja istniejących batchy, manifest już
+  # „ready” ze starym tekstem) zostaje stara ścieżka po `build` (job `audio_after_build`).
   audio:
+    needs: params
+    if: needs.params.result == 'success' && needs.params.outputs.mode == 'batches' && needs.params.outputs.audio == 'true' && inputs.fresh != true
+    permissions:
+      contents: write
+      actions: read
+    uses: ./.github/workflows/audio.yml
+    with:
+      book: ${{ needs.params.outputs.num }}
+      batches: ${{ join(fromJSON(needs.params.outputs.chapters), ',') }}
+      target_branch: ${{ needs.params.outputs.target }}
+      # przeskok czytelnika: szybki start robi już `audio_quick` (równolegle z tekstem) — tu tylko pełne batche
+      from_sid: ''
+      wait_ready: true
+
+  audio_after_build:
     needs: [params, build]
-    if: always() && needs.params.result == 'success' && needs.params.outputs.mode == 'batches' && needs.params.outputs.audio == 'true'
+    if: always() && needs.params.result == 'success' && needs.params.outputs.mode == 'batches' && needs.params.outputs.audio == 'true' && inputs.fresh == true
     permissions:
       contents: write
     uses: ./.github/workflows/audio.yml
@@ -672,5 +692,4 @@ jobs:
       book: ${{ needs.params.outputs.num }}
       batches: ${{ join(fromJSON(needs.params.outputs.chapters), ',') }}
       target_branch: ${{ needs.params.outputs.target }}
-      # przeskok czytelnika: szybki start robi już `audio_quick` (równolegle z tekstem) — tu tylko pełne batche
       from_sid: ''

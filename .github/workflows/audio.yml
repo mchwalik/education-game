@@ -95,6 +95,12 @@ on:
         type: boolean
         required: false
         default: false
+      # 07.12.2026 (audio równolegle z tekstem): book.yml woła `audio` bez czekania na `build`; każdy batch czeka sam na swój
+      # tekst (audio-batch.yml, krok wait_ready) i rusza zaraz po nim, nie po całej macierzy tekstu
+      wait_ready:
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -501,6 +507,7 @@ jobs:
     # release + asset (gh release upload) i zapis metadanych/manifestu na gałąź (Contents API) — w audio-batch.yml
     permissions:
       contents: write
+      actions: read
     concurrency:
       group: audio-${{ needs.params.outputs.num }}-${{ needs.params.outputs.target }}-b${{ matrix.batch }}
       cancel-in-progress: false
@@ -512,3 +519,4 @@ jobs:
       force: ${{ inputs.force == true || inputs.force == 'true' }}
       target_branch: ${{ needs.params.outputs.target }}
       engine: ${{ needs.params.outputs.engine }}
+      wait_ready: ${{ inputs.wait_ready == true }}
