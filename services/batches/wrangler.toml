@@ -7,6 +7,14 @@ compatibility_date = "2026-12-01"
 # Adres https://eg-batches.<subdomena-konta>.workers.dev - bez własnej domeny.
 workers_dev = true
 
+# Statyczna PWA (apps/play/dist, przygotowuje `npm run build` w apps/play). Worker odpala się pierwszy tylko dla API /p, /v1, /mcp.
+# html_handling = "none": /x.html zostaje /x.html (service worker precache'uje dokładne adresy).
+[assets]
+directory = "../../apps/play/dist"
+binding = "ASSETS"
+run_worker_first = ["/p/*", "/v1/*", "/mcp", "/mcp/*"]
+html_handling = "none"
+
 # Jeden obiekt Durable Object z magazynem SQLite (jedyny dostępny w planie Free):
 # blokada przed podwójnym uruchomieniem + dzienne limity + limity zapytań.
 [[durable_objects.bindings]]
@@ -102,6 +110,12 @@ MCP_ALLOWED_CIDRS = "160.79.104.0/21,153.61.208.0/20"
 # CORS dla tras REST /v1/* (originy po przecinku). Artefakt claude.ai i tak nie może wołać obcych hostów (CSP),
 # więc domyślnie pusto = brak CORS.
 ALLOWED_ORIGINS = ""
+# Publiczne API /p/v1 (decyzje 06.12.2026): APK zleca nowe tytuły — 3 na urządzenie dziennie (Marcin), globalnie 10 jak dotąd.
+PUBLIC_NEW_TITLES_PER_DEVICE_PER_DAY = "3"
+PUBLIC_NEW_TITLES_PER_IP_PER_DAY = "3"
+PUBLIC_MAX_NEW_TITLES_PER_DAY = "10"
+PUBLIC_RATE_PER_DEVICE_PER_MIN = "120"
+PUBLIC_RATE_PER_IP_PER_MIN = "300"
 
 # Sekrety (NIE wpisywać tutaj):
 #   GITHUB_TOKEN     - fine-grained token GitHub: tylko repo education-game, Actions: Read and write, Contents: Read-only

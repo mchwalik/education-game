@@ -47,6 +47,24 @@ export interface AppEnv {
   MCP_ALLOWED_CIDRS?: string; // dozwolone adresy wywołań MCP (wychodzące IP Anthropic); "*" = bez filtra
   ALLOWED_ORIGINS?: string; // CORS dla REST, originy po przecinku; puste = brak CORS
 
+  // --- publiczne API /p/v1 (aplikacja APK/PWA) ---
+  /** Nowe tytuły zlecone z jednego urządzenia (X-EG-Device) na dobę UTC. */
+  PUBLIC_NEW_TITLES_PER_DEVICE_PER_DAY?: string;
+  /** Nowe tytuły z jednego adresu IP na dobę UTC. */
+  PUBLIC_NEW_TITLES_PER_IP_PER_DAY?: string;
+  /** Nowe tytuły globalnie na dobę UTC. */
+  PUBLIC_MAX_NEW_TITLES_PER_DAY?: string;
+  /** Zapytania /p/v1 na minutę z jednego IP. */
+  PUBLIC_RATE_PER_IP_PER_MIN?: string;
+  PUBLIC_RATE_PER_DEVICE_PER_MIN?: string;
+  PUBLIC_AHEAD_PER_DEVICE_PER_MIN?: string;
+  /** Numery książek zablokowane jako nowe tytuły (po przecinku). */
+  PUBLIC_BLOCKED_BOOKS?: string;
+  /** Sól skrótów identyfikatorów urządzenia i IP (sekret; brak = stała domyślna). */
+  PUBLIC_HASH_SALT?: string;
+  /** Statyczna PWA (binding [assets], katalog apps/play/dist). Brak = strona główna nieobsługiwana. */
+  ASSETS?: Fetcher;
+
   // --- audio Kokoro (04.12.2026) ---
   /** "false" = bez audio: book.yml bez inputu `audio`, brak uzupełniania przez audio.yml. Domyślnie "true". */
   AUDIO_ENABLED?: string;
@@ -149,6 +167,14 @@ export interface Config {
   audioResumeMaxInFlight: number;
   audioResumeBooksPerTick: number;
   audioResumeOkMs: number;
+  publicTitlesPerDevice: number;
+  publicTitlesPerIp: number;
+  publicTitlesGlobal: number;
+  publicRatePerIpPerMin: number;
+  publicRatePerDevicePerMin: number;
+  publicAheadPerDevicePerMin: number;
+  publicBlockedBooks: Set<string>;
+  publicHashSalt: string;
 }
 
 /** Twardy limit kawałka audio: base64 z 196608 B = 262144 znaków (jak kawałek book_batch). */
@@ -207,5 +233,14 @@ export function config(env: AppEnv): Config {
     audioResumeMaxInFlight: Math.max(1, num(env.AUDIO_RESUME_MAX_IN_FLIGHT, 4)),
     audioResumeBooksPerTick: Math.max(1, num(env.AUDIO_RESUME_BOOKS_PER_TICK, 5)),
     audioResumeOkMs: num(env.AUDIO_RESUME_OK_HOURS, 6) * 3_600_000,
+    publicTitlesPerDevice: num(env.PUBLIC_NEW_TITLES_PER_DEVICE_PER_DAY, 1),
+    publicTitlesPerIp: num(env.PUBLIC_NEW_TITLES_PER_IP_PER_DAY, 3),
+    publicTitlesGlobal: num(env.PUBLIC_MAX_NEW_TITLES_PER_DAY, 10),
+    publicRatePerIpPerMin: num(env.PUBLIC_RATE_PER_IP_PER_MIN, 300),
+    publicRatePerDevicePerMin: num(env.PUBLIC_RATE_PER_DEVICE_PER_MIN, 120),
+    // „Przygotuj dalej” (progress z ahead): osobny, ciasny limit zapytań na urządzenie/min (poza limitem ogólnym)
+    publicAheadPerDevicePerMin: num(env.PUBLIC_AHEAD_PER_DEVICE_PER_MIN, 6),
+    publicBlockedBooks: new Set(list(env.PUBLIC_BLOCKED_BOOKS)),
+    publicHashSalt: env.PUBLIC_HASH_SALT ?? '',
   };
 }

@@ -175,6 +175,24 @@ export function planFrom(batches: ManifestBatch[], k: number, lookahead: number)
 }
 
 /**
+ * „Przygotuj dalej” (07.12.2026): pierwsze `count` batchy, które nie są jeszcze ready (pending/processing), niezależnie od
+ * pozycji czytelnika.
+ */
+export function planAhead(batches: ManifestBatch[], count: number): { window: number[]; pending: number[]; processing: number[] } {
+  const window: number[] = [];
+  const pending: number[] = [];
+  const processing: number[] = [];
+  for (const b of batches) {
+    if (window.length >= count) break;
+    if (b.status === 'ready') continue;
+    window.push(b.n);
+    if (b.status === 'pending') pending.push(b.n);
+    else if (b.status === 'processing') processing.push(b.n);
+  }
+  return { window, pending, processing };
+}
+
+/**
  * Tryb „cała książka” (offline, 04.12.2026): pozostałe batche gotowe tekstowo bez audio ready/processing, POZA oknem
  * max(1,k)…k+lookahead (okno obsługuje audioCandidates z priorytetem). Kolejność od miejsca czytelnika: najpierw dalej
  * w przód (k+lookahead+1 … koniec), potem przeczytane wstecz (k-1 … 1).

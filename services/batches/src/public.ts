@@ -81,6 +81,24 @@ async function readJson(req: Request): Promise<unknown> {
   }
 }
 
+/** Raport błędu klienta (/p/v1/diag): tylko krótkie, znane pola — nic, co mogłoby nieść dane użytkownika. */
+function sanitizeReport(x: unknown) {
+  const o = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>;
+  const s = (v: unknown, n: number) => (typeof v === 'string' ? v.slice(0, n) : null);
+  const i = (v: unknown) =>
+    v !== null && v !== '' && Number.isFinite(Number(v)) ? Math.trunc(Number(v)) : null;
+  return {
+    code: s(o.code, 64),
+    status: i(o.status),
+    route: s(o.route, 32),
+    book: s(o.book, 8),
+    n: i(o.n),
+    online: typeof o.online === 'boolean' ? o.online : null,
+    at: i(o.at),
+    msg: s(o.msg, 160),
+  };
+}
+
 const titleLimits = (c: Config): TitleLimits => ({
   perDevice: c.publicTitlesPerDevice,
   perIp: c.publicTitlesPerIp,
@@ -108,8 +126,20 @@ async function publicProgress(
   now: number,
 ) {
   const num = svc.book(rawNum);
-  const body = (await readJson(req)) as { sentence_id?: unknown } | null;
+  const body = (await readJson(req)) as { sentence_id?: unknown; ahead?: unknown } | null;
   const sid = body?.sentence_id ?? null;
+  // „Przygotuj dalej” (07.12.2026): ahead = liczba kolejnych niegotowych batchy (1–50), osobny ciasny limit na urządzenie
+  let ahead = 0;
+  if (body?.ahead !== undefined && body?.ahead !== null) {
+    const a = body.ahead;
+    if (typeof a !== 'number' || !Number.isInteger(a) || a < 1 || a > 50)
+      throw new ServiceError('bad_ahead', 400, 'ahead musi być liczbą całkowitą 1–50.');
+    ahead = a;
+    await svc.rateLimit([
+      ...(device ? [{ key: `ahead:${device}`, limit: svc.cfg.publicAheadPerDevicePerMin }] : []),
+      { key: `aheadip:${ip}`, limit: svc.cfg.publicAheadPerDevicePerMin * 3 },
+    ]);
+  }
   if (sid !== null && sid !== '') {
     const p = parseSid(sid);
     if (!p)
@@ -129,7 +159,7 @@ async function publicProgress(
     else throw e;
   }
   const coord = svc.coord();
-  if (hasManifest || (await coord.bookStarted(num))) return svc.progress(num, sid);
+  if (hasManifest || (await coord.bookStarted(num))) return svc.progress(num, sid, false, { ahead });
 
   await svc.validateNewBook(num);
   const r = await coord.reserveTitle(num, device, ip, now, titleLimits(svc.cfg));
@@ -179,8 +209,11 @@ export async function handlePublic(req: Request, svc: Service, now: number): Pro
   const au = /^\/p\/v1\/books\/([^/]+)\/audio\/([^/]+)(\/meta)?$/.exec(path);
   if (au) {
     if (!get) return notAllowed('GET');
-    await svc.rateLimit([{ key: `pub:${ip}`, limit: cfg.publicRatePerIpPerMin }]);
-    deviceOf(req);
+    const audioDev = await hashDevice(deviceOf(req));
+    await svc.rateLimit([
+      ...(audioDev ? [{ key: `dev:${audioDev}`, limit: cfg.publicRatePerDevicePerMin }] : []),
+      { key: `pub:${ip}`, limit: cfg.publicRatePerIpPerMin },
+    ]);
     const num = svc.book(decodeURIComponent(au[1]!));
     if (!/^\d{1,3}$/.test(au[2]!))
       throw new ServiceError('bad_batch', 400, 'Niepoprawny numer batcha (1–999).');
@@ -209,6 +242,18 @@ export async function handlePublic(req: Request, svc: Service, now: number): Pro
         ...(b.etag ? { etag: b.etag } : {}),
       },
     });
+  }
+  // raport błędu klienta (diagnostyka): 204, wpis w logach Workera; limit 30/min na urządzenie
+  if (path === '/p/v1/diag') {
+    if (req.method !== 'POST') return notAllowed('POST');
+    const diagDev = await hashDevice(deviceOf(req));
+    await svc.rateLimit([
+      ...(diagDev ? [{ key: `diag:${diagDev}`, limit: 30 }] : []),
+      { key: `pub:${ip}`, limit: cfg.publicRatePerIpPerMin },
+    ]);
+    const rep = sanitizeReport(await readJson(req));
+    console.log(JSON.stringify({ ev: 'client_err', ...rep, d: diagDev ? diagDev.slice(0, 8) : null }));
+    return new Response(null, { status: 204 });
   }
   if (!m) return json(errorBody('not_found', 'Nie ma takiej ścieżki.'), 404);
 

@@ -2,6 +2,7 @@ import type { AppEnv } from './env';
 import { config } from './env';
 import { corsHeaders, errorBody, ipAllowed, json, safeEqual } from './http';
 import { handleRpc } from './mcp';
+import { handlePublic, hashId } from './public';
 import { Service, ServiceError, type Deps } from './service';
 
 export { Coordinator } from './coordinator';
@@ -55,6 +56,11 @@ export function createHandler(deps: Partial<Deps> = {}) {
     const origin = req.headers.get('origin');
     const svc = new Service(env, d);
 
+    // ---------- strona główna PWA (plik statyczny z ASSETS, apps/play/dist) ----------
+    if (url.pathname === '/' && (req.method === 'GET' || req.method === 'HEAD') && env.ASSETS) {
+      return env.ASSETS.fetch(new Request(new URL('/index.html', url), req));
+    }
+
     // ---------- MCP ----------
     if (url.pathname.startsWith('/mcp/') || url.pathname === '/mcp') {
       const secret = url.pathname.slice('/mcp/'.length);
@@ -87,6 +93,33 @@ export function createHandler(deps: Partial<Deps> = {}) {
       } catch (e) {
         return fail(e);
       }
+    }
+
+    // ---------- publiczne API aplikacji /p/v1 (bez tokenu; limity) ----------
+    if (url.pathname.startsWith('/p/')) {
+      const t0 = d.now();
+      let res: Response;
+      try {
+        res = await handlePublic(req, svc, t0);
+      } catch (e) {
+        res = fail(e);
+      }
+      // dziennik żądań publicznych (bez treści; urządzenie tylko jako skrót)
+      const rawDev = req.headers.get('x-eg-device');
+      console.log(
+        JSON.stringify({
+          ev: 'req',
+          m: req.method,
+          p: url.pathname,
+          s: res.status,
+          ms: d.now() - t0,
+          d: rawDev
+            ? (await hashId('dev', rawDev.trim().toLowerCase(), cfg.publicHashSalt)).slice(0, 8)
+            : null,
+          ra: res.headers.get('retry-after'),
+        }),
+      );
+      return res;
     }
 
     // ---------- REST ----------

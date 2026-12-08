@@ -192,6 +192,38 @@ async function dispatchWorkflow(
   return { ok: false, status: res.status, runId: null, error: `github_http_${res.status}` };
 }
 
+/**
+ * Podkatalogi gałęzi wyników (books/<num>/) = książki, które Worker kiedykolwiek przetwarzał.
+ * Brak gałęzi (404) = pusta lista; inny błąd GitHuba = null (katalog wtedy zostaje z książek znanych Workerowi).
+ */
+export async function listBookDirs(
+  cfg: Config,
+  token: string,
+  doFetch: Fetcher,
+): Promise<string[] | null> {
+  try {
+    const r = await doFetch(
+      `${cfg.apiBase}/repos/${cfg.repo}/contents/books?ref=${encodeURIComponent(cfg.booksRef)}`,
+      { headers: headers(token, 'application/vnd.github+json') },
+    );
+    if (r.status === 404) {
+      await r.body?.cancel().catch(() => undefined);
+      return [];
+    }
+    if (!r.ok) {
+      await r.body?.cancel().catch(() => undefined);
+      return null;
+    }
+    const j = (await r.json()) as { name?: string; type?: string }[];
+    if (!Array.isArray(j)) return null;
+    return j
+      .filter((x) => x.type === 'dir' && /^[1-9]\d{0,6}$/.test(x.name ?? ''))
+      .map((x) => x.name!);
+  } catch {
+    return null;
+  }
+}
+
 export interface RunState {
   /** queued | in_progress | completed | … (GitHub) */
   status: string;

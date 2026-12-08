@@ -50,6 +50,8 @@ export class FakeGitHub {
   calls: Call[] = [];
   files = new Map<string, string>();
   dispatchStatus = 204;
+  /** true = listing katalogu books/ zwraca błąd (awaria GitHuba); katalog API musi wtedy przeżyć */
+  listFails = false;
   runId = 1000;
   failNextDispatch = 0;
   /** stan runów workflow: run_id -> {status, conclusion} (GET /actions/runs/{id}) */
@@ -179,6 +181,16 @@ export class FakeGitHub {
     const cont = /^\/repos\/octo\/eg-test\/contents\/(.+)$/.exec(u.pathname);
     if (cont && method === 'GET') {
       const path = decodeURIComponent(cont[1]!);
+      if (path === 'books') {
+        // listing gałęzi wyników: podkatalogi books/<num>/ z istniejących plików
+        if (this.listFails) return new Response('{"message":"boom"}', { status: 500 });
+        const dirs = new Set<string>();
+        for (const k of this.files.keys()) {
+          const m = /^books\/([^/]+)\//.exec(k);
+          if (m) dirs.add(m[1]!);
+        }
+        return Response.json([...dirs].sort().map((name) => ({ name, type: 'dir' })));
+      }
       const f = this.files.get(path);
       if (f === undefined) return new Response('{"message":"Not Found"}', { status: 404 });
       const etag = `"${f.length}-${path.length}"`;

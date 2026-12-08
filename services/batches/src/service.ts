@@ -1,5 +1,11 @@
 import { config, type AppEnv, type Config } from './env';
-import type { AudioSettleItem, Coordinator, DailyUsage, ReserveResult } from './coordinator';
+import type {
+  AudioSettleItem,
+  CatalogRow,
+  Coordinator,
+  DailyUsage,
+  ReserveResult,
+} from './coordinator';
 import {
   dispatchAudio,
   dispatchBatches,
@@ -7,6 +13,7 @@ import {
   getRun,
   GitHubError,
   invalidate,
+  listBookDirs,
   type Fetcher,
 } from './github';
 import {
@@ -25,6 +32,7 @@ import {
   expandRange,
   parseSid,
   plan,
+  planAhead,
   planFrom,
   readBatches,
   readyFront,
@@ -57,6 +65,53 @@ export interface Deps {
 
 const BOOK_RE = /^[1-9]\d{0,6}$/;
 
+/** Odświeżanie katalogu: ważność wpisu i limit podzapytań GitHuba na jedno wywołanie (plan Free: 50). */
+export const CATALOG_TTL_MS = 300_000;
+export const CATALOG_REFRESH_PER_CALL = 20;
+export const CATALOG_MAX_BOOKS = 200;
+
+export interface CatalogBook {
+  num: string;
+  title: string;
+  author: string;
+  batches_ready: number;
+  batches_total: number;
+  progress_pct: number;
+  lang: 'en';
+}
+
+/** Wiersz katalogu z treści manifestu (kształt: packages/contracts BookManifest). */
+export function parseCatalogRow(book: string, body: string, now: number): CatalogRow {
+  const empty = { book, title: '', author: '', ready: 0, total: 0, pct: 0, checked: now };
+  let m: {
+    book?: { title?: unknown; author?: unknown };
+    batches?: { status?: string; sentences?: number }[];
+    batches_total?: unknown;
+    batches_ready?: unknown;
+    progress_pct?: unknown;
+  };
+  try {
+    m = JSON.parse(body);
+  } catch {
+    return empty;
+  }
+  const bs = Array.isArray(m.batches) ? m.batches : [];
+  const ready =
+    typeof m.batches_ready === 'number'
+      ? m.batches_ready
+      : bs.filter((b) => b.status === 'ready').length;
+  const total = typeof m.batches_total === 'number' ? m.batches_total : bs.length;
+  let pct = typeof m.progress_pct === 'number' ? m.progress_pct : NaN;
+  if (!Number.isFinite(pct)) {
+    const all = bs.reduce((a, b) => a + (b.sentences ?? 0), 0);
+    const done = bs.filter((b) => b.status === 'ready').reduce((a, b) => a + (b.sentences ?? 0), 0);
+    pct = all > 0 ? Math.round((done / all) * 1000) / 10 : 0;
+  }
+  const title = typeof m.book?.title === 'string' ? m.book.title.trim() : '';
+  const author = typeof m.book?.author === 'string' ? m.book.author.trim() : '';
+  return { book, title: title || `Gutenberg #${book}`, author, ready, total, pct, checked: now };
+}
+
 export class Service {
   readonly cfg: Config;
   constructor(
@@ -66,7 +121,8 @@ export class Service {
     this.cfg = config(env);
   }
 
-  private coord(): DurableObjectStub<Coordinator> {
+  /** Koordynator (Durable Object) — publiczne API /p/v1 też z niego korzysta (limity, katalog). */
+  coord(): DurableObjectStub<Coordinator> {
     return this.env.COORD.get(
       this.env.COORD.idFromName('global'),
     ) as DurableObjectStub<Coordinator>;
@@ -90,6 +146,12 @@ export class Service {
 
   /** Walidacja nowej książki (pomijana dla ALLOWED_BOOKS); błąd = ServiceError 403/502 z powodem. */
   async validateNewBook(num: string): Promise<BookCheck> {
+    if (this.cfg.publicBlockedBooks.has(num))
+      throw new ServiceError(
+        'book_not_allowed',
+        403,
+        'Ta książka jest zablokowana i nie może zostać dodana jako nowy tytuł.',
+      );
     if (this.cfg.allowedBooks.has(num)) return { ok: true };
     if (!this.cfg.openBooks)
       throw new ServiceError('book_not_allowed', 403, 'Ta książka nie jest na liście dozwolonych.');
@@ -125,6 +187,62 @@ export class Service {
     const c = await this.validateNewBook(num);
     const r = await this.progress(num, null, true);
     return { ...r, ...(c.info ? { info: c.info } : {}) };
+  }
+
+  /**
+   * Katalog lektur dla aplikacji (/p/v1/catalog): książki dozwolone, znane Workerowi i podkatalogi gałęzi wyników.
+   * Wpisy (tytuł, autor, gotowe batche) trzymane w tabeli `catalog` Durable Object; odświeżane najwyżej
+   * CATALOG_REFRESH_PER_CALL książek na wywołanie (limit podzapytań Workera), nie częściej niż co CATALOG_TTL_MS.
+   */
+  async catalog(): Promise<{ books: CatalogBook[]; generated_at: string }> {
+    const now = this.deps.now();
+    const coord = this.coord();
+    const cand = new Set<string>(this.cfg.allowedBooks);
+    for (const b of await coord.knownBooks()) cand.add(b);
+    try {
+      const dirs = await listBookDirs(this.cfg, this.token(), this.deps.fetch);
+      for (const d of dirs ?? []) cand.add(d);
+    } catch {
+      /* brak konfiguracji GitHuba — zostają książki znane Workerowi */
+    }
+    let keep = [...cand].filter((b) => BOOK_RE.test(b));
+    if (!this.cfg.openBooks) keep = keep.filter((b) => this.cfg.allowedBooks.has(b));
+    keep = keep.sort((a, b) => Number(a) - Number(b)).slice(0, CATALOG_MAX_BOOKS);
+    const rows = new Map<string, CatalogRow>((await coord.catalogRows()).map((r) => [r.book, r]));
+    const stale = keep
+      .filter((b) => !rows.has(b) || now - rows.get(b)!.checked >= CATALOG_TTL_MS)
+      // najpierw książki bez wpisu, potem najdawniej sprawdzane
+      .sort((a, b) => (rows.get(a)?.checked ?? 0) - (rows.get(b)?.checked ?? 0))
+      .slice(0, CATALOG_REFRESH_PER_CALL);
+    const fresh: CatalogRow[] = [];
+    await Promise.all(
+      stale.map(async (b) => {
+        try {
+          const m = await this.manifestText(b, CATALOG_TTL_MS);
+          fresh.push(parseCatalogRow(b, m.body, now));
+        } catch (e) {
+          if (e instanceof ServiceError && e.code === 'manifest_not_found')
+            fresh.push({ book: b, title: '', author: '', ready: 0, total: 0, pct: 0, checked: now });
+          // inne błędy (GitHub niedostępny): zostaje stary wpis, spróbujemy przy następnym wywołaniu
+        }
+      }),
+    );
+    await coord.catalogPut(fresh, keep);
+    for (const r of fresh) rows.set(r.book, r);
+    const books = keep
+      .map((b) => rows.get(b))
+      .filter((r): r is CatalogRow => !!r && r.ready >= 1 && r.title !== '')
+      .map((r) => ({
+        num: r.book,
+        title: r.title,
+        author: r.author,
+        batches_ready: r.ready,
+        batches_total: r.total,
+        progress_pct: r.pct,
+        lang: 'en' as const,
+      }))
+      .sort((a, b) => a.title.localeCompare(b.title, 'en') || Number(a.num) - Number(b.num));
+    return { books, generated_at: new Date(now).toISOString() };
   }
 
   async search(query: unknown) {
@@ -288,7 +406,16 @@ export class Service {
    * Oblicza okno 1…k+2, wybiera batche pending, rezerwuje je w Durable Object (blokada + limity dzienne)
    * i uruchamia workflow tylko dla nich. Ponowne wywołanie z tym samym postępem niczego nie uruchamia.
    */
-  async progress(num: string, sentenceId: unknown, validated = false): Promise<ProgressResult> {
+  async progress(
+    num: string,
+    sentenceId: unknown,
+    validated = false,
+    opts: { ahead?: number } = {},
+  ): Promise<ProgressResult> {
+    const ahead =
+      Number.isInteger(opts.ahead) && (opts.ahead as number) > 0
+        ? Math.min(opts.ahead as number, this.cfg.maxBatchesPerCall)
+        : 0;
     let sid = null;
     if (sentenceId !== null && sentenceId !== undefined && sentenceId !== '') {
       sid = parseSid(sentenceId);
@@ -318,7 +445,7 @@ export class Service {
         // jeszcze nie ma, więc zdanie z konwencji pipeline'u (batches.sid: c{rozdział:02d}:s{numer:04d}, rozdziały i zdania
         // od 1 — tak zaczynają się wszystkie książki na gałęzi wyników); inne -> quick pomija (sid-not-found), pełne audio
         // batcha bez zmian.
-        return this.dispatchPending(
+        const boot = await this.dispatchPending(
           num,
           0,
           { window: BOOTSTRAP_BATCHES, pending: BOOTSTRAP_BATCHES, processing: [] },
@@ -326,6 +453,15 @@ export class Service {
           true,
           this.cfg.audioEnabled ? { first: 1, fromSid: `g${num}:c01:s0001` } : {},
         );
+        // cała książka od razu (audio równolegle z tekstem, 07.12.2026)
+        if (this.cfg.audioEnabled && this.cfg.audioWholeBook && boot.requested.length) {
+          try {
+            await this.coord().wantWholeBook(num, 1, this.deps.now());
+          } catch {
+            // best effort
+          }
+        }
+        return boot;
       }
       throw e;
     }
@@ -361,9 +497,22 @@ export class Service {
     const front = readyFront(batches);
     const k = kSid;
     const jump = k > front;
-    const p = jump
+    let p = jump
       ? planFrom(batches, k, this.cfg.lookahead)
       : plan(batches, k, this.cfg.lookahead);
+    // „Przygotuj dalej” (07.12.2026): dodatkowo pierwsze `ahead` niegotowych batchy niezależnie od pozycji czytelnika
+    let aheadTargets: number[] | undefined;
+    if (ahead > 0) {
+      const ap = planAhead(batches, ahead);
+      aheadTargets = ap.window;
+      const uniq = (a: number[], b: number[]) => [...new Set([...a, ...b])].sort((x, y) => x - y);
+      p = {
+        ...p,
+        window: uniq(p.window, ap.window),
+        pending: uniq(p.pending, ap.pending),
+        processing: uniq(p.processing, ap.processing),
+      };
+    }
     const kBatch = batches.find((b) => b.n === k);
     const readerText = kBatch?.status === 'ready';
     const r = await this.dispatchPending(num, k, p, token, false, {
@@ -383,7 +532,13 @@ export class Service {
       if (this.cfg.audioWholeBook) await this.coord().wantWholeBook(num, ka, this.deps.now());
     }
     const runInfo = chk.retried.length ? { retried: chk.retried } : {};
-    return jump ? { ...r, ...runInfo, jump: { front } } : { ...r, ...runInfo };
+    const aheadInfo =
+      ahead > 0
+        ? { ahead: { asked: ahead, targets: aheadTargets, max: this.cfg.maxBatchesPerCall } }
+        : {};
+    return jump
+      ? { ...r, ...runInfo, ...aheadInfo, jump: { front } }
+      : { ...r, ...runInfo, ...aheadInfo };
   }
 
   /**
