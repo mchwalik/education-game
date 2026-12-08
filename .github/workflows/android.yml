@@ -1,0 +1,173 @@
+name: android
+
+# Ręczny build podpisanego AAB (Trusted Web Activity) do wgrania w Google Play Console.
+#  - generuje projekt Gradle z apps/android/twa-manifest.json (Bubblewrap `update`, bez pytań),
+#  - buduje `bundleRelease` (targetSdk 36 z szablonu Bubblewrap 1.28.x),
+#  - podpisuje kluczem UPLOAD z sekretów repozytorium (jarsigner; hasła przez zmienne środowiskowe, nie argumenty),
+#  - wystawia plik AAB jako artefakt przebiegu (Actions -> przebieg -> Artifacts).
+# Sekrety (Settings -> Secrets and variables -> Actions; ustawia je apps/android/scripts/setup-android-secrets.sh):
+#   ANDROID_UPLOAD_KEYSTORE_BASE64, ANDROID_UPLOAD_KEYSTORE_PASSWORD, ANDROID_UPLOAD_KEY_ALIAS, ANDROID_UPLOAD_KEY_PASSWORD
+# Zmienna repozytorium (opcjonalna): EG_ANDROID_HOST — domyślny host Workera, gdy pole `host` jest puste.
+# Instrukcja krok po kroku: apps/android/README.md.
+
+on:
+  workflow_dispatch:
+    inputs:
+      host:
+        description: 'Host Workera bez https:// (domyślnie eg-batches.eg-marcin.workers.dev); puste = zmienna repozytorium EG_ANDROID_HOST'
+        required: false
+        default: 'eg-batches.eg-marcin.workers.dev'
+      version_code:
+        description: 'versionCode (liczba całkowita, musi rosnąć przy każdym uploadzie do Play); puste = numer przebiegu'
+        required: false
+        default: ''
+      version_name:
+        description: 'versionName widoczne dla użytkowników'
+        required: false
+        default: '1.0.0'
+
+concurrency:
+  group: android
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  aab:
+    name: Podpisany AAB
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      INPUT_HOST: ${{ inputs.host }}
+      VAR_HOST: ${{ vars.EG_ANDROID_HOST }}
+      INPUT_VERSION_CODE: ${{ inputs.version_code }}
+      INPUT_VERSION_NAME: ${{ inputs.version_name }}
+      RUN_NUMBER: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Parametry (walidacja)
+        run: |
+          set -euo pipefail
+          host="${INPUT_HOST:-$VAR_HOST}"
+          host="${host#https://}"
+          host="${host%/}"
+          if [ -z "$host" ]; then
+            echo "::error::Podaj pole host albo ustaw zmienną repozytorium EG_ANDROID_HOST."
+            exit 1
+          fi
+          if ! printf '%s' "$host" | grep -Eq '^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$'; then
+            echo "::error::Niepoprawny host (oczekiwano samej domeny małymi literami)."
+            exit 1
+          fi
+          code="${INPUT_VERSION_CODE:-$RUN_NUMBER}"
+          if ! printf '%s' "$code" | grep -Eq '^[1-9][0-9]{0,8}$'; then
+            echo "::error::versionCode musi być liczbą całkowitą dodatnią (max 9 cyfr)."
+            exit 1
+          fi
+          name="${INPUT_VERSION_NAME:-1.0.0}"
+          if ! printf '%s' "$name" | grep -Eq '^[0-9A-Za-z][0-9A-Za-z._-]{0,29}$'; then
+            echo "::error::Niepoprawny versionName."
+            exit 1
+          fi
+          {
+            echo "EG_HOST=$host"
+            echo "EG_VERSION_CODE=$code"
+            echo "EG_VERSION_NAME=$name"
+          } >> "$GITHUB_ENV"
+
+      - name: Sprawdź, czy sekrety są ustawione (tylko obecność)
+        env:
+          S_KEYSTORE: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 }}
+          S_STOREPASS: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}
+          S_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
+          S_KEYPASS: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          missing=0
+          for pair in "ANDROID_UPLOAD_KEYSTORE_BASE64:S_KEYSTORE" "ANDROID_UPLOAD_KEYSTORE_PASSWORD:S_STOREPASS" \
+            "ANDROID_UPLOAD_KEY_ALIAS:S_ALIAS" "ANDROID_UPLOAD_KEY_PASSWORD:S_KEYPASS"; do
+            var="${pair#*:}"
+            if [ -z "${!var}" ]; then
+              echo "::error::Brak sekretu ${pair%%:*} (apps/android/scripts/setup-android-secrets.sh)."
+              missing=1
+            fi
+          done
+          exit "$missing"
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Bubblewrap CLI (wersja z apps/android/bubblewrap-version.txt)
+        run: |
+          set -euo pipefail
+          ver="$(tr -d '[:space:]' < apps/android/bubblewrap-version.txt)"
+          mkdir -p "$RUNNER_TEMP/bubblewrap"
+          npm install --prefix "$RUNNER_TEMP/bubblewrap" --no-audit --no-fund "@bubblewrap/cli@${ver}"
+          echo "BUBBLEWRAP_BIN=$RUNNER_TEMP/bubblewrap/node_modules/.bin/bubblewrap" >> "$GITHUB_ENV"
+
+      - name: Android SDK (platforma 36, build-tools)
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [ -z "$sdk" ] || [ ! -x "$sdk/cmdline-tools/latest/bin/sdkmanager" ]; then
+            echo "::error::Runner nie ma Android SDK z cmdline-tools/latest (ANDROID_HOME=$sdk)."
+            exit 1
+          fi
+          yes | "$sdk/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;35.0.0" > /dev/null
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+
+      - name: Generuj projekt Gradle (Bubblewrap update)
+        run: |
+          node apps/android/scripts/generate.mjs \
+            --host "$EG_HOST" --version-code "$EG_VERSION_CODE" --version-name "$EG_VERSION_NAME"
+
+      - name: Build bundleRelease
+        working-directory: apps/android/dist/project
+        run: ./gradlew --no-daemon --console=plain bundleRelease
+
+      - name: Podpisz AAB kluczem upload
+        working-directory: apps/android/dist/project
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          ks="$RUNNER_TEMP/upload.keystore"
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$ks"
+          jarsigner -sigalg SHA256withRSA -digestalg SHA-256 -keystore "$ks" \
+            -storepass:env KS_PASS -keypass:env KEY_PASS \
+            -signedjar "$GITHUB_WORKSPACE/eg-release.aab" \
+            app/build/outputs/bundle/release/app-release.aab "$KEY_ALIAS" > /dev/null
+          jarsigner -verify -keystore "$ks" "$GITHUB_WORKSPACE/eg-release.aab" | head -n 1
+          {
+            echo "### AAB podpisany kluczem upload"
+            echo "- host: \`$EG_HOST\`, versionName: \`$EG_VERSION_NAME\`, versionCode: \`$EG_VERSION_CODE\`"
+            echo "- SHA-256 certyfikatu UPLOAD (nie mylić z kluczem podpisującym aplikację z Play App Signing):"
+            keytool -list -v -keystore "$ks" -storepass:env KS_PASS -alias "$KEY_ALIAS" \
+              | sed -n 's/^[[:space:]]*SHA256:[[:space:]]*/  - `/p' | sed 's/$/`/'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Usuń keystore z runnera
+        if: always()
+        run: rm -f "$RUNNER_TEMP/upload.keystore"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: education-game-aab-${{ env.EG_VERSION_CODE }}
+          path: eg-release.aab
+          if-no-files-found: error
+          retention-days: 30

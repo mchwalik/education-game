@@ -1,0 +1,1129 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Biblioteka</title>
+<link rel="icon" href="data:,">
+<style>
+:root{
+  --bg:#f6f4ef; --card:#fffdf8; --ink:#1d1b16; --ink2:#5d574a; --ink3:#8a8275;
+  --line:#e2ddd1; --accent:#2f5d50; --accent-s:#e8f0ec;
+  --ok:#2f7a4f; --ok-s:#e6f3ea; --bad:#a23b2a; --bad-s:#f8ebe7; --warn:#8a6a1f; --warn-s:#f6efdc;
+  --r:14px;
+  --ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
+  --read: "Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
+  --navh:55px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 var(--ui);-webkit-text-size-adjust:100%}
+button{font:inherit;color:inherit;cursor:pointer}
+.wrap{max-width:720px;margin:0 auto;padding:0 14px 40px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px}
+.btn{min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:600 15px/1 var(--ui);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn:focus-visible,.hit:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+h1{font:600 20px/1.25 var(--ui);margin:18px 0 10px}
+
+.appnav{position:sticky;top:0;z-index:30;display:flex;gap:4px;max-width:720px;margin:0 auto;padding:8px 14px;background:var(--bg);border-bottom:1px solid var(--line)}
+.appnav a{flex:1 1 0;text-align:center;font:600 14px/1 var(--ui);padding:15px 4px;border-radius:999px;color:var(--ink2);text-decoration:none}
+.appnav a[aria-current="page"]{background:var(--accent);color:#fff}
+
+[hidden]{display:none!important}
+.headrow{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:18px 0 6px}
+.headrow h1{margin:0}
+.lead{font-size:14.5px;color:var(--ink2);margin:0 0 14px}
+.back{background:none;border:0;color:var(--accent);font:600 15px/1 var(--ui);min-height:44px;padding:0 4px;margin:8px 0 0 -4px}
+
+/* biblioteka */
+#lib .card{margin:0 0 12px}
+.card h2{font:600 17px/1.3 var(--ui);margin:0}
+.card .au{font-size:14px;color:var(--ink2);margin:2px 0 0}
+.state{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;border-radius:999px;padding:4px 10px;margin:12px 0 0}
+.st-imp{background:var(--accent-s);color:var(--accent)}
+.st-q{background:var(--warn-s);color:var(--warn)}
+.st-err{background:var(--bad-s);color:var(--bad)}
+.st-done{background:var(--ok-s);color:var(--ok)}
+.dot{width:7px;height:7px;border-radius:50%;background:currentColor;display:inline-block}
+.dot.pulse{animation:p 1.4s ease-in-out infinite}
+@keyframes p{0%,100%{opacity:1}50%{opacity:.25}}
+.bar{height:6px;background:#ebe7dc;border-radius:999px;overflow:hidden;margin:12px 0 6px}
+.bar i{display:block;height:100%;background:var(--accent);border-radius:999px;transition:width .4s}
+.bar.indet i{width:30%;animation:slide 1.6s ease-in-out infinite}
+@keyframes slide{0%{transform:translateX(-100%)}100%{transform:translateX(340%)}}
+.bar.err i{background:var(--bad)}
+.bar.busy i{background-image:linear-gradient(90deg,rgba(255,255,255,0) 0,rgba(255,255,255,.45) 50%,rgba(255,255,255,0) 100%);background-size:200% 100%;animation:barShine 1.8s linear infinite}
+@keyframes barShine{from{background-position:200% 0}to{background-position:-200% 0}}
+@media (prefers-reduced-motion:reduce){.bar.busy i{animation:none}}
+.prog,.pos{font-size:14px;color:var(--ink2)}
+.prog.live{display:flex;align-items:center;gap:8px;margin-top:6px;font-weight:600;color:var(--warn)}
+.prog.live.ok{color:var(--ok)}
+@media (prefers-reduced-motion:reduce){.dot.pulse{animation:none}}
+.pos{margin-top:8px}
+.st-pause{background:#efece3;color:var(--ink2)}
+.qn{font-weight:600;color:var(--ink)}
+.note{background:var(--accent-s);border-radius:10px;padding:10px 12px;margin-top:10px;font-size:14px;color:var(--accent)}
+.msg{background:var(--bad-s);border:1px solid #efd3cb;border-radius:10px;padding:10px 12px;margin-top:10px;font-size:14px;color:var(--bad)}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+/* R4-BIB (U015/U026): stany przygotowania lektury */
+.states{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.states .state{margin:0}
+.bar.two{display:flex}
+.bar.two i{flex:none;border-radius:999px 0 0 999px}
+.bar.two i:only-child{border-radius:999px}
+.bar.two b{flex:none;display:block;height:100%;background:repeating-linear-gradient(-45deg,rgba(47,93,80,.5) 0 5px,rgba(47,93,80,.22) 5px 10px);background-size:28px 28px;animation:prepMove 1.2s linear infinite;border-radius:0 999px 999px 0}
+.bar.two i[style*="width:0%"]+b{border-radius:999px}
+@keyframes prepMove{from{background-position:0 0}to{background-position:28px 0}}
+@media (prefers-reduced-motion:reduce){.bar.two b{animation:none}}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;color:var(--ink3);margin:2px 0 0}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.legend .sw{width:14px;height:6px;border-radius:999px;background:var(--accent)}
+.legend .sw.pp{background:repeating-linear-gradient(-45deg,rgba(47,93,80,.5) 0 3px,rgba(47,93,80,.22) 3px 6px)}
+.note.wait{background:#efece3;color:var(--ink2)}
+.prepnow{display:flex;gap:10px;align-items:flex-start;background:var(--accent-s);border:1px solid #d3e3db;border-radius:var(--r);padding:12px 14px;margin:0 0 12px;font-size:14px;color:var(--accent)}
+.prepnow .dot{margin-top:7px;flex:none}
+.prepnow b{font-weight:600}
+.prepnow .w{color:var(--ink2);margin-top:2px}
+/* postęp tekst/audio i stan offline na karcie (06.12.2026) */
+.offs{display:flex;flex-direction:column;gap:6px;margin-top:12px}
+.offrow{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:8px;align-items:center;font-size:13px}
+.offlab{font-weight:600;color:var(--ink2)}
+.offbar{height:6px;background:#ebe7dc;border-radius:999px;overflow:hidden}
+.offbar i{display:block;height:100%;background:var(--accent);border-radius:999px;transition:width .4s}
+.offbar.nd{background:none;border:1px dashed var(--line)}
+.offval{white-space:nowrap;color:var(--ink2);font-variant-numeric:tabular-nums}
+.offval.nd{color:var(--ink3)}
+.offchip{align-self:flex-start;display:inline-flex;align-items:center;font-size:12.5px;font-weight:600;border-radius:999px;padding:3px 9px;margin-top:2px}
+.st-nodata{background:transparent;border:1px dashed var(--line);color:var(--ink3)}
+
+/* dodawanie */
+.searchbox{position:sticky;top:var(--navh);z-index:15;background:var(--bg);padding:6px 0 8px}
+input[type=search]{width:100%;min-height:48px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);font:16px/1.3 var(--ui);color:var(--ink);-webkit-appearance:none;appearance:none}
+input[type=search]:focus{outline:2px solid var(--accent);outline-offset:-1px}
+ul.hits{list-style:none;margin:6px 0 0;padding:0}
+ul.hits li{border-bottom:1px solid var(--line)}
+.hit{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:transparent;border:0;padding:12px 4px;min-height:56px;border-radius:10px}
+.hit:hover{background:#efece3}
+.hit .tx{flex:1;min-width:0}
+.hit .t{font-size:16px;font-weight:600;line-height:1.3}
+.hit .a{font-size:14px;color:var(--ink2);margin-top:2px}
+.hit .plus{flex:none;width:32px;height:32px;border-radius:50%;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;color:var(--accent);font-size:20px;line-height:1}
+.hit .have{flex:none;font-size:12.5px;font-weight:600;color:var(--ok);background:var(--ok-s);border-radius:999px;padding:3px 9px}
+.empty{padding:22px 4px;color:var(--ink2);font-size:15px}
+.more{font-size:13.5px;color:var(--ink3);padding:12px 4px}
+.hit .t{overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-word}
+.hit .a{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.hit mark{background:#f3e3a8;color:inherit;border-radius:2px;padding:0 1px}
+.rinfo{font-size:13.5px;color:var(--ink3);padding:8px 4px 2px}
+li.sec{border-bottom:0;font:600 13px/1.3 var(--ui);color:var(--ink2);text-transform:uppercase;letter-spacing:.04em;padding:16px 4px 4px}
+.loading{display:flex;flex-direction:column;gap:2px;padding:14px 4px;color:var(--ink2);font-size:14.5px}
+.loading .bar{margin:8px 0 0}
+
+/* toast */
+.toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--accent);color:#fff;font-size:14px;padding:11px 18px;border-radius:999px;z-index:50;max-width:92vw;text-align:center;box-shadow:0 4px 16px rgba(29,27,22,.18)}
+</style>
+</head>
+<body>
+<nav class="appnav" aria-label="Nawigacja">
+  <a href="biblioteka.html" aria-current="page">Biblioteka</a>
+  <a href="czytanie.html">Czytanie</a>
+  <a href="utrwalanie.html">Utrwalanie</a>
+  <a href="kolekcja.html">Kolekcja</a>
+</nav>
+
+<div class="wrap">
+  <!-- BIBLIOTEKA -->
+  <section id="v-biblioteka">
+    <div class="headrow">
+      <h1>Biblioteka</h1>
+      <button class="btn primary" data-jump="dodaj" id="addBtn"><span aria-hidden="true">+</span> Dodaj lekturę</button>
+    </div>
+    <p class="lead">Każda lektura pamięta, gdzie skończyłeś. Możesz zacząć czytać, gdy tylko pierwszy rozdział będzie gotowy.</p>
+    <div id="prepNow" hidden></div>
+    <div id="lib"></div>
+    <section id="polecane" hidden aria-labelledby="polH">
+      <h2 id="polH" style="font-size:18px;margin:22px 0 4px">Sprawdzone lektury do dodania</h2>
+      <p class="lead" style="margin-top:0">Sprawdzone klasyki w domenie publicznej. Dotknij, żeby dodać — przygotowanie tekstu, tłumaczeń i gier rusza po dodaniu, a początek jest gotowy po kilku minutach.</p>
+      <ul class="hits" id="polList"></ul>
+    </section>
+  </section>
+
+  <!-- DODAWANIE -->
+  <section id="v-dodaj" hidden>
+    <button class="back" data-jump="biblioteka">&larr; Biblioteka</button>
+    <h1 style="margin-top:6px">Dodaj lekturę</h1>
+    <p class="lead">Wpisz tytuł, autora albo numer książki z katalogu (np. 1342) i dotknij książki, żeby dodać ją do biblioteki.</p>
+    <div class="searchbox">
+      <input type="search" id="q" placeholder="np. Pride and Prejudice albo 1342" autocomplete="off" spellcheck="false" aria-label="Szukaj książki">
+    </div>
+    <div id="reqs" hidden></div>
+    <div id="catLoad" class="loading" hidden role="status"><span>Wczytuję katalog książek…</span><div class="bar indet"><i></i></div></div>
+    <div id="rinfo" class="rinfo" hidden aria-live="polite"></div>
+    <ul class="hits" id="hits"></ul>
+    <div id="emptyState" class="empty">Zacznij pisać tytuł lub nazwisko autora.</div>
+  </section>
+</div>
+
+<script>
+/* mały katalog wbudowany — używany tylko, gdy nie da się wczytać katalog.json */
+const KATALOG = {"anne": {"before": 278, "after": 271, "norepo": 2, "shown": [{"num": 45, "title": "Anne of Green Gables", "author": "Montgomery, L. M. (Lucy Maud)", "dupes": 4, "repo": "Anne-of-Green-Gables_45"}, {"num": 47, "title": "Anne of Avonlea", "author": "Montgomery, L. M. (Lucy Maud)", "dupes": 2, "repo": "Anne-of-Avonlea_47"}, {"num": 51, "title": "Anne of the Island", "author": "Montgomery, L. M. (Lucy Maud)", "dupes": 2, "repo": "Anne-of-the-Island_51"}, {"num": 544, "title": "Anne's House of Dreams", "author": "Montgomery, L. M. (Lucy Maud)", "dupes": 1, "repo": "Anne-s-House-of-Dreams_544"}, {"num": 6668, "title": "Annette, the Metis Spy: A Heroine of the N.W. Rebellion", "author": "Collins, J. E. (Joseph Edmund)", "dupes": 1, "repo": "Annette-the-Metis-Spy-A-Heroine-of-the-NW-Rebellion_6668"}, {"num": 6854, "title": "Anne Bradstreet and Her Time", "author": "Campbell, Helen", "dupes": 1, "repo": "Anne-Bradstreet-and-Her-Time_6854"}, {"num": 10817, "title": "Anne Severn and the Fieldings", "author": "Sinclair, May", "dupes": 1, "repo": "Anne-Severn-and-the-Fieldings_10817"}, {"num": 32707, "title": "Anne: A Novel", "author": "Woolson, Constance Fenimore", "dupes": 1, "repo": "Anne--A-Novel_32707"}, {"num": 43678, "title": "Anne of Geierstein; Or, The Maiden of the Mist. Volume 1 (of 2)", "author": "Scott, Walter", "dupes": 1, "repo": "Anne-of-Geierstein-Volume-I--of-2-The-Maiden-of-the-Mist_43678"}, {"num": 44247, "title": "Anne of Geierstein; Or, The Maiden of the Mist. Volume 2 (of 2)", "author": "Scott, Walter", "dupes": 1, "repo": "Anne-of-Geierstein-Volume-2-of-2-_44247"}, {"num": 57875, "title": "Anne Hereford: A Novel", "author": "Wood, Henry, Mrs.", "dupes": 1, "repo": "Anne-Hereford-A-Novel_57875"}, {"num": 66405, "title": "Annette and Sylvie: Being Volume One of The Soul Enchanted", "author": "Rolland, Romain", "dupes": 1, "repo": "Annette-and-Sylvie-Being-Volume-One-of-The-Soul-Enchanted_66405"}, {"num": 67774, "title": "Anne Feversham", "author": "Snaith, J. C. (John Collis)", "dupes": 1, "repo": "Anne-Feversham_67774"}, {"num": 2397, "title": "The Story of My Life With her letters (1887-1901) and a supplementary account of her education, including passages from the reports and letters of her teacher, Anne Mansfield Sullivan, by John Albert Macy", "author": "Keller, Helen", "dupes": 1, "repo": "The-Story-of-My-Life--13-With-her-letters--1887-1901--and-a-supplementary-account-of-her-educa__2397"}]}, "moby": {"before": 11, "after": 9, "norepo": 3, "shown": [{"num": 2489, "title": "Moby Dick; Or, The Whale", "author": "Melville, Herman", "dupes": 3, "repo": "Moby-Dick-Or-The-Whale_2489"}, {"num": 3202, "title": "Moby Thesaurus List", "author": "Ward, Grady", "dupes": 1, "repo": "Moby-Thesaurus-List_3202"}, {"num": 3203, "title": "Moby Part of Speech List", "author": "Ward, Grady", "dupes": 1, "repo": "Moby-Part-of-Speech-List_3203"}, {"num": 3204, "title": "Moby Hyphenation List", "author": "Ward, Grady", "dupes": 1, "repo": "Moby-Hyphenation-List_3204"}, {"num": 3205, "title": "Moby Pronunciation List", "author": "Ward, Grady", "dupes": 1, "repo": "Moby-Pronunciation-List_3205"}, {"num": 3206, "title": "Moby Multiple Language Lists of Common Words", "author": "Ward, Grady", "dupes": 1, "repo": "Moby-Multiple-Language-Lists-of-Common-Words_3206"}]}, "sherlock": {"before": 12, "after": 6, "norepo": 0, "shown": [{"num": 108, "title": "The Return of Sherlock Holmes", "author": "Doyle, Arthur Conan", "dupes": 3, "repo": "The-Return-of-Sherlock-Holmes_108"}, {"num": 834, "title": "The Memoirs of Sherlock Holmes", "author": "Doyle, Arthur Conan", "dupes": 2, "repo": "The-Memoirs-of-Sherlock-Holmes_834"}, {"num": 1661, "title": "The Adventures of Sherlock Holmes", "author": "Doyle, Arthur Conan", "dupes": 4, "repo": "The-Adventures-of-Sherlock-Holmes_1661"}, {"num": 2350, "title": "His Last Bow: An Epilogue of Sherlock Holmes", "author": "Doyle, Arthur Conan", "dupes": 1, "repo": "His-Last-Bow--An-Epilogue-of-Sherlock-Holmes_2350"}, {"num": 16097, "title": "The Pursuit of the House-Boat Being Some Further Account of the Divers Doings of the Associated Shades, under the Leadership of Sherlock Holmes, Esq.", "author": "Bangs, John Kendrick", "dupes": 1, "repo": "The-Pursuit-of-the-House-BoatBeing-Some-Further-Account-of-the-Divers-Doings-of-the-Associate__16097"}, {"num": 48320, "title": "Adventures of Sherlock Holmes Illustrated", "author": "Doyle, Arthur Conan", "dupes": 1, "repo": "Adventures-of-Sherlock-Holmes-Illustrated_48320"}]}};
+/* ---- most do aplikacji (window.EG z ramki) albo mały zapas, gdy ekran otwarto samodzielnie ---- */
+const EG = (function(){
+  try{ if(window.parent && window.parent !== window && window.parent.EG) return window.parent.EG; }catch(e){}
+  const mem = {};
+  const storage = {
+    getItem(k){ try{ const v = localStorage.getItem(k); if(v !== null) return v; }catch(e){} return Object.prototype.hasOwnProperty.call(mem,k) ? mem[k] : null; },
+    setItem(k,v){ mem[k] = String(v); try{ localStorage.setItem(k, String(v)); }catch(e){} },
+    removeItem(k){ delete mem[k]; try{ localStorage.removeItem(k); }catch(e){} },
+    keys(){ const s = new Set(Object.keys(mem)); try{ for(let i=0;i<localStorage.length;i++) s.add(localStorage.key(i)); }catch(e){} return [...s]; }
+  };
+  const pad = n => String(n).padStart(2,'0');
+  const cache = {};
+  const getJSON = url => cache[url] || (cache[url] = fetch(url).then(r => { if(!r.ok) throw new Error('http '+r.status); return r.json(); }));
+  return {
+    ready: Promise.resolve(),
+    storage,
+    onStorage(cb){ window.addEventListener('storage', ev => cb(ev.key)); },
+    speak(){ return Promise.reject(new Error('tts-unavailable')); },
+    stop(){},
+    books: {
+      list(){ return getJSON('../data/books/index.json').then(d => Array.isArray(d) ? d : (d && d.books) || []); },
+      chapter(num, n){ return getJSON('../data/books/'+num+'/chapters/'+pad(n)+'.json'); },
+      manifest(num){ return getJSON('../data/books/'+num+'/manifest.json'); }
+    },
+    nav(screen, params){ const q = params ? '?' + new URLSearchParams(params).toString() : ''; location.href = screen + '.html' + q; },
+    currentBook(){ const v = parseInt(storage.getItem('eg_current_book_v1'), 10); return Number.isInteger(v) ? v : 45; },
+    setCurrentBook(num){ storage.setItem('eg_current_book_v1', String(num)); }
+  };
+})();
+const ST = EG.storage;
+const REQ_KEY = 'eg_book_requests_v1';
+
+let S = { view:'biblioteka', lib:[], loaded:false, loadErr:false };
+const $ = s=>document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+/* polska odmiana: 1 rozdział, 2 rozdziały, 5 rozdziałów */
+function rozdz(n){
+  const m10=n%10, m100=n%100;
+  if(n===1) return 'rozdział';
+  if(m10>=2 && m10<=4 && !(m100>=12 && m100<=14)) return 'rozdziały';
+  return 'rozdziałów';
+}
+
+/* ---- dane użytkownika: prośby o lektury (eg_book_requests_v1) ---- */
+function readRequests(){
+  try{ const v = JSON.parse(ST.getItem(REQ_KEY) || '[]'); return Array.isArray(v) ? v.filter(x => x && Number.isInteger(+x.num)) : []; }
+  catch(e){ return []; }
+}
+function writeRequests(arr){ ST.setItem(REQ_KEY, JSON.stringify(arr)); }
+
+/* miejsce zakończenia czytania (eg_read_pos_<num>) -> numer rozdziału, jeśli da się go odczytać.
+   Akceptowane zapisy: obiekt JSON {ch|chapter|n, …}, identyfikator zdania „g45:c02:s0010”,
+   „2:15” (rozdział:zdanie). Sama liczba (indeks zdania) nie mówi, który to rozdział. */
+function readPos(num){
+  let raw = null;
+  try{ raw = ST.getItem('eg_read_pos_' + num); }catch(e){}
+  if(raw == null || raw === '') return null;
+  let ch = null;
+  try{
+    const v = JSON.parse(raw);
+    if(v && typeof v === 'object'){
+      const c = v.ch != null ? v.ch : (v.chapter != null ? v.chapter : v.n);
+      if(Number.isInteger(+c) && +c > 0) ch = +c;
+      else if(typeof v.sentence_id === 'string'){ const m = /:c(\d+):/.exec(v.sentence_id); if(m) ch = +m[1]; }
+    }
+  }catch(e){}
+  if(ch === null){
+    const m = /:c(\d+):s/.exec(raw) || /^(\d+):\d+$/.exec(raw);
+    if(m) ch = +m[1];
+  }
+  return { ch: ch };
+}
+
+/* ostatnio czytana lektura na samej górze listy: eg_current_book_v1 zapisuje openBook() tuż przed wejściem do Czytania
+   (EG.setCurrentBook). Czytam surowy klucz, bo EG.currentBook() zwraca 45 także wtedy, gdy nic nie zapisano (pierwsze uruchomienie). */
+function pinLastRead(lib){
+  let raw = null;
+  try{ raw = ST.getItem('eg_current_book_v1'); }catch(e){}
+  if(raw == null || !/^\s*\d+\s*$/.test(String(raw))) return;
+  const i = lib.findIndex(b => b.num === parseInt(raw, 10));
+  if(i > 0) lib.unshift(lib.splice(i, 1)[0]);
+}
+/* lektury w batchach: aplikacja sama prosi o początkowe batche (EG.books.start) i odświeża procent przetworzenia,
+   dopóki coś jest w przygotowaniu (EG.books.watch odpytuje manifest co ~25 s) */
+const WATCHED = new Set();
+function watchBook(num, bk){
+  if(bk.complete || WATCHED.has(num)) return;
+  WATCHED.add(num);
+  try{ if(typeof EG.books.start === 'function') EG.books.start(num); }catch(e){}
+  try{ if(typeof EG.books.watch === 'function') EG.books.watch(num, () => loadLib(), () => renderLib()); }catch(e){}
+}
+const liveWorker = () => { try{ return typeof EG.books.workerUrl === 'function' && !!EG.books.workerUrl(); }catch(e){ return false; } };
+const pctTxt = v => String(Math.round((+v || 0) * 10) / 10).replace('.', ',') + '%';
+/* stan przygotowania (EG.books.health): brak połączenia, chwilowe problemy (limit i błędy — osobne stany karty, R4-BIB) */
+function healthOf(num){ try{ return typeof EG.books.health === 'function' ? (EG.books.health(num) || null) : null; }catch(e){ return null; } }
+function healthNote(num){
+  const h = healthOf(num);
+  if(!h) return '';
+  let t = '';
+  if(h.error === 'rate_limited') t = 'Serwer jest chwilowo zajęty — spróbuję ponownie za chwilę.';
+  else if(h.conn === 'off') t = 'Brak połączenia z serwerem lektur — pokazuję zapisane dane.';
+  else if(h.connErr && !h.error) t = 'Brak połączenia z serwerem lektur — spróbuję ponownie.';
+  return t ? '<div class="msg" role="status">' + esc(t) + '</div>' : '';
+}
+/* ---- R4-BIB (U015/U026): stan przygotowania karty ----
+   W przygotowaniu = batch „processing” w manifeście albo zlecony (book_status / zlecenie tej sesji) — z EG.books.manifest
+   (pola __inflight/__wfailed ustawia eg-core); limit dzienny = wynik book_progress (limited: daily_*), pamiętany do 00:00 UTC. */
+const utcDay = () => new Date().toISOString().slice(0,10);
+function resetAt(){ const d = new Date(); const r = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()+1)); return String(r.getHours()).padStart(2,'0')+':'+String(r.getMinutes()).padStart(2,'0'); }
+const hhmm = ts => { const d = new Date(ts); return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'); };
+const LIM_KEY = 'eg__lib_limit';      /* lokalnie (nie synchronizowane): {day, nums:[…]} — książki, które dziś trafiły na limit */
+function limRead(){ try{ const v = JSON.parse(localStorage.getItem(LIM_KEY) || 'null'); return v && v.day === utcDay() ? v : {day: utcDay(), nums: []}; }catch(e){ return {day: utcDay(), nums: []}; } }
+function limMark(num){ const v = limRead(); if(v.nums.indexOf(num) < 0) v.nums.push(num); try{ localStorage.setItem(LIM_KEY, JSON.stringify(v)); }catch(e){} }
+function limUnmark(num){ const v = limRead(), i = v.nums.indexOf(num); if(i >= 0){ v.nums.splice(i, 1); try{ localStorage.setItem(LIM_KEY, JSON.stringify(v)); }catch(e){} } }
+function limAny(){ return limRead().nums.length > 0; }
+function limHas(num){
+  const h = healthOf(num);
+  if(h && h.limited && /^daily/.test(h.limited)){ limMark(num); return true; }
+  if(h && h.at && !h.error && (h.requested || []).length) limUnmark(num);   // po limicie coś jednak ruszyło (np. po 00:00 UTC)
+  return limRead().nums.indexOf(num) >= 0;
+}
+/* lista batchy „w przygotowaniu” z manifestu: w toku (processing), w kolejce (zlecone, jeszcze pending), wstrzymane (worker.failed) */
+function prepOf(m){
+  const out = {proc: [], queue: [], fail: []};
+  if(!m || !Array.isArray(m.batches)) return null;
+  const inf = m.__inflight || {}, wf = (m.__wfailed || []).map(Number);
+  m.batches.filter(x => x && +x.n > 0).sort((x,y) => x.n - y.n).forEach(x => {
+    const n = +x.n; if(x.status === 'ready') return;
+    if(wf.indexOf(n) >= 0) out.fail.push(n);
+    else if(x.status === 'processing') out.proc.push(n);
+    else if(inf[n]) out.queue.push(n);
+  });
+  return out;
+}
+/* „10–12”, „3”, „4, 7” */
+function rng(ns){
+  ns = ns.slice().sort((a,b) => a-b); const parts = []; let i = 0;
+  while(i < ns.length){ let j = i; while(j+1 < ns.length && ns[j+1] === ns[j]+1) j++; parts.push(j > i ? ns[i]+'–'+ns[j] : String(ns[i])); i = j+1; }
+  return parts.join(', ');
+}
+const czesc = ns => ns.length === 1 ? 'część '+ns[0] : 'części '+rng(ns);
+/* błąd przygotowania z ostatniego zlecenia tej sesji (świeży, nie limit, nie brak konektora) */
+const ERR_FRESH_MS = 30*60*1000;
+function errOf(num){
+  const h = healthOf(num); if(!h || !h.at || Date.now() - h.at > ERR_FRESH_MS) return '';
+  if(h.error && h.error !== 'no_mcp' && h.error !== 'rate_limited'){
+    if(/^book_(not_|too_|no_)/.test(h.error)) return 'Nie da się przygotować tej książki: ' + (h.message || 'odrzucona') + '.';
+    if(h.error === 'dispatch_failed') return 'Nie udało się uruchomić przygotowania na serwerze.';
+    return 'Chwilowy problem z serwerem lektur' + (h.message ? ' (' + h.message + ')' : '') + '.';
+  }
+  if(h.failed && h.failed.length) return 'Nie udało się uruchomić przygotowania na serwerze.';
+  return '';
+}
+/* stan karty lektury w batchach: prep (w przygotowaniu) | limit | error | idle */
+function cardState(b){
+  const P = b.prep || {proc: [], queue: [], fail: []};
+  const busyNs = P.proc.concat(P.queue);
+  if(!busyNs.length && b.busy && b.procN) busyNs.push(b.procN);
+  const failNs = P.fail.length ? P.fail : (b.failN ? [b.failN] : []);
+  const noPart = b.status === 'preparing';
+  const err = errOf(b.num);
+  let kind = 'idle';
+  if(busyNs.length) kind = 'prep';
+  else if(limHas(b.num) || (noPart && limAny())) kind = 'limit';
+  else if(failNs.length || err) kind = 'error';
+  return {kind, busyNs, failNs, err, noPart, proc: P.proc, queue: P.queue};
+}
+function prepBar(b, c){
+  const T = b.bTotal || 0;
+  const rp = T ? Math.max(0, Math.min(100, 100 * b.bReady / T)) : Math.max(0, Math.min(100, b.pct));
+  const pp = T && c.kind === 'prep' ? Math.min(100 - rp, 100 * c.busyNs.length / T) : 0;
+  return '<div class="bar two'+(c.kind==='prep'?' busy':'')+(c.kind==='error'?' err':'')+'" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+Math.round(rp)+'" aria-label="Przetworzenie książki">'+
+    '<i style="width:'+(Math.round(rp*10)/10)+'%"></i>'+(pp ? '<b style="width:'+(Math.round(pp*10)/10)+'%" aria-hidden="true"></b>' : '')+'</div>';
+}
+function batchBody(b, c){
+  const ready = b.bTotal ? ' · gotowe '+b.bReady+' z '+b.bTotal+' części' : '';
+  let line = '<div class="prog" data-pct="'+b.num+'">Przygotowano '+pctTxt(b.pct)+' książki'+ready;
+  if(c.kind === 'prep') line += (b.status==='partial' ? '.' : ' · przygotowuję '+rng(c.busyNs)+'.');   /* w partial mówi to już chip */
+  /* U032: opis w idle — nic się nie przetwarza (bez „przetwarzam”) */
+  else if(c.kind === 'idle' && !c.noPart) line += (b.status==='ready' ? '.' : (liveWorker() ? '. Kolejne części zlecę automatycznie, gdy zbliżysz się do końca gotowego tekstu (z wyprzedzeniem 3 części) — albo dotknij „Przygotuj dalej”.' : '. Kolejne części pojawią się dopiero po ich zleceniu — dotknij „Przygotuj dalej”.'));
+  else line += '.';
+  line += '</div>';
+  const legend = c.kind === 'prep' ? '<div class="legend" aria-hidden="true"><span><i class="sw"></i>gotowe</span><span><i class="sw pp"></i>w przygotowaniu</span></div>' : '';
+  let live = '';
+  if(c.kind === 'prep'){
+    const what = c.noPart && c.busyNs.indexOf(1) >= 0 ? 'początek (' + czesc(c.busyNs) + ')' : czesc(c.busyNs);
+    const split = c.proc.length && c.queue.length ? ' · w toku: '+rng(c.proc)+' · w kolejce: '+rng(c.queue) : (!c.proc.length && c.queue.length ? ' · w kolejce na serwerze' : '');
+    live = (b.status==='partial' ? '' : '<div class="prog live" role="status"><span class="dot pulse"></span>Przygotowuję '+what+'…</div>') +
+           (split ? '<div class="prog" style="margin-top:2px;font-size:13px">'+split.replace(/^ · /,'')+'</div>' : '') +
+           (c.noPart ? '<div class="prog" style="margin-top:2px">Możesz zacząć czytać, gdy pierwsza część będzie gotowa — zwykle po kilku minutach.</div>'
+                     : '<div class="prog" style="margin-top:2px">Możesz czytać gotowe części — nowe dołączą same.</div>');
+  } else if(c.kind === 'limit'){
+    live = '<div class="note wait" role="status">Dzienny limit przygotowania wyczerpany — '+(c.noPart ? 'początek przygotuję' : 'kolejne części przygotuję')+' jutro (po '+resetAt()+').'+(c.noPart ? '' : ' Gotowe części możesz czytać już teraz.')+'</div>';
+  } else if(c.kind === 'error'){
+    const t = c.failNs.length ? 'Nie udało się przygotować części '+rng(c.failNs)+' (serwer spróbował dwa razy).' : c.err;
+    live = '<div class="msg" role="status">'+esc(t)+' Dotknij „Przygotuj ponownie”.</div>';
+  } else if(c.noPart){
+    live = '<div class="prog" style="margin-top:2px">Przygotowanie nie ruszyło. Dotknij „Przygotuj”, żeby zlecić początek (części 1–3).</div>';
+  }
+  return prepBar(b, c) + legend + line +
+    (isFresh(b.num) ? '<div class="prog live ok" role="status"><span class="dot"></span>Nowa część gotowa</div>' : '') + live + healthNote(b.num);
+}
+/* U012: „Nowa część gotowa” — przybyła gotowa część od ostatniej wizyty w Bibliotece (albo w trakcie tej wizyty); widoczne ~60 s */
+const FRESH = {}, FRESH_MS = 60000;
+function isFresh(num){ return FRESH[num] && Date.now() - FRESH[num] < FRESH_MS; }
+function noteReady(num, ready){
+  const key = 'eg__lib_ready_' + num;
+  let prev = null; try{ const v = localStorage.getItem(key); prev = v == null ? null : +v; }catch(e){}
+  if(prev != null && isFinite(prev) && ready > prev){
+    FRESH[num] = Date.now();
+    clearTimeout(noteReady.t); noteReady.t = setTimeout(renderLib, FRESH_MS + 200);
+  }
+  if(prev !== ready){ try{ localStorage.setItem(key, String(ready)); }catch(e){} }
+}
+/* biblioteka = gotowe lektury (EG.books.list) + prośby czekające na przygotowanie */
+function loadLib(){
+  return Promise.resolve(EG.books.list()).then(list => {
+    S.loadErr = false;
+    return Array.isArray(list) ? list : [];
+  }).catch(() => { S.loadErr = true; return []; }).then(list => {
+    const lib = [];
+    const have = new Set();
+    list.forEach(bk => {
+      const num = +bk.num; if(!Number.isInteger(num)) return;
+      const chs = Array.isArray(bk.chapters) ? bk.chapters : [];
+      const done = chs.filter(c => c && c.ready).length;
+      const total = Number.isInteger(+bk.chapters_total) && +bk.chapters_total > 0 ? +bk.chapters_total : (chs.length || null);
+      have.add(num);
+      if(bk.batched){
+        /* lektura w batchach: procent przetworzenia z manifestu (progress_pct, batches_ready/batches_total) */
+        lib.push({ num, title: bk.title || '', author: bk.author || '', total, done, batched: true,
+          pct: +bk.progress_pct || 0, bReady: +bk.batches_ready || 0, bTotal: +bk.batches_total || 0, busy: !!bk.processing, procN: +bk.processing_n || 0, failN: +bk.failed_n || 0,
+          status: bk.complete ? 'ready' : (done > 0 ? 'partial' : 'preparing'), pos: readPos(num) });
+        noteReady(num, +bk.batches_ready || 0);
+        watchBook(num, bk);
+        return;
+      }
+      lib.push({ num, title: bk.title || '', author: bk.author || '', total, done,
+        status: done > 0 ? (total && done >= total ? 'ready' : 'partial') : 'preparing', pos: readPos(num) });
+    });
+    /* prośby: spełnione (lektura już jest) zdejmujemy z listy próśb */
+    let reqs = readRequests();
+    const left = reqs.filter(r => !have.has(+r.num));
+    if(left.length !== reqs.length && !S.loadErr) writeRequests(left);
+    left.slice().sort((a,b) => (+b.requestedAt||0) - (+a.requestedAt||0)).forEach(r => {
+      lib.unshift({ num:+r.num, title:r.title || '', author:r.author || '', total:null, done:0, status:'requested', requestedAt:+r.requestedAt||0, pos:null, error:r.error || '',
+        dispatched: !!r.dispatchedAt, dispatchedAt: +r.dispatchedAt || 0, limitDay: r.limitDay || '' });
+    });
+    /* R4-BIB: które batche są w toku / w kolejce / wstrzymane — z manifestu w pamięci eg-core (świeży po EG.books.list, bez nowego wywołania) */
+    const mf = n => { try{ return typeof EG.books.manifest === 'function' ? Promise.resolve(EG.books.manifest(n)).catch(() => null) : Promise.resolve(null); }catch(e){ return Promise.resolve(null); } };
+    return Promise.all(lib.map(b => b.batched && b.status !== 'ready' ? mf(b.num).then(m => { b.prep = prepOf(m); }) : null)).then(() => lib);
+  }).then(lib => {
+    pinLastRead(lib);
+    S.lib = lib; S.loaded = true;
+    renderLib(); renderRequests();
+    refreshOff();
+    loadPolecane().then(renderPolecane);
+    if(!retryRequests.done){ retryRequests.done = true; retryRequests(); }
+    /* prośby w przygotowaniu: odśwież bibliotekę co 30 s, aż pojawi się manifest (lektura do czytania) */
+    clearTimeout(loadLib.t);
+    if(lib.some(b => b.status === 'requested' && !b.error)) loadLib.t = setTimeout(loadLib, 15000);
+    if(S.view === 'dodaj' && CAT.state === 'ready' && $('#q').value.trim()) search();
+  });
+}
+
+/* ---- polecane lektury (data/books/polecane.json: sprawdzone przez pipeline, jeszcze NIE przetworzone) ---- */
+const POL = { list:null };
+function loadPolecane(){
+  if(POL.list) return Promise.resolve(POL.list);
+  return fetch('../data/books/polecane.json', {cache:'no-cache'}).then(r => { if(!r.ok) throw 0; return r.json(); })
+    .then(j => {
+      const arr = Array.isArray(j) ? j : (j && (j.books || j.ksiazki)) || [];
+      POL.list = arr.map(b => ({ num: +(b.num != null ? b.num : String(b.id || b.book_id || '').replace(/\D/g,'')),
+        title: String(b.title || ''), author: String(b.author || ''),
+        chapters: +(b.chapters_total || b.chapters_count || b.chapter_count || (Array.isArray(b.chapters) ? b.chapters.length : b.chapters)) || 0 }))
+        .filter(b => b.num > 0 && b.title);
+      return POL.list;
+    }).catch(() => { POL.list = []; return POL.list; });
+}
+function renderPolecane(){
+  const sec = $('#polecane'), ul = $('#polList'); if(!sec || !ul || !POL.list) return;
+  const have = new Set(S.lib.map(b => b.num));
+  const left = POL.list.filter(b => !have.has(b.num));
+  sec.hidden = !left.length;
+  ul.innerHTML = left.map(b => '<li><button class="hit" data-addnum="'+b.num+'" data-title="'+esc(b.title)+'" data-author="'+esc(niceAuthor(b.author))+'" aria-label="Dodaj: '+esc(b.title)+'">'+
+    '<span class="tx"><div class="t" lang="en">'+esc(b.title)+'</div><div class="a">'+esc(niceAuthor(b.author))+' · nr '+b.num+(b.chapters ? ' · '+b.chapters+' '+rozdz(b.chapters) : '')+'</div></span>'+
+    '<span class="plus" aria-hidden="true">+</span></button></li>').join('');
+}
+
+/* ---- widoki ---------------------------------------------------------- */
+function go(v){
+  S.view=v;
+  $('#v-biblioteka').hidden = v!=='biblioteka';
+  $('#v-dodaj').hidden = v!=='dodaj';
+  renderLib();
+  window.scrollTo(0,0);
+  if(v==='dodaj'){ renderRequests(); loadCatalog(); search(); setTimeout(()=>$('#q').focus(),0); }
+}
+
+/* ---- biblioteka ------------------------------------------------------ */
+const plDay = ts => { const d = new Date(ts); const z = n => String(n).padStart(2,'0'); return z(d.getDate())+'.'+z(d.getMonth()+1)+'.'+d.getFullYear(); };
+function renderLib(){
+  const box=$('#lib'); if(!box) return;
+  if(!S.loaded){ box.innerHTML='<div class="card"><div class="loading" style="padding:0"><span>Wczytuję bibliotekę…</span><div class="bar indet"><i></i></div></div></div>'; return; }
+  const errNote = S.loadErr ? '<div class="card"><div class="msg" style="margin-top:0">Nie udało się wczytać listy gotowych lektur. Sprawdź połączenie i otwórz Bibliotekę ponownie.</div></div>' : '';
+  if(!S.lib.length){ box.innerHTML = errNote + (S.loadErr ? '' : '<div class="card"><p class="prog" style="margin:0">Biblioteka jest pusta. Dodaj pierwszą lekturę.</p></div>'); return; }
+  box.innerHTML = errNote + S.lib.map(b=>{
+    let st='', body='', btns='';
+    const readBtn = (label, primary) => '<button class="btn'+(primary?' primary':'')+'" data-open="'+b.num+'">'+label+'</button>';
+    const pctOf = () => b.total ? Math.round(100*b.done/b.total) : 0;
+    const chip = (cls, txt, pulse) => '<span class="state '+cls+'"><span class="dot'+(pulse?' pulse':'')+'"></span>'+txt+'</span>';
+    if(b.batched && b.status!=='ready'){
+      /* R4-BIB (U026): stan przygotowania na karcie */
+      const c = cardState(b); b.card = c;
+      const part = b.status==='partial';
+      const chips = [];
+      /* U030: częściowo przygotowana lektura nie jest „gotowa” — widać, że jest w trakcie przetwarzania */
+      /* U032: „przetwarzam/w trakcie” tylko gdy serwer naprawdę pracuje (kind==='prep'); w idle neutralny chip „Przygotowano N%” bez pulsu */
+      if(part) chips.push(chip('st-done', 'Można czytać'));
+      if(c.kind==='prep') chips.push(part ? chip('st-imp', 'Serwer przetwarza teraz: '+czesc(c.busyNs), true) : chip('st-imp', 'W przygotowaniu', true));
+      else if(part && c.kind==='idle' && b.bTotal && b.bReady < b.bTotal) chips.push(chip('st-q', 'Serwer nic nie przetwarza — kolejne części czekają'));
+      else if(part && c.kind==='idle' && b.bTotal) chips.push(chip('st-q', 'Przygotowano '+pctTxt(b.pct)));
+      else if(c.kind==='limit') chips.push(chip('st-pause', 'Czeka na limit (jutro)'));
+      else if(c.kind==='error') chips.push(chip('st-err', 'Błąd przygotowania'));
+      else if(!part) chips.push(chip('st-q', 'Czeka na przygotowanie'));
+      st = '<div class="states">'+chips.join('')+'</div>';
+      body = batchBody(b, c);
+      /* U015: „Przygotuj” — gdy nie ma gotowej części albo przygotowanie nie ruszyło / padło / trafiło na limit */
+      if(!part || c.kind==='error' || c.kind==='limit')
+        btns = prepBtn(b.num, c.kind==='error' ? 'Przygotuj ponownie' : 'Przygotuj', !part ? c.kind!=='prep' : c.kind==='error');
+      /* „Przygotuj dalej”: część gotowa, są kolejne do zrobienia i serwer nic nie robi; w trakcie przetwarzania — wyłączony */
+      if(part && b.bTotal && b.bReady < b.bTotal){
+        if(c.kind==='idle') btns = prepBtn(b.num, 'Przygotuj dalej', false);
+        else if(c.kind==='prep') btns = '<button class="btn" disabled>Przygotowuję…</button>';
+      }
+      if(part) btns = readBtn(b.pos?'Czytaj dalej':'Zacznij czytać', !(c.kind==='error')) + btns;
+    } else if(b.status==='requested'){
+      /* prośba przed pierwszym manifestem (książka zakłada się na serwerze — zwykle 2–5 min do części 1) */
+      const k = reqState(b); b.card = {kind: k};
+      const since = b.dispatchedAt ? ' Zlecono o '+hhmm(b.dispatchedAt)+(Date.now()-b.dispatchedAt >= 60000 ? ' ('+Math.floor((Date.now()-b.dispatchedAt)/60000)+' min temu)' : '')+'.' : '';
+      if(k==='reject'){
+        st = chip('st-err', 'Nie da się przygotować');
+        body = '<div class="msg" style="margin-top:10px">Nie da się przygotować tej książki: '+esc(b.error)+'</div>';
+      } else if(k==='prep'){
+        st = chip('st-imp', 'W przygotowaniu', true);
+        body = '<div class="bar indet" role="progressbar" aria-label="Przetworzenie książki"><i></i></div>'+
+               '<div class="prog live" role="status"><span class="dot pulse"></span>Przygotowuję początek (części 1–3)…</div>'+
+               '<div class="prog" style="margin-top:2px">Zakładam lekturę na serwerze — pierwsza część jest zwykle gotowa po kilku minutach.'+since+'</div>';
+      } else if(k==='limit'){
+        st = chip('st-pause', 'Czeka na limit (jutro)');
+        body = '<div class="note wait" role="status">Dzienny limit przygotowania wyczerpany — początek przygotuję jutro (po '+resetAt()+').</div>';
+      } else if(k==='error'){
+        st = chip('st-err', 'Błąd przygotowania');
+        body = '<div class="msg" role="status">'+esc(errOf(b.num))+' Dotknij „Przygotuj ponownie”.</div>';
+      } else if(k==='slow'){
+        st = chip('st-q', 'Trwa dłużej niż zwykle');
+        body = '<div class="prog" style="margin-top:10px">Początek wciąż nie jest gotowy.'+since+' Możesz zlecić przygotowanie ponownie — serwer nie zdubluje gotowych części.</div>';
+      } else {
+        st = chip('st-q', 'Czeka na przygotowanie');
+        body = '<div class="prog" style="margin-top:10px">Przygotowanie jeszcze nie ruszyło. Dotknij „Przygotuj”, żeby zlecić początek (części 1–3).</div>';
+      }
+      body += healthNote(b.num) + '<div class="prog" style="margin-top:8px;font-size:13px;color:var(--ink3)">Prośba z '+plDay(b.requestedAt)+'.</div>';
+      btns = (k==='reject' ? '' : prepBtn(b.num, k==='error' ? 'Przygotuj ponownie' : 'Przygotuj', k!=='prep')) +
+             '<button class="btn" data-withdraw="'+b.num+'" aria-label="Wycofaj prośbę: '+esc(b.title)+'">Wycofaj prośbę</button>';
+    } else if(b.status==='preparing'){
+      st = '<span class="state st-q"><span class="dot"></span>Czeka na przygotowanie</span>';
+      body = (b.total ? '<div class="bar"><i style="width:0%"></i></div><div class="prog">Gotowe: 0 z '+b.total+' '+rozdz(b.total)+'</div>' : '')+
+             '<div class="prog" style="margin-top:'+(b.total?'2':'10')+'px">Możesz zacząć czytać, gdy pierwszy rozdział będzie gotowy.</div>';
+    } else if(b.status==='partial'){
+      st = '<span class="state st-done"><span class="dot"></span>Gotowa do czytania</span>';
+      body = '<div class="bar"><i style="width:'+pctOf()+'%"></i></div>'+
+             '<div class="prog">Gotowe: '+b.done+' z '+b.total+' '+rozdz(b.total)+'. Kolejne pojawią się, gdy zostaną przygotowane.</div>';
+      btns = readBtn(b.pos?'Czytaj dalej':'Zacznij czytać', true);
+    } else {
+      st = '<span class="state st-done"><span class="dot"></span>Gotowa do czytania</span>';
+      btns = readBtn(b.pos?'Czytaj dalej':'Zacznij czytać', true);
+    }
+    const pos = (b.pos && b.pos.ch) ? '<div class="pos">Skończyłeś na rozdziale '+b.pos.ch+'.</div>' : '';
+    return '<article class="card" data-card="'+b.num+'"><h2 lang="en">'+esc(b.title)+'</h2>'+
+      '<p class="au">'+esc(niceAuthor(b.author))+'</p>'+
+      st + body + offBlock(b) + pos + (btns?'<div class="row">'+btns+'</div>':'') + '</article>';
+  }).join('');
+  renderPrepNow();
+}
+/* ---- postęp i stan offline na karcie (06.12.2026): paski „tekst” i „audio” z procentem + stan offline ----
+   tekst  = gotowe części z manifestu (batches_ready / batches_total z EG.books.list);
+   audio  = nagrania pobrane na urządzenie / wszystkie (EG.audio.bookStatus; w PWA EG.offline.status().audio);
+   stan offline = EG.offline.status (PWA: textStatus + audioStatus). Artefakt nie przechowuje tekstu offline,
+   więc tam stan tekstu jest nieznany i stan całości = „brak danych”. Brak danych = brak paska, nigdy 0%. */
+const OFFC = Object.create(null);          // num -> {api, st}; brak wpisu = jeszcze sprawdzam
+function offApi(){
+  if(EG.offline && typeof EG.offline.status === 'function') return 'offline';
+  if(EG.audio && typeof EG.audio.bookStatus === 'function') return 'audio';
+  return null;
+}
+function refreshOff(){
+  const api = offApi();
+  return Promise.all(S.lib.filter(b => b.status !== 'requested').map(b => {
+    if(!api){ OFFC[b.num] = {api: null, st: null}; return null; }
+    let p = null;
+    try{ p = api === 'offline' ? EG.offline.status(b.num) : EG.audio.bookStatus(b.num); }catch(e){}
+    return Promise.resolve(p).catch(() => null).then(st => { OFFC[b.num] = {api: api, st: st || null}; });
+  })).then(() => renderLib());
+}
+const pctOfN = (a, t) => Math.max(0, Math.min(100, Math.round(100 * (+a || 0) / t)));
+function offView(b){
+  const c = OFFC[b.num], st = c ? c.st : null, api = c ? c.api : null;
+  const pending = c === undefined && b.status !== 'requested';
+  const nd = {pct: null, pending: false};
+  let text = nd;                                   // tekst: części gotowe / wszystkie (manifest)
+  if(b.batched && b.bTotal > 0) text = {pct: pctOfN(b.bReady, b.bTotal), txt: b.bReady + ' z ' + b.bTotal + ' części'};
+  else if(!b.batched && b.total > 0) text = {pct: pctOfN(b.done, b.total), txt: b.done + ' z ' + b.total + ' ' + rozdz(b.total)};
+  const au = st ? (api === 'offline' ? st.audio : st) : null;   // audio: nagrania pobrane / wszystkie
+  const audio = au && au.total > 0 ? {pct: pctOfN(au.have, au.total), txt: (+au.have || 0) + ' z ' + au.total + ' nagrań'} : {pct: null, pending: pending};
+  // stan offline: tekst tylko z EG.offline (PWA); w artefakcie tekst nie jest zapisywany offline
+  const tS = api === 'offline' && st ? (st.textAll ? 'full' : (st.parts > 0 ? 'part' : 'none')) : 'unknown';
+  const aS = au ? (au.complete ? 'full' : (au.have > 0 ? 'part' : 'none')) : 'unknown';
+  let s;
+  if(tS === 'unknown' || aS === 'unknown') s = (tS === 'part' || aS === 'part') ? 'part' : 'unknown';
+  else if(tS === 'full' && aS === 'full') s = 'full';
+  else if(tS === 'none' && aS === 'none') s = 'none';
+  else s = 'part';
+  const lab = {full: 'w całości', part: 'częściowo', none: 'brak', unknown: pending ? 'sprawdzam…' : 'brak danych'}[s];
+  const cls = {full: 'st-done', part: 'st-q', none: 'st-pause', unknown: 'st-nodata'}[s];
+  return {text: text, audio: audio, lab: lab, cls: cls};
+}
+function offBlock(b){
+  const v = offView(b);
+  const row = (lab, r) => r.pct == null
+    ? '<div class="offrow"><span class="offlab">'+lab+'</span><div class="offbar nd" aria-hidden="true"></div><span class="offval nd">'+(r.pending ? 'sprawdzam…' : 'brak danych')+'</span></div>'
+    : '<div class="offrow"><span class="offlab">'+lab+'</span><div class="offbar" role="progressbar" aria-label="'+lab+': '+esc(r.txt)+'" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+r.pct+'"><i style="width:'+r.pct+'%"></i></div><span class="offval">'+esc(r.txt)+' · '+r.pct+'%</span></div>';
+  return '<div class="offs">'+row('tekst', v.text)+row('audio', v.audio)+'<span class="offchip '+v.cls+'">Offline: '+v.lab+'</span></div>';
+}
+function prepBtn(num, label, primary){
+  const busy = !!PREPPING[num];
+  return '<button class="btn'+(primary?' primary':'')+'" data-prep="'+num+'"'+(busy?' disabled':'')+'>'+(busy ? 'Zlecam…' : label)+'</button>';
+}
+const REQ_FRESH_MS = 15*60*1000;      /* prośba „w przygotowaniu” do 15 min od zlecenia; potem „trwa dłużej niż zwykle” */
+function reqState(b){
+  if(b.error) return 'reject';
+  if(PREPPING[b.num]) return 'prep';
+  if(b.limitDay === utcDay() || limHas(b.num)) return 'limit';
+  const e = errOf(b.num);
+  if(b.dispatched && !e && Date.now() - b.dispatchedAt < REQ_FRESH_MS) return 'prep';
+  if(e) return 'error';
+  return b.dispatched ? 'slow' : 'idle';
+}
+/* U026: wiersz na górze — co się teraz przygotowuje i na co czekamy */
+const shortT = t => { t = String(t||''); return t.length > 34 ? t.slice(0, 32).replace(/\s+\S*$/,'') + '…' : t; };
+function renderPrepNow(){
+  const box = $('#prepNow'); if(!box) return;
+  const prep = [], wait = [];
+  S.lib.forEach(b => {
+    const c = b.card; if(!c) return;
+    if(c.kind === 'prep') prep.push('<b lang="en">'+esc(shortT(b.title))+'</b> ('+(b.status==='requested' || (c.noPart && (c.busyNs||[]).indexOf(1) >= 0) ? 'początek' : (c.busyNs.length===1 ? 'część ' : 'części ')+rng(c.busyNs))+')');
+    else if(c.kind === 'limit') wait.push('<span lang="en">'+esc(shortT(b.title))+'</span>');
+  });
+  box.hidden = !prep.length && !wait.length;
+  box.className = 'prepnow';
+  box.setAttribute('role','status');
+  box.innerHTML = box.hidden ? '' : '<span class="dot'+(prep.length?' pulse':'')+'"></span><div>'+
+    (prep.length ? '<div>Przygotowuję: '+prep.join(', ')+'</div>' : '')+
+    (wait.length ? '<div class="w">Czeka na limit (jutro, po '+resetAt()+'): '+wait.join(', ')+'</div>' : '')+'</div>';
+}
+
+/* ---- katalog i wyszukiwanie ----------------------------------------- */
+/* Katalog: katalog.json obok tej strony. Format:
+   {a:[autor surowy…], b:[[id, tytuł, autor | [autorzy]]…]} — b posortowane wg popularności. */
+const MAX_HITS = 30;
+const STOP = new Set(['the','a','an','and','of']);
+const CAT = { state:'idle', books:null, vocab:null, post:null, sorted:null, n:0 };
+
+/* składanie znaków: małe litery, bez diakrytyków (pl/łac./zach.), bez apostrofów */
+const FOLD_MAP = {'ł':'l','ø':'o','đ':'d','ð':'d','þ':'th','æ':'ae','œ':'oe','ß':'ss','ı':'i','ħ':'h','ŀ':'l'};
+function fold(s){
+  return String(s).toLowerCase()
+    .replace(/[łøđðþæœßıħŀ]/g, c => FOLD_MAP[c])
+    .normalize('NFD').replace(/[̀-ͯ]/g,'')
+    .replace(/['’‘`´]/g,'');
+}
+function tokens(s){ return fold(s).split(/[^a-z0-9]+/).filter(Boolean); }
+
+/* „Austen, Jane, 1775-1817” -> „Jane Austen”; „Montgomery, L. M. (Lucy Maud)” -> „L. M. Montgomery” */
+function niceAuthor(a){
+  let s = String(a).replace(/\s*\[[^\]]*\]/g,'').replace(/\s*\([^)]*\)/g,'').trim();
+  if(s.indexOf(',') < 0) return s;
+  const parts = s.split(/,\s*/).filter(p => p && !/\d/.test(p) && !/^active\b/i.test(p));
+  if(parts.length < 2) return parts[0] || s;
+  const last = parts[0];
+  const rest = parts.slice(1);
+  const hon = rest.filter(p => /^(Mrs?\.|Sir|Lady|Dr\.|Lord|Saint)$/.test(p));
+  const given = rest.filter(p => hon.indexOf(p) < 0);
+  return (hon.concat(given).join(' ') + ' ' + last).trim();
+}
+const AUTHOR_PL = {'Various':'Różni autorzy','Anonymous':'Autor nieznany','Unknown':'Autor nieznany'};
+/* nazwiska wyświetlane: autorzy bez roli (tłumacz, ilustrator…); gdy ich brak — pierwszy z rolą */
+function bookAuthors(raws){
+  const main = raws.filter(r => !/\[[^\]]*\]/.test(r) || /\[(Editor|Author)\]/.test(r));
+  return (main.length ? main : raws.slice(0,1));
+}
+function displayAuthor(raws){
+  const list = bookAuthors(raws).map(r => { const n = niceAuthor(r); return AUTHOR_PL[n] || n; });
+  if(!list.length) return '';
+  if(list.length === 1) return list[0];
+  if(list.length === 2) return list[0] + ' i ' + list[1];
+  return list[0] + ' i in.';
+}
+
+/* --- wczytanie + indeks (budowany raz, w porcjach, żeby nie blokować telefonu) --- */
+let catWaiters = [];
+function loadCatalog(){
+  if(CAT.state !== 'idle') return;
+  CAT.state = 'loading'; showCatLoad();
+  fetch('katalog.json', {cache:'force-cache'})
+    .then(r => { if(!r.ok) throw new Error('http '+r.status); return r.json(); })
+    .then(d => buildIndex(d.b.map(x => ({ num:x[0], title:x[1], raws:(Array.isArray(x[2]) ? x[2] : (x[2]==null ? [] : [x[2]])).map(i => d.a[i]) }))))
+    .catch(() => {
+      /* bez połączenia — mały katalog wbudowany w stronę */
+      const seen = {}, out = [];
+      Object.keys(KATALOG).forEach(k => KATALOG[k].shown.forEach(m => { if(!seen[m.num]){ seen[m.num]=1; out.push({num:m.num, title:m.title, raws:[m.author]}); } }));
+      return buildIndex(out);
+    });
+}
+function buildIndex(books){
+  return new Promise(res => {
+    const n = books.length;
+    const vocab = new Map();          /* token -> numer */
+    const postT = [], postA = [];     /* numer -> lista książek (tytuł / autor) */
+    let i = 0;
+    function addTok(tok, b, arr){
+      let id = vocab.get(tok);
+      if(id === undefined){ id = vocab.size; vocab.set(tok, id); postT.push([]); postA.push([]); }
+      const p = arr[id]; if(p[p.length-1] !== b) p.push(b);
+    }
+    function step(){
+      const end = Math.min(n, i + 6000);
+      for(; i < end; i++){
+        const bk = books[i];
+        bk.author = displayAuthor(bk.raws);
+        bk.ft = fold(bk.title).replace(/\s+/g,' ');
+        bk.tlen = bk.ft.length;
+        bk.dk = bk.ft + '|' + fold(bk.author);
+        bk.ft.split(/[^a-z0-9]+/).forEach(t => { if(t) addTok(t, i, postT); });
+        /* autorzy: nazwiska i imiona (także pełne imiona z nawiasów), bez dat i ról */
+        bookAuthors(bk.raws).forEach(r => {
+          const clean = r.replace(/\[[^\]]*\]/g,'').split(',').filter(p => !/\d/.test(p) && !/^\s*active\b/i.test(p)).join(' ');
+          tokens(clean).forEach(t => addTok(t, i, postA));
+          const pl = AUTHOR_PL[niceAuthor(r)]; if(pl) tokens(pl).forEach(t => addTok(t, i, postA));
+        });
+      }
+      if(i < n){ setTimeout(step, 0); return; }
+      const words = Array.from(vocab.keys());
+      const order = words.map((w,k) => k).sort((x,y) => words[x] < words[y] ? -1 : words[x] > words[y] ? 1 : 0);
+      CAT.books = books; CAT.n = n; CAT.words = words; CAT.sorted = order;
+      CAT.postT = postT.map(a => Int32Array.from(a)); CAT.postA = postA.map(a => Int32Array.from(a));
+      /* tokeny wg długości — do szukania z literówkami */
+      CAT.byLen = [];
+      words.forEach((w,k) => { const L = Math.min(w.length, 40); (CAT.byLen[L] = CAT.byLen[L] || []).push(k); });
+      CAT.state = 'ready';
+      hideCatLoad();
+      if(S.view === 'dodaj') search();
+      res();
+    }
+    step();
+  });
+}
+function showCatLoad(){ const el=$('#catLoad'); if(el && S.view==='dodaj' && $('#q').value.trim()) el.hidden=false; }
+function hideCatLoad(){ const el=$('#catLoad'); if(el) el.hidden=true; }
+
+/* odległość edycyjna (z zamianą sąsiednich liter), przerywana po przekroczeniu max */
+function editDist(a, b, max){
+  const la=a.length, lb=b.length;
+  if(Math.abs(la-lb) > max) return max+1;
+  let prev2 = null, prev = new Array(lb+1), cur = new Array(lb+1);
+  for(let j=0;j<=lb;j++) prev[j]=j;
+  for(let i2=1;i2<=la;i2++){
+    cur[0]=i2; let rowMin=cur[0];
+    for(let j=1;j<=lb;j++){
+      const c = a.charCodeAt(i2-1)===b.charCodeAt(j-1) ? 0 : 1;
+      let v = Math.min(prev[j]+1, cur[j-1]+1, prev[j-1]+c);
+      if(prev2 && i2>1 && j>1 && a.charCodeAt(i2-1)===b.charCodeAt(j-2) && a.charCodeAt(i2-2)===b.charCodeAt(j-1)) v = Math.min(v, prev2[j-2]+1);
+      cur[j]=v; if(v<rowMin) rowMin=v;
+    }
+    if(rowMin > max) return max+1;
+    const t = prev2 || new Array(lb+1); prev2 = prev; prev = cur; cur = t;
+  }
+  return prev[lb];
+}
+/* pierwszy indeks w posortowanym słowniku >= w */
+function lowerBound(w){
+  const W=CAT.words, O=CAT.sorted; let lo=0, hi=O.length;
+  while(lo<hi){ const m=(lo+hi)>>1; if(W[O[m]] < w) lo=m+1; else hi=m; }
+  return lo;
+}
+/* dopasowania jednego słowa zapytania: [[tokenId, jakość]] */
+function matchWord(w, fuzzy){
+  const out = [];
+  const W=CAT.words, O=CAT.sorted;
+  let k = lowerBound(w);
+  if(w.length >= 2){
+    for(; k<O.length; k++){ const t=W[O[k]]; if(!t.startsWith(w)) break; out.push([O[k], t===w ? 3 : 2 - Math.min(0.5,(t.length-w.length)*0.05)]); }
+  } else if(k<O.length && W[O[k]]===w) out.push([O[k],3]);
+  if(fuzzy && w.length >= 5){
+    const max = w.length >= 8 ? 2 : 1;
+    for(let L=w.length-max; L<=w.length+max; L++){
+      const arr = CAT.byLen[L]; if(!arr) continue;
+      for(let q=0;q<arr.length;q++){
+        const t = W[arr[q]];
+        if(t.charCodeAt(0)!==w.charCodeAt(0) && t.charCodeAt(1)!==w.charCodeAt(1)) continue;
+        const d = editDist(w, t, max);
+        if(d>0 && d<=max) out.push([arr[q], 1.2 - 0.3*d]);
+      }
+    }
+  }
+  return out;
+}
+/* ocena: dla każdego słowa najlepsza jakość w książce (tytuł lepszy niż autor) */
+function runQuery(words, fuzzy, needAll){
+  const n=CAT.n, k=words.length;
+  const cnt = new Uint8Array(n), score = new Float32Array(n), touched = [];
+  const best = new Float32Array(n);
+  words.forEach(w => {
+    const m = matchWord(w, fuzzy);
+    const hit = [];
+    m.forEach(([id, q]) => {
+      const pt=CAT.postT[id], pa=CAT.postA[id];
+      for(let j=0;j<pt.length;j++){ const b=pt[j]; const v=q+0.1; if(best[b]===0) hit.push(b); if(v>best[b]) best[b]=v; }
+      for(let j=0;j<pa.length;j++){ const b=pa[j]; if(best[b]===0) hit.push(b); if(q>best[b]) best[b]=q; }
+    });
+    for(let j=0;j<hit.length;j++){ const b=hit[j]; if(cnt[b]===0) touched.push(b); cnt[b]++; score[b]+=best[b]; best[b]=0; }
+  });
+  const res = [];
+  for(let j=0;j<touched.length;j++){ const b=touched[j]; if(needAll ? cnt[b]===k : cnt[b]>0) res.push(b); }
+  return {res, cnt, score};
+}
+function rankHits(r, qfold, k){
+  const B = CAT.books;
+  const sc = b => {
+    const bk=B[b]; let s = r.score[b] + r.cnt[b]*2;
+    if(qfold.length>2){
+      if(bk.ft === qfold) s += 8;
+      else if(bk.ft.startsWith(qfold)) s += 5;
+      else if(k > 1 && bk.ft.indexOf(qfold) >= 0) s += 3;   /* cała fraza w środku tytułu */
+    }
+    s -= Math.min(2, bk.tlen/60);          /* krótsze tytuły wyżej */
+    s -= Math.log10(b+1)*0.6;              /* popularniejsze wyżej (kolejność w katalogu = pobrania) */
+    return s;
+  };
+  const res = r.res, sv = new Float64Array(CAT.n);
+  for(let j=0;j<res.length;j++) sv[res[j]] = sc(res[j]);
+  return Int32Array.from(res).sort((x,y) => (sv[y]-sv[x]) || (x-y));
+}
+function search(){
+  const rawIn = $('#q').value.trim();
+  const hits=$('#hits'), empty=$('#emptyState'), info=$('#rinfo');
+  if(!rawIn){ hits.innerHTML=''; info.hidden=true; hideCatLoad(); empty.hidden=false; empty.textContent='Zacznij pisać tytuł lub nazwisko autora.'; return; }
+  /* numer książki klasyka w domenie publicznej: jedna pozycja do dodania (tytuł z katalogu, gdy jest) */
+  if(/^#?\d{1,7}$/.test(rawIn)){
+    const num = +rawIn.replace('#','');
+    const m = CAT.state==='ready' ? CAT.books.find(b => +b.num === num) : null;
+    const inLib = S.lib.find(x=>x.num===num);
+    empty.hidden=true; info.hidden=false; info.textContent='Książka nr '+num+' z katalogu domeny publicznej';
+    hits.innerHTML = '<li><button class="hit" data-addnum="'+num+'" data-title="'+esc(m?m.title:'Książka nr '+num)+'" data-author="'+esc(m?(m.author||''):'')+'">'+
+      '<span class="tx"><div class="t" lang="en">'+esc(m?m.title:'Książka nr '+num)+'</div><div class="a">'+esc(m?(m.author||''):'Tytuł sprawdzi serwer przy dodawaniu')+'</div></span>'+
+      (inLib ? '<span class="have">'+(inLib.status==='requested' ? 'Prośba zapisana' : 'W bibliotece')+'</span>' : '<span class="plus" aria-hidden="true">+</span>')+'</button></li>';
+    return;
+  }
+  if(CAT.state !== 'ready'){ hits.innerHTML=''; info.hidden=true; empty.hidden=true; $('#catLoad').hidden=false; loadCatalog(); return; }
+  const all = tokens(rawIn);
+  const content = all.filter(w => !STOP.has(w));
+  const qfold = all.join(' ');
+  let r = null, mode = 'exact';
+  if(all.length) r = runQuery(all, false, true);
+  if((!r || !r.res.length) && content.length && content.length < all.length) r = runQuery(content, false, true);
+  if(!r || !r.res.length){ mode='fuzzy'; const ws = content.length ? content : all; if(ws.length) r = runQuery(ws, true, true);
+    /* nadal nic — książki pasujące do części słów */
+    const ws2 = ws.filter(w => w.length > 1);
+    if((!r || !r.res.length) && ws2.length > 1){ r = runQuery(ws2, true, false); mode='partial'; } }
+  const ranked = r ? dedupe(rankHits(r, qfold, all.length)) : [];
+  if(!ranked.length){ hits.innerHTML=''; info.hidden=true; empty.hidden=false;
+    empty.textContent='Nie znalazłem książki pasującej do „'+rawIn+'”. Sprawdź pisownię albo wpisz inne słowo z tytułu lub nazwisko autora.';
+    serverSearch(rawIn); return; }
+  empty.hidden=true;
+  const total = ranked.length;
+  const B = CAT.books;
+  const marks = all.filter(w => w.length>1 && !STOP.has(w));
+  const items = ranked.slice(0,MAX_HITS).map(b => {
+    const m = B[b];
+    const inLib = S.lib.find(x=>x.num===m.num), have = !!inLib;
+    return '<li><button class="hit" data-add="'+m.num+'" data-idx="'+b+'">'+
+      '<span class="tx"><div class="t" lang="en">'+hlTitle(m.title, mode==='exact'?marks:[])+'</div><div class="a">'+esc(m.author||'')+'</div></span>'+
+      (have ? '<span class="have">'+(inLib.status==='requested' ? 'Prośba zapisana' : 'W bibliotece')+'</span>' : '<span class="plus" aria-hidden="true">+</span>')+
+      '</button></li>';
+  }).join('');
+  const knig = n => (n===1?'książka':(n%10>=2&&n%10<=4&&!(n%100>=12&&n%100<=14))?'książki':'książek');
+  info.hidden=false;
+  if(mode==='exact') info.textContent = total>MAX_HITS ? 'Znaleziono '+total.toLocaleString('pl-PL')+' '+knig(total)+' · pokazuję '+MAX_HITS+' najlepiej pasujących' : 'Znaleziono '+total+' '+knig(total);
+  else info.textContent = 'Nie ma książki dokładnie pasującej do „'+rawIn+'”.';
+  hits.innerHTML = (mode!=='exact' ? '<li class="sec">Podobne wyniki</li>' : '') + items +
+    (total>MAX_HITS ? '<li class="more">Nie widzisz swojej książki? Dopisz kolejne słowo z tytułu albo nazwisko autora.</li>' : '');
+}
+/* podświetlenie początków słów pasujących do zapytania */
+function hlTitle(title, ws){
+  if(!ws.length) return esc(title);
+  return title.split(/(\s+)/).map(part => {
+    const f = fold(part).replace(/[^a-z0-9]/g,'');
+    const w = ws.find(x => f.startsWith(x));
+    if(!w) return esc(part);
+    /* długość w oryginale: tyle znaków alfanumerycznych, ile ma słowo zapytania */
+    let cnt=0, end=0, startSeen=false, start=0;
+    for(let i=0;i<part.length;i++){ if(/[\p{L}\p{N}]/u.test(part[i])){ if(!startSeen){ startSeen=true; start=i; } cnt++; if(cnt===w.length){ end=i+1; break; } } }
+    if(!end) return esc(part);
+    return esc(part.slice(0,start))+'<mark>'+esc(part.slice(start,end))+'</mark>'+esc(part.slice(end));
+  }).join('');
+}
+/* to samo dzieło w kilku wydaniach (ten sam tytuł i autor) — pokazujemy raz, najpopularniejsze */
+function dedupe(list){
+  const seen = new Set(), out = [];
+  for(const b of list){ const k = CAT.books[b].dk; if(seen.has(k)) continue; seen.add(k); out.push(b); }
+  return out;
+}
+/* brak wyników w katalogu wbudowanym — wyszukiwarka serwera (book_search: Gutendex / GITenberg) */
+let srvQ = '';
+function serverSearch(q){
+  if(!(EG.books && typeof EG.books.search === 'function')) return;
+  srvQ = q;
+  EG.books.search(q).then(r => {
+    if(srvQ !== q || $('#q').value.trim() !== q || !r.ok || !r.hits.length) return;
+    $('#emptyState').hidden = true; $('#rinfo').hidden = false;
+    $('#rinfo').textContent = 'Wyniki z serwera ('+r.hits.length+')' + (r.source === 'gitenberg' ? ' · wyszukiwanie uproszczone (tytuły)' : '');
+    $('#hits').innerHTML = r.hits.map(h => { const num = +h.num; const inLib = S.lib.find(x=>x.num===num);
+      if(h.available === false) return '<li><div class="hit" style="cursor:default;opacity:.5"><span class="tx"><div class="t" lang="en">'+esc(h.title)+'</div><div class="a">'+esc(niceAuthor(h.author||''))+' · nr '+num+' · niedostępna do przygotowania</div></span></div></li>';
+      return '<li><button class="hit" data-addnum="'+num+'" data-title="'+esc(h.title)+'" data-author="'+esc(niceAuthor(h.author||''))+'">'+
+      '<span class="tx"><div class="t" lang="en">'+esc(h.title)+'</div><div class="a">'+esc(niceAuthor(h.author||''))+' · nr '+num+'</div></span>'+
+      (inLib ? '<span class="have">W bibliotece</span>' : '<span class="plus" aria-hidden="true">+</span>')+'</button></li>'; }).join('');
+  });
+}
+let searchT = null;
+function searchSoon(){ clearTimeout(searchT); searchT = setTimeout(search, 150); }
+
+/* ---- akcje ----------------------------------------------------------- */
+let toastT=null;
+function toast(msg){
+  let t=$('#toast'); if(!t){ t=document.createElement('div'); t.id='toast'; t.className='toast'; t.setAttribute('role','status'); document.body.appendChild(t); }
+  t.textContent=msg; clearTimeout(toastT); toastT=setTimeout(()=>t.remove(),3200);
+}
+/* dodanie lektury z katalogu = prośba o przygotowanie (zapis w eg_book_requests_v1) */
+function addBook(num,title,author){
+  const ex = S.lib.find(b=>b.num===num);
+  if(ex){ toast(ex.status==='requested' ? 'Prośba o „'+title+'” jest już zapisana.' : '„'+title+'” jest już w bibliotece.'); go('biblioteka'); return; }
+  const reqs = readRequests();
+  if(!reqs.some(r => +r.num === num)){
+    reqs.push({ num:num, title:String(title), author:String(author||''), requestedAt:Date.now() });
+    writeRequests(reqs);
+  }
+  if(!S.lib.some(b=>b.num===num)) S.lib.unshift({ num, title, author, total:null, done:0, status:'requested', requestedAt:Date.now(), pos:null });
+  renderRequests();
+  toast('Dodaję „'+title+'”…');
+  $('#q').value=''; go('biblioteka');
+  requestOnServer(num, title);
+}
+/* zlecenie przygotowania na serwerze (book_add): walidacja + batche 1–3; błąd = prośba zostaje, komunikat */
+const ADD_RETRY_MS = 60*60*1000;   /* > blokada Workera (30 min): ponowienie tylko, gdy przebieg padł */
+const ADD_MAX_TRIES_DAY = 2;          /* book_add jest płatny — najwyżej 2 próby na książkę dziennie */
+const today = () => new Date().toISOString().slice(0,10);
+function requestOnServer(num, title){
+  if(!(EG.books && typeof EG.books.add === 'function')) return Promise.resolve();
+  { const reqs = readRequests(), q = reqs.find(x => +x.num === num);
+    if(q){ if(q.tryDay !== today()){ q.tryDay = today(); q.tries = 0; } q.tries = (+q.tries||0) + 1; writeRequests(reqs); } }
+  return EG.books.add(num).then(r => {
+    const reqs = readRequests(), q = reqs.find(x => +x.num === num);
+    if(r.ok){
+      const lim = r.res && r.res.limited;
+      const started = r.res && ((r.res.requested || []).length || (r.res.in_progress || []).length);
+      if(q){
+        /* limit dzienny bez uruchomienia czegokolwiek = nie „przygotowuję”, tylko „czeka na limit” (U015/U026) */
+        if(lim && /^daily/.test(lim) && !started){ q.limitDay = utcDay(); limMark(num); }
+        else { q.dispatchedAt = Date.now(); delete q.limitDay; }
+        const inf = r.res && r.res.info; if(inf && inf.title && /^Książka nr /.test(q.title)){ q.title = inf.title; q.author = inf.author || q.author; } writeRequests(reqs); }
+      toast(lim && /^daily/.test(lim) ? 'Dzienny limit przygotowania wyczerpany — „'+title+'” ruszy jutro.' : 'Przygotowuję „'+title+'”. Początek będzie gotowy za kilka minut.');
+      loadLib();
+    } else if(r.code === 'no_mcp'){
+      toast('Brak połączenia z serwerem — prośba zapisana, wyślę ją później.');
+    } else if(/^book_(not_|too_|no_)|^bad_book$/.test(r.code)){
+      /* odrzucona na stałe (nie ma w GITenberg, nie po angielsku, za krótka/za długa) */
+      if(q){ q.error = r.message || 'książka odrzucona'; q.errorCode = r.code; writeRequests(reqs); }
+      toast('Nie da się dodać „'+title+'”: '+(r.message || 'książka odrzucona'));
+      renderLib();
+    } else {
+      /* chwilowy problem (timeout, serwer zajęty, GitHub) — prośba zostaje i ponowi się sama */
+      toast('Chwilowy brak połączenia z serwerem — prośba zapisana, ponowię ją później.');
+      renderLib();
+    }
+  });
+}
+/* prośby jeszcze niewysłane (albo wysłane dawno, a manifestu wciąż brak) — ponów book_add przy wczytaniu biblioteki */
+function retryRequests(){
+  const now = Date.now();
+  readRequests().forEach(r => {
+    if(r.errorCode && /^book_(not_|too_|no_)/.test(r.errorCode)) return;   // odrzucona na stałe
+    if(r.dispatchedAt && now - r.dispatchedAt < ADD_RETRY_MS) return;
+    if(r.limitDay === utcDay()) return;                                     // limit dzienny: ruszy jutro
+    if(r.tryDay === today() && (+r.tries||0) >= ADD_MAX_TRIES_DAY) return;
+    requestOnServer(+r.num, r.title || ('Książka nr '+r.num));
+  });
+}
+/* wycofanie prośby: usuwa ją z eg_book_requests_v1 i z listy */
+function withdrawRequest(num){
+  const reqs = readRequests(), r = reqs.find(x => +x.num === num);
+  writeRequests(reqs.filter(x => +x.num !== num));
+  S.lib = S.lib.filter(b => !(b.num === num && b.status === 'requested'));
+  renderLib(); renderRequests();
+  if(S.view === 'dodaj' && CAT.state === 'ready' && $('#q').value.trim()) search();
+  toast('Wycofano prośbę'+(r && r.title ? ': „'+r.title+'”' : '')+'.');
+}
+/* lista próśb w widoku „Dodaj lekturę” */
+function renderRequests(){
+  const box = $('#reqs'); if(!box) return;
+  const reqs = S.lib.filter(b => b.status === 'requested');
+  if(!reqs.length){ box.hidden = true; box.innerHTML = ''; return; }
+  box.hidden = false;
+  box.innerHTML = '<p class="rinfo" style="padding:4px 4px 2px">Twoje prośby ('+reqs.length+') · czekają na przygotowanie</p><ul class="hits">'
+    + reqs.map(b => '<li><div class="hit" style="cursor:default"><span class="tx"><div class="t" lang="en">'+esc(b.title)+'</div><div class="a">'+esc(niceAuthor(b.author))+' · prośba z '+plDay(b.requestedAt)+'</div></span>'
+      + '<button class="btn" data-withdraw="'+b.num+'" aria-label="Wycofaj prośbę: '+esc(b.title)+'">Wycofaj</button></div></li>').join('')
+    + '</ul>';
+}
+/* ---- U015: „Przygotuj” — ponowne zlecenie początku (book_progress(num, null) przez EG.books.add) albo, dla lektury
+   z gotowymi częściami, zgłoszenie najdalej przeczytanego zdania (EG.books.seen; eg-core przycina je do gotowego tekstu,
+   więc okno nigdy nie wychodzi poza regułę 1…k+3). Limit prób: PREP_MAX_DAY na książkę na dobę UTC (zapis eg_prep_tries_v1,
+   synchronizowany między urządzeniami) i najwyżej jedno zlecenie na PREP_GAP_MS. Gdy przygotowanie trwa albo dziś trafiło
+   na limit — bez wywołania, tylko komunikat. ---- */
+const PREP_KEY = 'eg_prep_tries_v1', PREP_MAX_DAY = 3, PREP_GAP_MS = 3*60*1000;
+const PREPPING = {};
+function prepRec(num){
+  let all = {}; try{ all = JSON.parse(ST.getItem(PREP_KEY) || '{}') || {}; }catch(e){}
+  Object.keys(all).forEach(k => { if(!all[k] || all[k].day !== utcDay()) delete all[k]; });   // tylko dzisiejsze
+  return { all, r: all[num] || {day: utcDay(), n: 0, at: 0} };
+}
+function prepSave(num, r){ const x = prepRec(num); x.all[num] = r; ST.setItem(PREP_KEY, JSON.stringify(x.all)); }
+/* zdanie do zgłoszenia: najdalej przeczytane — tylko gdy leży w gotowym tekście (front: 1..m wszystkie gotowe); zdanie spoza
+   gotowego tekstu (stara pozycja z pełnych rozdziałów) się nie liczy, jak w eg-core (J8) */
+function sidOrdOf(id){ const m = /:c(\d+):s(\d+)$/.exec(String(id || '')); return m ? (+m[1]) * 100000 + (+m[2]) : -1; }
+function clipSid(m, sid){
+  if(!m || !Array.isArray(m.batches) || sidOrdOf(sid) < 0) return '';
+  const bs = m.batches.filter(x => x && +x.n > 0).sort((x,y) => x.n - y.n);
+  let front = null; for(let i = 0; i < bs.length; i++){ if(bs[i].status === 'ready' && +bs[i].n === i + 1) front = bs[i]; else break; }
+  if(!front || sidOrdOf(front.last_sid) < 0) return '';
+  return sidOrdOf(sid) > sidOrdOf(front.last_sid) ? '' : sid;
+}
+function readMaxSid(num){ try{ return ST.getItem('eg_read_max_' + num) || ''; }catch(e){ return ''; } }
+function waitHealth(num, at0, ms){
+  return new Promise(res => { const t0 = Date.now(); (function tick(){
+    const h = healthOf(num); if(h && h.at && h.at !== at0) return res(h);
+    if(Date.now() - t0 > ms) return res(null); setTimeout(tick, 250); })(); });
+}
+function prepResult(num, title, res){
+  const lim = res && res.limited, req = (res && res.requested) || [], inp = (res && res.in_progress) || [], fb = (res && res.failed_batches) || [];
+  if(lim && /^daily/.test(lim) && !req.length){ limMark(num); toast('Dzienny limit przygotowania wyczerpany — „'+title+'” ruszy jutro (po '+resetAt()+').'); }
+  else if(req.length){ limUnmark(num); toast('Zleciłem przygotowanie: '+czesc(req)+' — „'+title+'”.'); }
+  else if(inp.length) toast('„'+title+'”: '+czesc(inp)+' już się przygotowuje.');
+  else if(fb.length) toast('Serwer wstrzymał '+czesc(fb)+' po nieudanych próbach — ponowi je sam w ciągu kilku godzin.');
+  else toast('„'+title+'”: nie ma teraz nic do przygotowania — kolejne części ruszą, gdy będziesz czytać.');
+}
+function prepare(num){
+  const b = S.lib.find(x => x.num === num); if(!b || PREPPING[num]) return;
+  const title = b.title || ('Książka nr ' + num), c = b.card || {};
+  if(c.kind === 'prep'){ toast('Przygotowanie „'+title+'” już trwa — '+(b.status==='partial' ? 'nowe części dołączą same.' : 'początek zwykle po kilku minutach.')); loadLib(); return; }
+  if(c.kind === 'limit'){ toast('Dzienny limit przygotowania wyczerpany — „'+title+'” ruszy jutro (po '+resetAt()+').'); return; }
+  const {r} = prepRec(num);
+  if(r.n >= PREP_MAX_DAY){ toast('Na dziś wykorzystano próby przygotowania tej lektury ('+PREP_MAX_DAY+'). Spróbuję jutro.'); return; }
+  if(r.at && Date.now() - r.at < PREP_GAP_MS){ toast('Przed chwilą zleciłem przygotowanie — sprawdzam stan.'); loadLib(); return; }
+  r.n++; r.at = Date.now(); r.day = utcDay(); prepSave(num, r);
+  PREPPING[num] = true; renderLib();
+  const done = () => { PREPPING[num] = false; loadLib(); };
+  if(b.status === 'requested'){ requestOnServer(num, title).then(done, done); return; }
+  const h0 = healthOf(num);
+  if(b.status === 'partial' && typeof EG.books.prepareAhead === 'function'){
+    /* „Przygotuj dalej”: kolejne części niezależnie od pozycji czytania (serwer: pole ahead) */
+    EG.books.prepareAhead(num).then(r => {
+      if(r && r.sent) prepResult(num, title, r.res);
+      else if(r && (r.reason === 'throttle' || r.reason === 'busy')) toast('Przed chwilą zleciłem przygotowanie — sprawdzam stan.');
+      else { const h = healthOf(num); toast('Nie udało się zlecić przygotowania „'+title+'” — '+((h && errOf(num)) || 'spróbuj później')+'.'); }
+      done();
+    }, done);
+    return;
+  }
+  if(b.status === 'partial' && typeof EG.books.seen === 'function'){
+    /* najdalej przeczytane zdanie, przycięte do ostatniego ciągłego gotowego batcha (nigdy dalej niż gotowy tekst) */
+    Promise.resolve(EG.books.manifest(num)).catch(() => null).then(m => {
+      const sid = clipSid(m, readMaxSid(num));
+      if(sid){ try{ EG.books.seen(num, sid); }catch(e){} }
+      return waitHealth(num, h0 && h0.at, 1500).then(h => h ? {h} :
+        (typeof EG.books.progress === 'function' ? Promise.resolve(EG.books.progress(num)).then(r => {
+          if(r && r.sent) return {res: r.res};
+          return waitHealth(num, h0 && h0.at, 6000).then(h2 => h2 ? {h: h2} : {reason: r && r.reason});
+        }) : {reason: 'none'}));
+    }).then(x => {
+      const h = x.h;
+      if(x.res) prepResult(num, title, x.res);
+      else if(h && h.error && h.error !== 'no_mcp') toast('Nie udało się zlecić przygotowania „'+title+'” — '+(errOf(num) || 'spróbuj później')+'.');
+      else if(h && h.limited && /^daily/.test(h.limited)) prepResult(num, title, {limited: h.limited});
+      else if(h && (h.requested || []).length){ limUnmark(num); toast('Przygotowuję '+czesc(h.requested)+' — „'+title+'”.'); }
+      else if(x.reason === 'throttle' || x.reason === 'busy') toast('Przed chwilą zleciłem przygotowanie — sprawdzam stan.');
+      else if((c.failNs || []).length) toast('Serwer wstrzymał części '+rng(c.failNs)+' po nieudanych próbach — ponowi je, gdy będziesz czytać dalej (najpóźniej za kilka godzin).');
+      else prepResult(num, title, {});
+      done();
+    }, done);
+    return;
+  }
+  if(!(EG.books && typeof EG.books.add === 'function')){ toast('Brak połączenia z serwerem lektur.'); done(); return; }
+  EG.books.add(num).then(x => {
+    if(x.ok) prepResult(num, title, x.res);
+    else if(x.code === 'no_mcp') toast('Brak połączenia z serwerem lektur — spróbuj później.');
+    else toast('Nie udało się zlecić przygotowania „'+title+'”: '+(x.message || x.code)+'.');
+    done();
+  }, done);
+}
+function openBook(num){
+  const b = S.lib.find(x=>x.num===num);
+  if(!b || !(b.done > 0)) return;
+  try{ EG.setCurrentBook(num); }catch(e){}
+  EG.nav('czytanie');
+}
+
+document.addEventListener('click',e=>{
+  const t=e.target.closest('[data-jump],[data-add],[data-addnum],[data-open],[data-withdraw],[data-prep]');
+  if(!t) return;
+  if(t.dataset.prep){ prepare(+t.dataset.prep); return; }
+  if(t.dataset.withdraw){ withdrawRequest(+t.dataset.withdraw); return; }
+  if(t.dataset.jump) go(t.dataset.jump);
+  else if(t.dataset.addnum){ addBook(+t.dataset.addnum, t.dataset.title || ('Książka nr '+t.dataset.addnum), t.dataset.author || ''); }
+  else if(t.dataset.add){ const m = CAT.books && CAT.books[+t.dataset.idx]; if(m) addBook(m.num, m.title, m.author); }
+  else if(t.dataset.open) openBook(+t.dataset.open);
+});
+/* górna nawigacja: w ramce aplikacji przełącza ekran przez EG.nav */
+document.querySelectorAll('.appnav a[href$=".html"]').forEach(a => a.addEventListener('click', ev => {
+  if(!(window.parent && window.parent !== window && window.parent.EG)) return;
+  ev.preventDefault();
+  const name = a.getAttribute('href').replace(/\.html.*$/, '');
+  if(name !== 'biblioteka') EG.nav(name);
+}));
+$('#q').addEventListener('input',searchSoon);
+$('#q').addEventListener('keydown',e=>{ if(e.key==='Enter'){ clearTimeout(searchT); search(); } });
+function syncNav(){ const n=document.querySelector('.appnav'); if(n) document.documentElement.style.setProperty('--navh', n.offsetHeight+'px'); }
+window.addEventListener('resize', syncNav); syncNav();
+/* zmiany z innego urządzenia / ekranu: prośby i miejsca czytania */
+try{ if(typeof EG.onStorage === 'function') EG.onStorage(k => { if(k == null || k === REQ_KEY || k === 'eg_current_book_v1' || /^eg_read_pos_/.test(String(k))) loadLib(); }); }catch(e){}
+document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible') loadLib(); });
+go('biblioteka');
+Promise.resolve(EG.ready).catch(()=>{}).then(loadLib);
+/* katalog wczytujemy w tle, gdy strona jest już gotowa */
+(window.requestIdleCallback||function(f){setTimeout(f,600);})(()=>loadCatalog());
+</script>
+<script src="/play-adapter.js"></script>
+<script src="/offline-badge.js" defer></script>
+</body>
+</html>
