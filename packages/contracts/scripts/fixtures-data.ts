@@ -222,7 +222,14 @@ export function buildChapterFixture(): ChapterPackage {
           id: 'd45-b001-01',
           en: 'I forgot my umbrella at home.',
           pl: 'Zostawiłem parasol w domu.',
-          toks: [['I', 1], ['forgot', 0], ['my', 1], ['umbrella', 0], ['at', 1], ['home', 0]],
+          toks: [
+            ['I', 1],
+            ['forgot', 0],
+            ['my', 1],
+            ['umbrella', 0],
+            ['at', 1],
+            ['home', 0],
+          ],
           target: { i: 1, form: 'forgot', lemma: 'forget', pos: 'verb', gl: 'zapomnieć' },
           gap: {
             pre: 'I',

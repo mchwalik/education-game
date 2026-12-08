@@ -222,7 +222,15 @@ export class Service {
           fresh.push(parseCatalogRow(b, m.body, now));
         } catch (e) {
           if (e instanceof ServiceError && e.code === 'manifest_not_found')
-            fresh.push({ book: b, title: '', author: '', ready: 0, total: 0, pct: 0, checked: now });
+            fresh.push({
+              book: b,
+              title: '',
+              author: '',
+              ready: 0,
+              total: 0,
+              pct: 0,
+              checked: now,
+            });
           // inne błędy (GitHub niedostępny): zostaje stary wpis, spróbujemy przy następnym wywołaniu
         }
       }),
@@ -497,9 +505,7 @@ export class Service {
     const front = readyFront(batches);
     const k = kSid;
     const jump = k > front;
-    let p = jump
-      ? planFrom(batches, k, this.cfg.lookahead)
-      : plan(batches, k, this.cfg.lookahead);
+    let p = jump ? planFrom(batches, k, this.cfg.lookahead) : plan(batches, k, this.cfg.lookahead);
     // „Przygotuj dalej” (07.12.2026): dodatkowo pierwsze `ahead` niegotowych batchy niezależnie od pozycji czytelnika
     let aheadTargets: number[] | undefined;
     if (ahead > 0) {

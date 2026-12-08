@@ -103,7 +103,11 @@ describe('/p/v1 — podstawy i walidacja urządzenia', () => {
 
   it('uuid z wielkich liter jest normalizowany (to samo urządzenie)', async () => {
     // limity kosztu jak w produkcji (wrangler.toml), żeby test dotyczył limitu urządzenia, a nie dziennego budżetu
-    const t = setup({ MAX_BATCHES_PER_DAY: '40', MAX_DISPATCHES_PER_DAY: '40', MAX_USD_PER_DAY: '15' });
+    const t = setup({
+      MAX_BATCHES_PER_DAY: '40',
+      MAX_DISPATCHES_PER_DAY: '40',
+      MAX_USD_PER_DAY: '15',
+    });
     const bs = [1, 2, 3, 4].map((i) => extra(t, i));
     allow(t, ...bs);
     expect((await t.call(post(bs[0]!, DEV_A.toUpperCase()))).status).toBe(202);
@@ -119,7 +123,11 @@ describe('/p/v1 — podstawy i walidacja urządzenia', () => {
 describe('/p/v1/books/{num}/progress — limity nowych tytułów', () => {
   it('nowy tytuł: zlecono batche startowe 1-3; limit na urządzenie (3/dobę) i kod 429 z retry-after', async () => {
     // limity kosztu jak w produkcji (wrangler.toml): test sprawdza limit urządzenia, nie dzienny budżet batchy
-    const t = setup({ MAX_BATCHES_PER_DAY: '40', MAX_DISPATCHES_PER_DAY: '40', MAX_USD_PER_DAY: '15' });
+    const t = setup({
+      MAX_BATCHES_PER_DAY: '40',
+      MAX_DISPATCHES_PER_DAY: '40',
+      MAX_USD_PER_DAY: '15',
+    });
     const bs = [1, 2, 3, 4].map((i) => extra(t, i));
     allow(t, ...bs);
     const r1 = await t.call(post(bs[0]!, DEV_A));

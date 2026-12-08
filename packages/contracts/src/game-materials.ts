@@ -133,9 +133,15 @@ export const DailyTarget = obj({
 export const DailyGap = obj({
   pre: Type.String({ description: 'Tekst przed luką, bez spacji brzegowych.' }),
   answer: NonEmptyString,
-  post: Type.String({ description: 'Tekst po luce, bez spacji brzegowych (z interpunkcją końcową).' }),
+  post: Type.String({
+    description: 'Tekst po luce, bez spacji brzegowych (z interpunkcją końcową).',
+  }),
   gloss: Type.String(),
-  opts: Type.Array(NonEmptyString, { minItems: 4, maxItems: 4, description: 'Odpowiedź + 3 dystraktory, różne.' }),
+  opts: Type.Array(NonEmptyString, {
+    minItems: 4,
+    maxItems: 4,
+    description: 'Odpowiedź + 3 dystraktory, różne.',
+  }),
 });
 export const DailySub = obj({
   orig: NonEmptyString,
@@ -146,19 +152,32 @@ export const DailySub = obj({
   gl_sub: Type.String(),
 });
 export const DailyItem = obj({
-  id: Type.String({ pattern: '^d[0-9]+-b[0-9]{3}-[0-9]{2,}$', description: 'Np. d45-b003-07; unikalne w książce.' }),
+  id: Type.String({
+    pattern: '^d[0-9]+-b[0-9]{3}-[0-9]{2,}$',
+    description: 'Np. d45-b003-07; unikalne w książce.',
+  }),
   en: NonEmptyString,
   pl: NonEmptyString,
-  toks: Type.Array(Type.Array(Type.Union([NonEmptyString, int({ minimum: 0, maximum: 1 })]), { minItems: 2, maxItems: 2 }), {
-    minItems: 5,
-    maxItems: 12,
-    description: 'Pary [wyraz bez interpunkcji (string), 1 = funkcyjny / 0 = treściowy (liczba)]; kafelki Rozsypanki. Kształt pary pilnuje pipeline.',
-  }),
-  gls: opt(Type.Array(Type.String({ maxLength: 60 }), {
-    minItems: 5,
-    maxItems: 12,
-    description: 'Opcjonalnie: polskie znaczenie KAŻDEGO wyrazu zdania w danym kontekście (krótko), ta sama długość i kolejność co `toks`; puste = brak glosy.',
-  })),
+  toks: Type.Array(
+    Type.Array(Type.Union([NonEmptyString, int({ minimum: 0, maximum: 1 })]), {
+      minItems: 2,
+      maxItems: 2,
+    }),
+    {
+      minItems: 5,
+      maxItems: 12,
+      description:
+        'Pary [wyraz bez interpunkcji (string), 1 = funkcyjny / 0 = treściowy (liczba)]; kafelki Rozsypanki. Kształt pary pilnuje pipeline.',
+    },
+  ),
+  gls: opt(
+    Type.Array(Type.String({ maxLength: 60 }), {
+      minItems: 5,
+      maxItems: 12,
+      description:
+        'Opcjonalnie: polskie znaczenie KAŻDEGO wyrazu zdania w danym kontekście (krótko), ta sama długość i kolejność co `toks`; puste = brak glosy.',
+    }),
+  ),
   target: DailyTarget,
   gap: DailyGap,
   sub: nullable(DailySub),

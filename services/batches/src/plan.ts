@@ -178,7 +178,10 @@ export function planFrom(batches: ManifestBatch[], k: number, lookahead: number)
  * „Przygotuj dalej” (07.12.2026): pierwsze `count` batchy, które nie są jeszcze ready (pending/processing), niezależnie od
  * pozycji czytelnika.
  */
-export function planAhead(batches: ManifestBatch[], count: number): { window: number[]; pending: number[]; processing: number[] } {
+export function planAhead(
+  batches: ManifestBatch[],
+  count: number,
+): { window: number[]; pending: number[]; processing: number[] } {
   const window: number[] = [];
   const pending: number[] = [];
   const processing: number[] = [];

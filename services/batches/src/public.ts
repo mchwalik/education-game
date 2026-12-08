@@ -159,7 +159,8 @@ async function publicProgress(
     else throw e;
   }
   const coord = svc.coord();
-  if (hasManifest || (await coord.bookStarted(num))) return svc.progress(num, sid, false, { ahead });
+  if (hasManifest || (await coord.bookStarted(num)))
+    return svc.progress(num, sid, false, { ahead });
 
   await svc.validateNewBook(num);
   const r = await coord.reserveTitle(num, device, ip, now, titleLimits(svc.cfg));
@@ -252,7 +253,9 @@ export async function handlePublic(req: Request, svc: Service, now: number): Pro
       { key: `pub:${ip}`, limit: cfg.publicRatePerIpPerMin },
     ]);
     const rep = sanitizeReport(await readJson(req));
-    console.log(JSON.stringify({ ev: 'client_err', ...rep, d: diagDev ? diagDev.slice(0, 8) : null }));
+    console.log(
+      JSON.stringify({ ev: 'client_err', ...rep, d: diagDev ? diagDev.slice(0, 8) : null }),
+    );
     return new Response(null, { status: 204 });
   }
   if (!m) return json(errorBody('not_found', 'Nie ma takiej ścieżki.'), 404);
