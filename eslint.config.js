@@ -19,6 +19,8 @@ export default tseslint.config(
       'pipeline/**',
       // pliki artefaktu claude.ai (dokładne kopie publikowanych plików, własne testy Playwright w artifact-kokoro/test)
       'artifact-kokoro/**',
+      // PWA: przeglądarkowy JS bez typów (tak jak artefakt) — kontrolują go testy apps/play, nie ESLint
+      'apps/play/**',
     ],
   },
   js.configs.recommended,
