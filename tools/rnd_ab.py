@@ -87,11 +87,14 @@ for i, sw in enumerate(sents):
 toc("mfa_prep")
 tic("mfa")
 outd = f"{OUT}/mfa_{VID}"; shutil.rmtree(outd, ignore_errors=True)
-p = subprocess.run(["mfa", "align", "--clean", "--single_speaker", "--beam", "100", "--retry_beam", "400",
+p = subprocess.run(["conda", "run", "--no-capture-output", "-n", "aligner", "mfa", "align", "--clean", "--single_speaker", "--beam", "100", "--retry_beam", "400",
                     "--output_format", "json", "--use_mp", "false", corp, "english_us_arpa", "english_us_arpa", outd],
                    capture_output=True, text=True)
 toc("mfa")
-log("MFA rc", p.returncode, T["mfa"], "s", (p.stderr or "")[-300:])
+log("MFA rc", p.returncode, T["mfa"], "s", (p.stderr or "")[-600:])
+if p.returncode != 0 and not glob.glob(f"{outd}/*.json"):
+    rec.update({"status": "mfa_failed", "timing_s": T, "mfa_err": (p.stderr or "")[-600:], "words_a": len(words)})
+    json.dump(rec, open(f"{OUT}/ab_{VID}.json", "w"), ensure_ascii=False); sys.exit(0)
 
 # --- zestawienie A vs B
 pairs, skipped = [], 0

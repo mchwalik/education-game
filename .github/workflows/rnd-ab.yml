@@ -27,10 +27,11 @@ jobs:
         run: |
           date +%s > /tmp/t0
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
-          conda install -y -q -c conda-forge montreal-forced-aligner
+          conda create -y -q -n aligner -c conda-forge montreal-forced-aligner
           pip install -q yt-dlp faster-whisper
-          mfa model download acoustic english_us_arpa
-          mfa model download dictionary english_us_arpa
+          conda run -n aligner mfa model download acoustic english_us_arpa
+          conda run -n aligner mfa model download dictionary english_us_arpa
+          conda run -n aligner mfa version
           echo "INSTALL_S=$(( $(date +%s) - $(cat /tmp/t0) ))"
       - run: python tools/rnd_ab.py "${{ matrix.vid }}"
       - uses: actions/upload-artifact@v4
