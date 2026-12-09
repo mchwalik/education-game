@@ -87,13 +87,13 @@ for i, sw in enumerate(sents):
 toc("mfa_prep")
 tic("mfa")
 outd = f"{OUT}/mfa_{VID}"; shutil.rmtree(outd, ignore_errors=True)
-p = subprocess.run(["conda", "run", "--no-capture-output", "-n", "aligner", "mfa", "align", "--clean", "--single_speaker", "--beam", "100", "--retry_beam", "400",
+p = subprocess.run(["conda", "run", "-n", "aligner", "mfa", "align", "--clean", "--single_speaker", "--beam", "100", "--retry_beam", "400",
                     "--output_format", "json", "--num_jobs", "2", corp, "english_us_arpa", "english_us_arpa", outd],
                    capture_output=True, text=True)
 toc("mfa")
 log("MFA rc", p.returncode, T["mfa"], "s")
 if p.returncode != 0:
-    log("MFA STDOUT", (p.stdout or "")[-1500]); log("MFA STDERR", (p.stderr or "")[-1500])
+    log("MFA STDOUT", (p.stdout or "")[-1500:]); log("MFA STDERR", (p.stderr or "")[-1500:])
     log("CORPUS", subprocess.run(f"ls -la {corp} | head -8; ls -ld {corp}", shell=True, capture_output=True, text=True).stdout)
     h = subprocess.run(["conda", "run", "-n", "aligner", "mfa", "align", "--help"], capture_output=True, text=True)
     log("MFA HELP", ((h.stdout or "") + (h.stderr or ""))[:3500])
