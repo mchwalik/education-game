@@ -1,0 +1,20 @@
+name: rnd-captions
+on:
+  push:
+    branches: [rnd-proxy-test]
+    paths: ['tools/rnd_captions.py', '.github/workflows/rnd-captions.yml']
+jobs:
+  caps:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      PROXY: ${{ secrets.WEBSHARE_PROXY_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install -q -U "yt-dlp[default]"
+      - run: echo "::add-mask::$PROXY"
+      - run: python tools/rnd_captions.py
+      - uses: actions/upload-artifact@v4
+        with: { name: captions, path: /tmp/caps/videos.json, retention-days: 3 }
