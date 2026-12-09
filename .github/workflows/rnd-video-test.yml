@@ -26,7 +26,7 @@ jobs:
       - name: test
         continue-on-error: true
         run: |
-          mkdir -p /tmp/out; cd /tmp/out
+          set +e; mkdir -p /tmp/out; cd /tmp/out
           echo "== resolving ids"
           A=$(yt-dlp --flat-playlist --print id "ytsearch1:famous movie scene quote" 2>&1 | tail -1)
           B=$(yt-dlp --flat-playlist --print id "ytsearch1:movie clip iconic dialogue scene" 2>&1 | tail -1)
@@ -36,7 +36,7 @@ jobs:
             local s=$(date +%s.%N)
             "$@" >/tmp/out/$name.log 2>&1; local rc=$?
             local e=$(date +%s.%N)
-            printf "RESULT %s rc=%s t=%.1fs err=[%s]\n" "$name" $rc $(echo "$e - $s" | bc) "$(grep -m1 -E 'ERROR|WARNING: .*(sign|bot)' /tmp/out/$name.log | cut -c1-220)"
+            printf "RESULT %s rc=%s t=%.1fs err=[%s]\n" "$name" $rc $(awk "BEGIN{print $e - $s}") "$(grep -m1 -E 'ERROR|WARNING: .*(sign|bot)' /tmp/out/$name.log | cut -c1-220)"
           }
           for V in $IDS; do
             U="https://www.youtube.com/watch?v=$V"
