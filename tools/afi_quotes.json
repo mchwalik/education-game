@@ -1,0 +1,86 @@
+[
+ {
+  "rank": 1,
+  "quote": "Frankly, my dear, I don't give a damn.",
+  "film": "Gone with the Wind",
+  "year": "1939",
+  "words": 8
+ },
+ {
+  "rank": 2,
+  "quote": "I'm gonna make him an offer he can't refuse.",
+  "film": "The Godfather",
+  "year": "1972",
+  "words": 9
+ },
+ {
+  "rank": 4,
+  "quote": "Toto, I've a feeling we're not in Kansas anymore.",
+  "film": "The Wizard of Oz",
+  "year": "1939",
+  "words": 9
+ },
+ {
+  "rank": 5,
+  "quote": "Here's looking at you, kid.",
+  "film": "Casablanca",
+  "year": "1942",
+  "words": 5
+ },
+ {
+  "rank": 6,
+  "quote": "Go ahead, make my day.",
+  "film": "Sudden Impact",
+  "year": "1983",
+  "words": 5
+ },
+ {
+  "rank": 7,
+  "quote": "All right, Mr. DeMille, I'm ready for my close-up.",
+  "film": "Sunset Boulevard",
+  "year": "1950",
+  "words": 9
+ },
+ {
+  "rank": 8,
+  "quote": "May the Force be with you.",
+  "film": "Star Wars",
+  "year": "1977",
+  "words": 6
+ },
+ {
+  "rank": 9,
+  "quote": "Fasten your seatbelts. It's going to be a bumpy night.",
+  "film": "All About Eve",
+  "year": "1950",
+  "words": 10
+ },
+ {
+  "rank": 10,
+  "quote": "You talkin' to me?",
+  "film": "Taxi Driver",
+  "year": "1976",
+  "words": 4
+ },
+ {
+  "rank": 11,
+  "quote": "What we've got here is failure to communicate.",
+  "film": "Cool Hand Luke",
+  "year": "1967",
+  "words": 8
+ },
+ {
+  "rank": 12,
+  "quote": "I love the smell of napalm in the morning.",
+  "film": "Apocalypse Now",
+  "year": "1979",
+  "words": 9
+ },
+ {
+  "rank": 13,
+  "quote": "Love means never having to say you're sorry.",
+  "film": "Love Story",
+  "year": "1970",
+  "words": 8
+ }
+]

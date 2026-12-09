@@ -2,7 +2,7 @@ name: rnd-captions
 on:
   push:
     branches: [rnd-proxy-test]
-    paths: ['tools/rnd_captions.py', '.github/workflows/rnd-captions.yml']
+    paths: ['tools/rnd_captions.py', 'tools/afi_quotes.json', '.github/workflows/rnd-captions.yml']
 jobs:
   caps:
     runs-on: ubuntu-latest
