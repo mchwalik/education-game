@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        vid: [EsjP4YnPowY, XpHwt6zv7Ew, LDyzusQ99gA, Ki_qAyE-ytA, GP7sz0ELwLQ, 9GIBdKntm9Y]
+        vid: [LDyzusQ99gA]
     env:
       PROXY: ${{ secrets.WEBSHARE_PROXY_URL }}
     defaults:
