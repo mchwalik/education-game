@@ -87,8 +87,7 @@ for i, sw in enumerate(sents):
 toc("mfa_prep")
 tic("mfa")
 outd = f"{OUT}/mfa_{VID}"; shutil.rmtree(outd, ignore_errors=True)
-p = subprocess.run(["conda", "run", "-n", "aligner", "mfa", "align", "--clean", "--single_speaker", "--beam", "100", "--retry_beam", "400",
-                    "--output_format", "json", "--num_jobs", "2", corp, "english_us_arpa", "english_us_arpa", outd],
+p = subprocess.run(["conda", "run", "-n", "aligner", "mfa", "align", corp, "english_us_arpa", "english_us_arpa", outd, "--output_format", "json", "--beam", "100", "--retry_beam", "400"],
                    capture_output=True, text=True)
 toc("mfa")
 log("MFA rc", p.returncode, T["mfa"], "s")
@@ -96,7 +95,7 @@ if p.returncode != 0:
     log("MFA STDOUT", (p.stdout or "")[-1500:]); log("MFA STDERR", (p.stderr or "")[-1500:])
     log("CORPUS", subprocess.run(f"ls -la {corp} | head -8; ls -ld {corp}", shell=True, capture_output=True, text=True).stdout)
     h = subprocess.run(["conda", "run", "-n", "aligner", "mfa", "align", "--help"], capture_output=True, text=True)
-    log("MFA HELP", ((h.stdout or "") + (h.stderr or ""))[:3500])
+    log("MFA HELP", ((h.stdout or "") + (h.stderr or ""))[:9000])
 if p.returncode != 0 and not glob.glob(f"{outd}/*.json"):
     rec.update({"status": "mfa_failed", "timing_s": T, "mfa_err": ((p.stdout or "") + (p.stderr or ""))[-1500:], "words_a": len(words)})
     json.dump(rec, open(f"{OUT}/ab_{VID}.json", "w"), ensure_ascii=False); sys.exit(0)
