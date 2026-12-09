@@ -1,0 +1,47 @@
+name: rnd-proxy-test
+on:
+  push:
+    branches: [rnd-proxy-test]
+  workflow_dispatch:
+jobs:
+  yt-proxy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      PROXY: ${{ secrets.WEBSHARE_PROXY_URL }}
+    steps:
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - name: install
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+          pip install -q -U "yt-dlp[default]"
+          yt-dlp --version
+      - name: check secret
+        run: |
+          if [ -z "$PROXY" ]; then echo "BRAK SEKRETU WEBSHARE_PROXY_URL"; exit 1; fi
+          echo "::add-mask::$PROXY"
+          echo "sekret ustawiony, dlugosc=${#PROXY}"
+      - name: ip check (bez proxy vs przez proxy)
+        run: |
+          echo "IP runnera: $(curl -s -m 15 https://api.ipify.org)"
+          echo "IP przez proxy: $(curl -s -m 30 -x "$PROXY" https://api.ipify.org || echo BLAD)"
+          echo "IP przez proxy (2): $(curl -s -m 30 -x "$PROXY" https://api.ipify.org || echo BLAD)"
+      - name: test YouTube
+        continue-on-error: true
+        run: |
+          set +e; mkdir -p /tmp/out; cd /tmp/out
+          IDS="jNQXAC9IVRw aqz-KE-bpKQ dQw4w9WgXcQ 9bZkp7q19f0 kJQP7kiw5Fk"
+          run() { local name=$1; shift; local s=$(date +%s.%N)
+            "$@" >/tmp/out/$name.log 2>&1; local rc=$?; local e=$(date +%s.%N)
+            printf "RESULT %s rc=%s t=%.1fs err=[%s]\n" "$name" $rc $(awk "BEGIN{print $e - $s}") "$(grep -m1 -E 'ERROR' /tmp/out/$name.log | sed "s#$PROXY#***#g" | cut -c1-220)"; }
+          for V in $IDS; do
+            U="https://www.youtube.com/watch?v=$V"
+            echo "=== VIDEO $V"
+            run ${V}_noproxy_audio yt-dlp -f "worstaudio/worst" --download-sections "*0-8" -o "/tmp/out/${V}_np.%(ext)s" "$U"
+            run ${V}_proxy_meta yt-dlp --proxy "$PROXY" --skip-download --print title "$U"
+            run ${V}_proxy_subs yt-dlp --proxy "$PROXY" --skip-download --write-auto-subs --sub-langs "en.*" --sub-format vtt -o "/tmp/out/${V}_s.%(ext)s" "$U"
+            run ${V}_proxy_audio yt-dlp --proxy "$PROXY" -f "worstaudio/worst" --download-sections "*0-8" -o "/tmp/out/${V}_p.%(ext)s" "$U"
+            ls -l /tmp/out | grep -E "${V}_(np|p|s)\." | awk '{print "   FILE",$9,$5,"bytes"}'
+          done
+          echo "== lacznie pobrane bajty przez proxy:"; cat /tmp/out/*_p.* 2>/dev/null | wc -c
