@@ -1,0 +1,61 @@
+name: rnd-video-test
+on:
+  push:
+    branches: [rnd-video-test]
+  workflow_dispatch:
+jobs:
+  yt:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - name: install
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+          pip install -q -U "yt-dlp[default]" yt-dlp-ejs bgutil-ytdlp-pot-provider
+          yt-dlp --version; node --version; ffmpeg -version | head -1
+          curl -s https://api.ipify.org; echo
+      - name: bgutil server
+        run: |
+          git clone -q --depth 1 https://github.com/Brainicism/bgutil-ytdlp-pot-provider.git /tmp/bg || echo CLONE_FAIL
+          cd /tmp/bg/server && (npm ci --silent && npx tsc) >/tmp/bg-build.log 2>&1 || tail -5 /tmp/bg-build.log
+          (node build/main.js >/tmp/bg-server.log 2>&1 &) ; sleep 3; tail -3 /tmp/bg-server.log || true
+      - name: test
+        continue-on-error: true
+        run: |
+          mkdir -p /tmp/out; cd /tmp/out
+          echo "== resolving ids"
+          A=$(yt-dlp --flat-playlist --print id "ytsearch1:famous movie scene quote" 2>&1 | tail -1)
+          B=$(yt-dlp --flat-playlist --print id "ytsearch1:movie clip iconic dialogue scene" 2>&1 | tail -1)
+          IDS="$A $B dQw4w9WgXcQ"; echo "IDS=$IDS"
+          run() { # name, args...
+            local name=$1; shift
+            local s=$(date +%s.%N)
+            "$@" >/tmp/out/$name.log 2>&1; local rc=$?
+            local e=$(date +%s.%N)
+            printf "RESULT %s rc=%s t=%.1fs err=[%s]\n" "$name" $rc $(echo "$e - $s" | bc) "$(grep -m1 -E 'ERROR|WARNING: .*(sign|bot)' /tmp/out/$name.log | cut -c1-220)"
+          }
+          for V in $IDS; do
+            U="https://www.youtube.com/watch?v=$V"
+            echo "=== VIDEO $V"
+            run ${V}_list yt-dlp --list-subs "$U"
+            grep -E "^(en|en-orig|Language)" /tmp/out/${V}_list.log | head -8
+            run ${V}_subs yt-dlp --skip-download --write-subs --write-auto-subs --sub-langs "en.*" --sub-format "json3/vtt" -o "/tmp/out/${V}_s.%(ext)s" "$U"
+            ls -l /tmp/out | grep "${V}_s" 
+            for variant in default tv ios web_safari mweb android_vr "bgutil:web"; do
+              case $variant in
+                default) EA=();;
+                bgutil:web) EA=(--extractor-args "youtube:player_client=web");;
+                *) EA=(--extractor-args "youtube:player_client=$variant");;
+              esac
+              rm -f /tmp/out/${V}_${variant//:/_}_clip.*
+              run ${V}_${variant//:/_}_clip yt-dlp "${EA[@]}" -f "bv*[height<=360]+ba/b[height<=360]/b" --download-sections "*30-37" --force-keyframes-at-cuts -o "/tmp/out/${V}_${variant//:/_}_clip.%(ext)s" "$U"
+              f=$(ls /tmp/out/${V}_${variant//:/_}_clip.* 2>/dev/null | grep -v '\.log$' | head -1)
+              [ -n "$f" ] && echo "   FILE $f $(stat -c%s "$f") bytes dur=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$f")"
+            done
+          done
+          echo "== sample subs"; for f in /tmp/out/*_s.*.vtt; do echo $f; head -15 "$f"; break; done
+          echo "== first error lines"; grep -h -m2 ERROR /tmp/out/*_clip.log | sort | uniq -c | head
