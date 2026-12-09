@@ -1,0 +1,37 @@
+name: rnd-ab
+on:
+  push:
+    paths: ['tools/rnd_ab.py', '.github/workflows/rnd-ab.yml']
+  workflow_dispatch:
+jobs:
+  ab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        vid: [EsjP4YnPowY, XpHwt6zv7Ew, LDyzusQ99gA, Ki_qAyE-ytA, GP7sz0ELwLQ, 9GIBdKntm9Y]
+    env:
+      PROXY: ${{ secrets.WEBSHARE_PROXY_URL }}
+    defaults:
+      run:
+        shell: bash -el {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: conda-incubator/setup-miniconda@v3
+        with:
+          miniforge-version: latest
+          python-version: '3.11'
+          channels: conda-forge
+      - name: Install (czas kroku w logu)
+        run: |
+          date +%s > /tmp/t0
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          conda install -y -q -c conda-forge montreal-forced-aligner
+          pip install -q yt-dlp faster-whisper
+          mfa model download acoustic english_us_arpa
+          mfa model download dictionary english_us_arpa
+          echo "INSTALL_S=$(( $(date +%s) - $(cat /tmp/t0) ))"
+      - run: python tools/rnd_ab.py "${{ matrix.vid }}"
+      - uses: actions/upload-artifact@v4
+        with: { name: 'ab-${{ matrix.vid }}', path: '/tmp/ab/ab_${{ matrix.vid }}.json', retention-days: 5 }
